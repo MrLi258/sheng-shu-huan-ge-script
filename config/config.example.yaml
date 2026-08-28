@@ -1,0 +1,22 @@
+device:
+  serial: "127.0.0.1:5555"
+  adb_path: "adb"
+  width: 720
+  height: 1280
+game:
+  package_name: "CHANGE_ME"
+  activity: null
+automation:
+  mode: "confirm"
+  timeout_seconds: 12.0
+  poll_interval_seconds: 0.5
+  max_retries: 2
+  template_threshold: 0.86
+paths:
+  templates: "assets/templates"
+  logs: "logs"
+  failure_screenshots: "screenshots/failures"
+safety:
+  # Normalized rectangles: x1, y1, x2, y2. Add all paid-currency areas here.
+  forbidden_regions:
+    - [0.75, 0.0, 1.0, 0.16]
