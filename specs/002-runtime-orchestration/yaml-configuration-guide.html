@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>圣树唤歌 schema v2 工作流手册</title>
+  <style>
+    :root{font-family:Inter,"Microsoft YaHei",sans-serif;color:#18212f;background:#f5f7fb}
+    body{margin:0;display:grid;grid-template-columns:260px 1fr}
+    nav{position:sticky;top:0;height:100vh;padding:28px 22px;background:#172033;color:#fff;box-sizing:border-box}
+    nav a{display:block;color:#cbd6ea;text-decoration:none;padding:8px 0}nav a:hover{color:#fff}
+    main{max-width:980px;padding:36px 52px}section{background:#fff;padding:25px 30px;margin:0 0 22px;border-radius:12px;box-shadow:0 4px 18px #22335512}
+    h1,h2{color:#172033}code,pre{font-family:Consolas,monospace}pre{padding:16px;overflow:auto;background:#101827;color:#d8e5ff;border-radius:8px}
+    table{border-collapse:collapse;width:100%}th,td{border:1px solid #dce2eb;padding:9px;text-align:left}
+    .note{border-left:4px solid #4f6bed;padding:10px 14px;background:#eef3ff}
+  </style>
+</head>
+<body>
+<nav>
+  <h2>schema v2</h2>
+  <a href="#structure">任务结构</a><a href="#variables">变量与表达式</a>
+  <a href="#ocr">OCR 与正则</a><a href="#control">控制流</a>
+  <a href="#vision">模板与视觉函数</a><a href="#actions">动作与安全</a>
+  <a href="#scenes">场景路由</a><a href="#schedule">调度与弹窗</a>
+</nav>
+<main>
+<h1>原子化工作流 YAML 使用手册</h1>
+<p class="note">本手册只描述 schema_version: 2。旧 Reader、probe、PageDefinition、progress-loop 和复合 Action 已删除。</p>
+<section id="structure"><h2>任务结构</h2><pre>schema_version: 2
+id: boss-challenge
+name: 魔王挑战
+screen: {width: 720, height: 1280}
+variables: {}
+templates: {}
+forbidden_regions: []
+workflows:
+  main:
+    steps: []</pre><p>main 必填，是 run 和 daemon 的统一入口。其他工作流通过 call-workflow 调用。禁区可省略，表示任务级没有禁区。</p></section>
+<section id="variables"><h2>变量与表达式</h2><p>用户变量可任意增删，但必须预声明。基础类型为 string、integer、float、boolean；视觉内部类型为 point、rectangle、match、match-list。</p><pre>variables:
+  raw: {type: string, default: ""}
+  count: {type: integer, default: 0}
+- {id: calc, type: set, variable: count, value: 'int(raw) + 1'}</pre><p>DSL 支持四则运算、比较、and/or/not，以及 int、float、string、boolean、min、max、abs、len、matches、count、contains。不执行 Python eval。</p></section>
+<section id="ocr"><h2>OCR 与正则</h2><pre>- {id: read, type: ocr, region: {x: 20, y: 30, width: 200, height: 50},
+   output: raw, confidence_output: confidence, accepted_output: accepted}
+- id: extract
+  type: regex
+  input: raw
+  pattern: '(?P&lt;number&gt;\d+)'
+  matched_output: matched
+  groups:
+    number: {output: number_text, default: "0"}
+- {id: convert, type: set, variable: count, value: 'int(number_text)'}</pre><p>OCR 只产生原文、置信度和阈值状态。regex 只提取字符串；匹配失败时使用 default，随后由 set 显式转换类型。</p></section>
+<section id="control"><h2>控制流</h2><p>if 与 while 可任意嵌套；while.condition 可省略，此时通过内部 if + break 退出。每个 while 必须同时设置迭代和时长上限。</p><pre>- id: polling
+  type: while
+  max_iterations: 60
+  max_duration_seconds: 900
+  body:
+    - {id: pause, type: sleep, seconds: 10}
+    - id: done-check
+      type: if
+      condition: 'matches("boss-defeated")'
+      then: [{id: leave-loop, type: break}]
+      else: [{id: continue-loop, type: continue}]</pre></section>
+<section id="vision"><h2>模板与视觉函数</h2><p>模板 region 可选；省略时全图搜索。多结果通过 order 和从 0 开始的 index 选择。</p><pre>- type: call
+  id: locate-signin
+  function: locate-current-signin-cell
+  outputs: {target_point: signin_point}</pre><p>函数放在 src/shengshu_bot/extensions/tasks/。装饰器声明 task、name 和任意 outputs；不存在通用必填 checked_count。函数只能做视觉计算，不能访问 ADB。</p></section>
+<section id="actions"><h2>动作与安全</h2><pre>- {id: ensure-home, type: assert, condition: 'contains("scene.home")'}
+- {id: tap-entry, type: click, target: {template: entry}}
+- {id: verify-page, type: wait-until, condition: 'contains("scene.boss")', timeout_seconds: 10}</pre><p>click 和 swipe 不含前后页面。动作后必须用新截图执行视觉节点，否则视觉债务会阻止下一动作或返回。confirm 模式在点击前重新定位。</p></section>
+<section id="scenes"><h2>场景路由</h2><p>assets/scenes 按主题嵌套。scene.yaml 声明父场景、全部必需锚点和返回工作流。父子同时命中取最深叶子；无包含关系的叶子同时命中才算歧义。</p></section>
+<section id="schedule"><h2>调度与弹窗</h2><p>daemon 始终运行任务 main。return 可返回 completed、waiting、skipped、success 或 failed。定时任务与普通任务引用同一个 assets/tasks/&lt;task-id&gt;/task.yaml。弹窗后台线程只识别并提交中断，唯一执行线程运行弹窗对应的 schema v2 任务。</p></section>
+</main>
+</body></html>

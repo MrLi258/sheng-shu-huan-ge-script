@@ -5,7 +5,8 @@ from pathlib import Path
 
 import yaml
 
-from .models import Region, RunMode
+from .geometry import NormalizedRegion
+from .runtime import RunMode
 
 
 @dataclass(frozen=True)
@@ -17,14 +18,16 @@ class AppConfig:
     package_name: str
     activity: str | None
     mode: RunMode
-    timeout_seconds: float
     poll_interval_seconds: float
-    max_retries: int
     template_threshold: float
-    templates_path: Path
+    tasks_path: Path
     logs_path: Path
     failure_path: Path
-    forbidden_regions: list[Region]
+    forbidden_regions: list[NormalizedRegion]
+    automation_path: Path = Path("config/automation.yaml")
+    interrupts_path: Path = Path("assets/interrupts")
+    scenes_path: Path = Path("assets/scenes")
+    ocr_config_path: Path | None = None
 
 
 def load_config(path: Path) -> AppConfig:
@@ -36,6 +39,7 @@ def load_config(path: Path) -> AppConfig:
     automation = data.get("automation", {})
     paths = data.get("paths", {})
     safety = data.get("safety", {})
+    ocr = data.get("ocr", {})
     required = {"device.serial": device.get("serial")}
     missing = [key for key, value in required.items() if not value or value == "CHANGE_ME"]
     if missing:
@@ -45,12 +49,14 @@ def load_config(path: Path) -> AppConfig:
         width=int(device.get("width", 720)), height=int(device.get("height", 1280)),
         package_name=str(game["package_name"]), activity=game.get("activity"),
         mode=RunMode(automation.get("mode", "confirm")),
-        timeout_seconds=float(automation.get("timeout_seconds", 12)),
         poll_interval_seconds=float(automation.get("poll_interval_seconds", 0.5)),
-        max_retries=int(automation.get("max_retries", 2)),
         template_threshold=float(automation.get("template_threshold", 0.86)),
-        templates_path=Path(paths.get("templates", "assets/templates")),
+        tasks_path=Path(paths.get("tasks", "assets/tasks")),
         logs_path=Path(paths.get("logs", "logs")),
         failure_path=Path(paths.get("failure_screenshots", "screenshots/failures")),
-        forbidden_regions=[Region(*map(float, item)) for item in safety.get("forbidden_regions", [])],
+        forbidden_regions=[NormalizedRegion(*map(float, item)) for item in safety.get("forbidden_regions", [])],
+        automation_path=Path(paths.get("automation", "config/automation.yaml")),
+        interrupts_path=Path(paths.get("interrupts", "assets/interrupts")),
+        scenes_path=Path(paths.get("scenes", "assets/scenes")),
+        ocr_config_path=Path(ocr["config_path"]) if ocr.get("config_path") else None,
     )

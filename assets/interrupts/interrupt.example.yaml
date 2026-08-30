@@ -1,0 +1,10 @@
+schema_version: 2
+id: reward-popup
+priority: 1000
+task: interrupt-reward-popup
+workflow: main
+detection:
+  file: detection.png
+  threshold: 0.92
+  # region 可省略；省略时全图搜索
+poll_interval_seconds: 0.5

@@ -4,8 +4,8 @@ import cv2
 import numpy as np
 import pytest
 
-from shengshu_bot.models import PageState, Region, TemplateSpec
-from shengshu_bot.vision import VisionEngine, VisionError
+from shengshu_bot.geometry import NormalizedRegion
+from shengshu_bot.vision import TemplateSpec, VisionEngine, VisionError
 
 
 def patterned_template() -> np.ndarray:
@@ -21,7 +21,7 @@ def test_template_match_in_limited_region(tmp_path: Path):
     screen[300:330, 500:540] = template
     path = tmp_path / "target.png"
     cv2.imwrite(str(path), template)
-    spec = TemplateSpec("target", path, PageState.HOME, Region(0.5, 0.1, 0.9, 0.5), 0.9)
+    spec = TemplateSpec("target", path, "home", NormalizedRegion(0.5, 0.1, 0.9, 0.5), 0.9)
     match = VisionEngine().match(screen, spec)
     assert match is not None
     assert match.center == (520, 315)
@@ -32,10 +32,10 @@ def test_wrong_resolution_is_rejected(tmp_path: Path):
     path = tmp_path / "target.png"
     cv2.imwrite(str(path), patterned_template())
     with pytest.raises(VisionError, match="Expected 720x1280"):
-        VisionEngine().match(np.zeros((600, 800, 3), dtype=np.uint8), TemplateSpec("x", path, PageState.HOME))
+        VisionEngine().match(np.zeros((600, 800, 3), dtype=np.uint8), TemplateSpec("x", path, "home"))
 
 
 def test_region_coordinate_conversion_and_validation():
-    assert Region(0.25, 0.25, 0.75, 0.75).pixels(720, 1280) == (180, 320, 540, 960)
+    assert NormalizedRegion(0.25, 0.25, 0.75, 0.75).pixels(720, 1280) == (180, 320, 540, 960)
     with pytest.raises(ValueError):
-        Region(0.8, 0, 0.2, 1).pixels(720, 1280)
+        NormalizedRegion(0.8, 0, 0.2, 1).pixels(720, 1280)

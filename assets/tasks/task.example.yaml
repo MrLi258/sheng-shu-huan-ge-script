@@ -1,0 +1,39 @@
+schema_version: 2
+id: example-task
+name: 原子工作流示例
+screen: {width: 720, height: 1280}
+
+variables:
+  raw_text: {type: string, default: ""}
+  confidence: {type: float, default: 0.0}
+  accepted: {type: boolean, default: false}
+  matched: {type: boolean, default: false}
+  count_text: {type: string, default: "0"}
+  count: {type: integer, default: 0}
+
+templates:
+  entry:
+    file: actions/entry.png
+    threshold: 0.90
+
+workflows:
+  main:
+    steps:
+      - {id: read-count, type: ocr, output: raw_text, confidence_output: confidence, accepted_output: accepted}
+      - id: extract-count
+        type: regex
+        input: raw_text
+        pattern: '(?P<count>\d+)'
+        matched_output: matched
+        groups:
+          count: {output: count_text, default: "0"}
+      - {id: convert-count, type: set, variable: count, value: 'int(count_text)'}
+      - id: act-when-available
+        type: if
+        condition: 'accepted and count > 0'
+        then:
+          - {id: click-entry, type: click, target: {template: entry}}
+          - {id: verify-change, type: wait-until, condition: 'not matches("entry")', timeout_seconds: 10}
+        else:
+          - {id: wait, type: return, value: {status: waiting, retry_after_seconds: 60}}
+      - {id: done, type: return, value: {status: completed}}

@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spec 04 使用指南</title><style>body{margin:0;font:15px/1.8 "Microsoft YaHei",sans-serif;background:#f5f7fb;color:#233047}nav{position:fixed;inset:0 auto 0 0;width:240px;background:#172235;padding:24px;color:white;overflow:auto;box-sizing:border-box}nav a{display:block;color:#cbd5e1;padding:7px;text-decoration:none}main{margin-left:240px;padding:32px;max-width:1100px}section{background:white;padding:26px;margin-bottom:22px;border-radius:10px}pre{background:#101827;color:#e2e8f0;padding:18px;overflow:auto}code{font-family:Consolas,monospace}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d6deea;padding:10px;text-align:left}a{color:#245ac1}@media(max-width:800px){nav{position:static;width:auto}main{margin:0;padding:16px}}</style></head><body><nav><h2>Spec 04</h2><a href="#install">Spec 04 本地工作台使用指南</a>
+<a href="#doctor">1. 环境与设备</a>
+<a href="#capture">2. 四种素材采集模式</a>
+<a href="#boxes">3. 红框、蓝框和坐标</a>
+<a href="#scenes">4. 场景 ID 与返回流程</a>
+<a href="#ocr">5. OCR 与正则实验室</a>
+<a href="#recognize">6. 识别实验室：先识别，再点击</a>
+<a href="#editor">7. 编辑、校验和保存</a>
+<a href="#run">8. dry-run、confirm、断点和 execute</a>
+<a href="#daemon">9. 调度中心</a>
+<a href="#logs">10. 日志、截图与常见故障</a>
+<a href="#verify">11. 开发者验收与安全边界</a><hr><a href="yaml-configuration-guide.html">完整 YAML 手册</a><a href="workflow-editor-guide.html">编辑器指南</a><a href="workbench-user-guide.html">工作台指南</a></nav><main><section id="install"><h1>Spec 04 本地工作台使用指南</h1><p>完整路径：环境检查 → 创建任务 → 采集素材 → 编辑工作流 → 保存校验 → 识别 → 调试 → 调度 → 排错。任务执行不依赖网页；CLI 始终可用。这里只服务当前电脑的单设备、单账号。</p><pre>uv sync --extra dev --extra ocr --extra workbench
+uv run shengshu-bot workbench
+uv run shengshu-bot workbench --task daily-activity-exp
+uv run shengshu-bot workbench --no-open --port 8765</pre><p>--no-open 时打开终端输出的完整地址，其中含临时令牌。不要分享该地址。服务只监听127.0.0.1，重启后旧令牌失效。普通使用者无需 Node.js；只有修改前端源码时需要 pnpm build。</p></section>
+<section id="doctor"><h2>1. 环境与设备</h2><ol><li>雷电设为720×1280竖屏，开启 ADB 本地连接。</li><li>本地 config/config.yaml 配置 adb_path、serial 与游戏包名。</li><li>打开“环境与设备”，点击“运行 doctor 检查”。检查输出中每项 OK/FAIL，先解决设备与分辨率错误。</li><li>若要改选另一个已在线实例，点“刷新 ADB 设备”，选择 serial，“预览设备变更”，确认前后值，再“确认切换”。</li></ol><p>切换只影响本次工作台会话，不改写 config.yaml；如要永久保存，编辑该本地文件。运行/调度未结束时切换会被拒绝。启动命令也支持在子命令前传 <code>--serial</code>。</p><pre>uv run shengshu-bot --serial emulator-5556 workbench
+uv run shengshu-bot doctor</pre><p>路径检查失败时确认工作目录位于项目根目录。没有 OCR 需求的任务不必加载 OCR 模型；OCR 节点需要已安装的本地模型。</p></section>
+<section id="capture"><h2>2. 四种素材采集模式</h2><p>先从顶部选任务；在“任务与素材”选模式。点击“ADB截图”获取一张静态画面，或者上传原始720×1280 PNG/JPEG。不能上传带模拟器边框、缩放或聊天软件压缩尺寸的截图。图片不是实时视频：页面改变后需重新截图。</p><table><tr><th>模式</th><th>填写项</th><th>保存位置与含义</th></tr><tr><td>task-template</td><td>任务、模板ID、相对目录、阈值、搜索范围、offset</td><td>assets/tasks/&lt;task&gt;/task.yaml.templates 和对应PNG；目录如 states/、actions/ 只用于分类。</td></tr><tr><td>scene-anchor</td><td>完整 Scene ID、锚点ID、中文名、parent、可选返回工作流</td><td>assets/scenes/&lt;场景路径&gt;/scene.yaml 与 anchors/*.png；识别页面，不是点击目标。</td></tr><tr><td>scene-template</td><td>完整 Scene ID、模板ID、相对目录、搜索范围、offset</td><td>同场景 workflows.yaml 的 templates 与动作素材，供该场景返回链使用。</td></tr><tr><td>ocr-region</td><td>任务、配方ID、文字区域、预处理、正则及默认值</td><td>任务 ocr/ 下完整配方并合并 task.yaml 中变量和OCR/regex节点；必须检查合并位置。</td></tr></table></section>
+<section id="boxes"><h2>3. 红框、蓝框和坐标</h2><ol><li>选择“框选模板（红）”，在图片上按下鼠标并拖到另一角。红框内容会保存为精确 PNG。</li><li>选搜索模式：full-screen 不写 region；padding 根据红框边缘外扩；manual 需要再点“框选搜索范围（蓝）”后拖框。</li><li>蓝框是运行时允许寻找红框图片的区域，必须包含红框，不会成为点击区域。</li><li>检查下方坐标，再“生成差异预览”。对照旧图片、新图片和 YAML，点击“确认保存此预览”。</li></ol><p>padding 默认80像素，0也有效：此时 region 等于红框范围，只允许原位置，不会变成全图搜索。目标可能移动时需扩大蓝框或用全图。点击通常位于匹配到的模板中心，offset 可微调；scene-anchor 无 offset。所有坐标换算回原图720×1280，不是浏览器显示尺寸。</p><p>修改任何采集字段后请重新预览。取消不会更新正式 PNG/YAML；覆盖前有 .history 备份，完整截图另存于 screenshots/captures。保存后返回编辑器点击“重新加载”，避免用旧草稿覆盖刚采集的内容。</p></section>
+<section id="scenes"><h2>4. 场景 ID 与返回流程</h2><pre>scene.home                         → assets/scenes/home/
+scene.boss                         → assets/scenes/boss/
+scene.boss.national                 → assets/scenes/boss/national/
+scene.boss.national.heavenly         → assets/scenes/boss/national/heavenly/</pre><p>scene. 是ID前缀，不生成磁盘目录。父场景填写已存在 scene.yaml 内的完整 id，不填 anchors 文件名。先建父再建子；parent 表示状态包含层级，不只是“从哪个页面点进来”。</p><p>“返回工作流”是一个名称，例如 recover-from-boss；要在同场景的 workflows.yaml 定义对应 steps，并用 scene-template 采集关闭按钮。采集器不会凭一个名称自动猜测返回动作。TaskRunner 在任务开始前和结束后调用场景恢复；每一步返回动作仍要视觉验证。完整配置参阅 <a href="yaml-configuration-guide.html#scene-example">场景文件与完整示例</a>。</p></section>
+<section id="ocr"><h2>5. OCR 与正则实验室</h2><ol><li>选 ocr-region，填写配方 ID，例如 remaining-times，红框圈住“剩余次数：2/2”。</li><li>等待约300ms防抖后，查看原始裁剪、预处理图片、原文、置信度及 accepted。</li><li>按效果调整灰度、缩放、二值化（none/otsu/0–255）和反色。不是倍率越大越好；先从2倍开始。</li><li>正则填 <code>剩余次数[:：]\s*(?P&lt;remain&gt;\d+)\s*/\s*(?P&lt;total&gt;\d+)</code>。</li><li>命名组默认值填 JSON：<code>{"remain":"0","total":"0"}</code>。这里默认值是字符串，不是剩余次数的可信判断。</li><li>查看 matched、groups、numbered_groups、resolved_groups。调整时只接受最新请求结果，旧OCR响应不会盖掉新结果。</li><li>生成预览，检查完整变量和节点，确认是否应移动到 if/while 的内部，再保存。</li></ol><p>OCR 只输出字符串/置信度/accepted；regex 提取字符串，set 再用 int() 转成整数。低置信度或正则未匹配时，建议 if 检查 accepted 与 matched，返回 waiting 或 fail，不应把默认0盲目解释为“副本已刷新”。OCR 引擎或截图失败不能被正则默认值掩盖。</p></section>
+<section id="recognize"><h2>6. 识别实验室：先识别，再点击</h2><ol><li>进入“模板识别”，选择单个模板或全部模板。</li><li>不上传图片则从当前 ADB 截图；上传后按钮“改用当前 ADB 截图”可清空离线源。</li><li>点“执行模板识别”。蓝框是搜索 region，绿色是匹配框，红点是中心；数字标签是从0开始的索引及置信度。</li><li>未命中时看 diagnostics.best_confidence、threshold 和 region，确认不是区域太小、按钮变化或截图尺寸不对。</li><li>单模板可改临时 threshold/region 做实验。null 是全图，其他值用像素 JSON。</li><li>实验满意后“应用到任务：预览差异”，检查后再确认写入。仅识别不会修改任务。</li></ol><p>“识别场景路径”使用全局场景库，返回 primary、候选路径、ambiguous 和前三名。父子同时命中是一条路径，非父子叶子同时命中才歧义。降低阈值可能产生误点，不要仅为让测试变绿而降低。</p></section>
+<section id="editor"><h2>7. 编辑、校验和保存</h2><p>详细步骤见 <a href="workflow-editor-guide.html">工作流编辑器指南</a>。先声明变量并登记模板，再搭建 main；if/while 进入子画布编辑。可视化与 YAML 之间的对应示例：</p><pre>- id: check-home
+  type: assert
+  condition: contains("scene.home")
+- id: enter
+  type: click
+  target: {template: entry}
+- id: verify
+  type: wait-until
+  condition: matches("inner-title")
+  timeout_seconds: 10</pre><p>entry 与 inner-title 都是当前任务 templates 中的键；scene.home 是全局场景ID。点击后的 wait-until 用新截图验证，不要换成只 sleep。校验失败必须修复，任务保存使用摘要锁、一次性预览令牌与历史备份。</p></section>
+<section id="run"><h2>8. dry-run、confirm、断点和 execute</h2><ol><li>先保存任务。调试页运行的是磁盘版本，不是未保存草稿。</li><li>选择 dry-run，点击“启动”；动作不会发送，但视觉判断仍会运行，依赖点击后页面变化的完整流程可能因此停止，这是正常保护。</li><li>选择 confirm，在“断点节点ID”输入 <code>enter</code>，或点击调试画布节点设置断点，再启动。</li><li>断点处节点显示 paused。单步允许当前节点执行一次并停在下个节点；继续会执行到下个断点；安全停止在检查点生效。</li><li>遇到确认弹窗，核对设备、节点、截图、模板框、点击点或滑动线、禁区结果。确认后重新定位；120秒未确认自动拒绝。</li><li>查看变量、调用栈、OCR、wait轮次与while迭代，定位是条件错误还是图片错误。</li><li>完成 dry-run 和 confirm 后才选 execute，重新输入完整任务ID及页面显示的serial。两者匹配后“启动”才可点。授权本次使用后清空，刷新失效。</li></ol><p>离开调试页会断开事件连接并请求安全停止该交互运行；不要用刷新代替正常停止。停止不是立刻杀掉 ADB 进程：正在执行的一次操作可能完成，但下个检查点不再继续。</p><p>发生弹窗或暂停后旧视觉坐标失效；模板目标重新定位，视觉函数生成的point重新执行定位函数，无来源的过期point明确失败。失败截图在“日志与失败现场”查看。</p></section>
+<section id="daemon"><h2>9. 调度中心</h2><p>先配置 config/automation.yaml。profile 名称对应 profiles 的键，不是任务目录：</p><pre>schema_version: 1
+profiles:
+  default:
+    default_retry_seconds: 30
+    enabled_interrupts: []
+    routine:
+      - {task: daily-activity-exp, priority: 10}
+    scheduled:
+      - id: noon-event
+        task: noon-event
+        priority: 200
+        windows:
+          - {start: "12:00", end: "12:30"}</pre><p>所有 task 都必须有自己的 assets/tasks/&lt;task&gt;/task.yaml。普通任务 main 返回 waiting 和 retry_after_seconds 后重新排队，completed/success 本进程跳过；定时任务可提前完成，end 是最晚截止，不必一直运行到结束。</p><ol><li>填写profile，先用dry-run或confirm点击“启动 / 恢复”。</li><li>观察state中的current_task、tasks状态和next_eligible_at，events显示最近OCR、节点和弹窗处理。</li><li>点击“安全暂停”，等待status=paused；相同profile恢复时保留内存进度。停止或重启程序后的行为不要当作持久化进度。</li><li>启动单任务调试前必须先暂停daemon，否则设备租约拒绝并发。</li><li>execute调度同样要求profile ID和设备serial双重确认。</li></ol><p>弹窗白名单定义位于 assets/interrupts/&lt;id&gt;/interrupt.yaml。后台只检测并提交中断，处理动作仍由唯一执行线程执行；完成后检查弹窗消失，失败则停止调度。不要把陌生或付费弹窗加入自动处理白名单。</p></section>
+<section id="logs"><h2>10. 日志、截图与常见故障</h2><p>点“刷新列表”，选择日志显示最近文本，选择失败图片在页内查看。文件访问只允许配置目录，不能输入任意系统路径。</p><table><tr><th>现象</th><th>排查</th></tr><tr><td>401/403</td><td>重启工作台并用新完整地址打开；不要混用不同端口和旧令牌。</td></tr><tr><td>409 / 设备忙</td><td>先暂停daemon或停止运行；保存冲突则重新加载并合并草稿。</td></tr><tr><td>422 / 节点校验失败</td><td>按错误中的节点ID、字段修复变量、作用域、参数或路径。</td></tr><tr><td>看见页面却未命中</td><td>在识别页检查region、最佳分、版本素材、动画和遮挡。</td></tr><tr><td>OCR引擎失败</td><td>确认已装ocr依赖和本地模型；用裁剪/预处理预览检查输入。</td></tr><tr><td>确认后坐标过期</td><td>使用模板目标或可重算视觉函数point，避免跨截图保留手写坐标。</td></tr><tr><td>实时事件未连接</td><td>重新执行uv sync --extra workbench；该额外依赖包含websockets。</td></tr></table></section>
+<section id="verify"><h2>11. 开发者验收与安全边界</h2><pre>uv run pytest
+pnpm --dir web test
+pnpm --dir web build
+pnpm --dir web exec playwright test
+uv run shengshu-bot workbench --help
+uv run shengshu-bot doctor
+git diff --check</pre><p>浏览器测试会启动独立的临时任务目录与FakeDevice，覆盖编辑保存、图片采集识别、断点confirm和调度，不点击真实游戏。真实验收仍须另按doctor→采集→recognize→dry-run→confirm→execute单次安全动作→daemon顺序完成；未完成的真实验收不能用仿真结果替代。</p><p>自动化可能违反游戏规则。禁止批量账号、验证码规避、风控绕过；付费、钻石、分解等不可逆操作必须配置禁区。不要共享包含账号画面或会话令牌的诊断记录。</p></section></main></body></html>

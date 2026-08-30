@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spec 04 使用指南</title><style>body{margin:0;font:15px/1.8 "Microsoft YaHei",sans-serif;background:#f5f7fb;color:#233047}nav{position:fixed;inset:0 auto 0 0;width:240px;background:#172235;padding:24px;color:white;overflow:auto;box-sizing:border-box}nav a{display:block;color:#cbd5e1;padding:7px;text-decoration:none}main{margin-left:240px;padding:32px;max-width:1100px}section{background:white;padding:26px;margin-bottom:22px;border-radius:10px}pre{background:#101827;color:#e2e8f0;padding:18px;overflow:auto}code{font-family:Consolas,monospace}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d6deea;padding:10px;text-align:left}a{color:#245ac1}@media(max-width:800px){nav{position:static;width:auto}main{margin:0;padding:16px}}</style></head><body><nav><h2>Spec 04</h2><a href="#start">Spec 04 工作流编辑器：从素材到 task.yaml</a>
+<a href="#layout">1. 先认识界面</a>
+<a href="#first">2. 第一个练习：插入延时并保存</a>
+<a href="#fields">3. 必填、可选与嵌套参数</a>
+<a href="#variables">4. 变量与表达式</a>
+<a href="#control">5. if 与 while 子画布</a>
+<a href="#operations">6. 移动、复制、备注与撤销</a>
+<a href="#assets">7. 素材和复用流程</a>
+<a href="#save">8. YAML 导入和安全保存</a>
+<a href="#errors">9. 常见错误与解决办法</a><hr><a href="yaml-configuration-guide.html">完整 YAML 手册</a><a href="workflow-editor-guide.html">编辑器指南</a><a href="workbench-user-guide.html">工作台指南</a></nav><main><section id="start"><h1>Spec 04 工作流编辑器：从素材到 task.yaml</h1><p>本页适合不读源码的使用者。编辑器只是 task.yaml 的可视化入口，CLI 执行仍读取同一份文件。开始前先在任务与素材页面准备按钮模板，或先建立一个不含动作的练习任务。</p><pre>uv sync --extra dev --extra ocr --extra workbench
+uv run shengshu-bot workbench --task daily-activity-exp</pre><p>通过顶部“创建任务”输入 <code>my-first-task</code> 与中文名。ID 只能使用小写字母、数字和连字符“-”；下划线与大写字母不适用于任务 ID。文件创建在 <code>assets/tasks/my-first-task/task.yaml</code>。不要用“复制任务”覆盖已存在目录。</p></section>
+<section id="layout"><h2>1. 先认识界面</h2><table><tr><th>位置</th><th>如何使用</th></tr><tr><td>最左侧主导航</td><td>在环境、采集、编辑、识别、调试、调度、日志间切换。</td></tr><tr><td>顶部</td><td>选择任务；重新加载磁盘版本；撤销、重做；YAML预览；校验并保存。</td></tr><tr><td>命名工作流标签</td><td>main 是任务入口；点击其他名称切换，不会把多个工作流合并。</td></tr><tr><td>左栏</td><td>任务设置、变量、图片目录、模板参数与引用、节点库。</td></tr><tr><td>中间画布</td><td>节点自上而下执行。线条只表示顺序，不支持拖线制造任意循环。</td></tr><tr><td>右栏</td><td>选中一个节点后编辑 ID、备注、所有参数及其默认值；查看可复制的语法示例。</td></tr></table><p>编辑状态在浏览器内存中。未点击“确认保存”前，修改不会写入 task.yaml；刷新会丢失未保存草稿。“重新加载”会用磁盘内容替换当前草稿。</p></section>
+<section id="first"><h2>2. 第一个练习：插入延时并保存</h2><ol><li>创建一个空任务，保持 main 标签。</li><li>在“搜索节点”输入 sleep，点击“延时”，或把按钮拖入中间画布。</li><li>右栏显示节点 ID。改成 <code>pause-before-check</code>，一个任务内所有节点 ID 必须唯一，包括子画布。</li><li>seconds 是可选参数，默认 0。取消“使用默认值 / 省略”，输入 0.5。</li><li>点击“校验并保存”，阅读出现的文本差异和结构差异，再点击“确认保存”。</li><li>点击“重新加载”，确认节点仍在且 seconds 为 0.5。</li></ol><pre>workflows:
+  main:
+    steps:
+      - id: pause-before-check
+        type: sleep
+        seconds: 0.5</pre><p>sleep 不截图、不检查页面，因此只能让动画有时间运行，不能代替点击后的视觉验证。</p></section>
+<section id="fields"><h2>3. 必填、可选与嵌套参数</h2><p>每个字段显示 YAML 名称、用途、必填性及默认值。必填字段必须提供；可选字段勾选“使用默认值 / 省略”后不输出该键。不是所有可选字段都有常量默认值，例如 regex 捕获组 default 不填且匹配失败时会报错。</p><table><tr><th>配置</th><th>操作</th><th>运行含义</th></tr><tr><td>click.target.template</td><td>选择任务模板 ID</td><td>查找模板再点击中心及 offset。</td></tr><tr><td>click.target.variable</td><td>启用后选择 point 变量</td><td>与 template 二选一；不能同时填写。</td></tr><tr><td>target.selection.order</td><td>启用“显式配置”并选排序</td><td>默认 confidence-desc。</td></tr><tr><td>target.selection.index</td><td>启用并输入非负整数</td><td>从0开始；点击第2个目标填1。</td></tr><tr><td>ocr.region</td><td>取消省略，填写 x/y/width/height</td><td>像素坐标；省略即全图。</td></tr><tr><td>ocr.preprocess</td><td>启用后逐个选择灰度/倍率/二值化/反色</td><td>默认灰度、2倍、无二值化、不反色。</td></tr><tr><td>regex.groups</td><td>启用后“添加映射”，组名填 remain</td><td>选择 string 输出变量；可另启用字符串默认值。</td></tr><tr><td>call.inputs / outputs</td><td>逐项添加映射</td><td>inputs 值是表达式；outputs 值是变量名。</td></tr><tr><td>return.value</td><td>启用后选择 status、重试秒数及消息</td><td>waiting 的重试秒数是表达式，例如 600。</td></tr></table><p>右栏“完整语法示例”中的 entry、remaining 等名称只是示例，必须换成你自己声明的模板和变量。所有字段的完整表在 <a href="yaml-configuration-guide.html#descriptor-reference">参数注册表参考</a>。</p></section>
+<section id="variables"><h2>4. 变量与表达式</h2><ol><li>点击“新增变量”，输入 <code>remaining</code>。</li><li>展开变量，类型选 integer，默认值写 0。字符串默认值须写 JSON 字符串，例如 <code>""</code>；布尔默认值写 false。</li><li>新增 set 节点，variable 下拉选择 remaining，value 填 <code>int(remaining_text)</code>。remaining_text 也必须先声明为 string。</li><li>输入框建议列出变量和模板条件；你也可以继续编辑成 <code>remaining &gt; 0 and matches("entry")</code>。</li></ol><p>表达式不是任意 Python：禁止属性访问、模块导入、列表推导等。支持四则运算、比较、and/or/not、int/float/string/boolean、min/max/abs/len，以及 matches/count/contains。保存时检查语法和引用；实际运算错误如除0仍在运行时失败。</p><p>变量展开后显示引用节点。存在引用时不能删除变量；改类型后仍需要通过 Loader。内部 point、rectangle、match、match-list 默认可空，不要人工填旧截图坐标。</p></section>
+<section id="control"><h2>5. if 与 while 子画布</h2><p>新增 if，condition 填 <code>remaining &gt; 0</code>。点击右栏“进入 then 子画布”后添加要执行的节点；面包屑会显示 <code>main / check-count.then</code>。回到 main，选中原 if，再进入 else 添加 return。</p><pre>- id: check-count
+  type: if
+  condition: remaining &gt; 0
+  then:
+    - {id: ready, type: noop}
+  else:
+    - {id: no-times, type: return, value: {status: completed}}</pre><p>while.condition 可省略，但 max_iterations 和 max_duration_seconds 都必须填写。例如60次、900秒。进入 body 后可添加 sleep、if、break；break/continue 只影响最近的一层 while，不能拖到循环外。结构错误列表可以点击定位节点。</p><pre>- id: polling
+  type: while
+  max_iterations: 60
+  max_duration_seconds: 900
+  body:
+    - {id: pause, type: sleep, seconds: 10}
+    - id: done-check
+      type: if
+      condition: matches("boss-defeated")
+      then: [{id: leave-loop, type: break}]
+      else: [{id: next-check, type: continue}]</pre><p>boss-defeated 是当前任务 templates 下登记的模板 ID，不是 PNG 路径。matches 返回是否至少找到一个目标；count 返回数量；contains 使用场景 ID，例如 scene.home，详见 YAML 手册。</p></section>
+<section id="operations"><h2>6. 移动、复制、备注与撤销</h2><ul><li>点击选中一个节点，Shift+点击多选。“复制所选”递归复制子节点并自动生成不重复 ID。</li><li>纵向拖动排序；YAML 列表顺序随之改变。不要仅凭横向位置推断执行顺序。</li><li>跨工作流/子画布移动：选中节点，在“移动到…”选择目的路径，再点击“移动所选”。禁止把父节点移入自己的子画布。</li><li>“删除所选”仅删除节点，不永久删除任务或 PNG。可用“撤销”恢复。</li><li>右栏备注和折叠状态只写入 task.workflow.json，不改变执行语义。</li><li>撤销/重做同时恢复业务草稿和布局，最多保留50次编辑。重新加载会清空历史。</li></ul><p>如果命名工作流包含 break，不能假设调用方的 while 会允许它；Loader 以该工作流自身作用域校验。</p></section>
+<section id="assets"><h2>7. 素材和复用流程</h2><p>模板目录显示 PNG 缩略图与登记状态。未登记图片可点击“登记为任务模板”，输入模板 ID，先加入草稿，再统一保存。取消模板登记只移除 templates 键，不删除 PNG；仍被引用的模板不能取消登记。</p><p>展开模板可改 threshold、region 和 offset。region 使用 <code>{"x":100,"y":200,"width":150,"height":80}</code>；null 表示全图。offset 是相对匹配中心的像素偏移，如 <code>{"x":0,"y":6}</code>。未使用模板和变量会有提示，不会自动删除。</p><p>“新增工作流”创建可复用动作链，使用 call-workflow.workflow 选择它。场景返回流程属于 <code>assets/scenes/&lt;场景路径&gt;/workflows.yaml</code>，不是普通任务里的同名工作流；场景配置方式见 YAML 手册的“场景路由”。</p></section>
+<section id="save"><h2>8. YAML 导入和安全保存</h2><p>YAML预览可以编辑全文，再点击“导入 YAML 草稿”反映到画布。这一步不写文件。业务真源始终是磁盘 task.yaml，task.workflow.json 只含布局。后端保留已有 YAML 注释，节点重排时按 ID 关联注释。</p><ol><li>前端检查 ID、嵌套和循环作用域。</li><li>后端生成临时文件并用正式 Loader 校验。</li><li>展示文本和结构差异；生成绑定任务、摘要、YAML、布局的预览令牌。</li><li>你确认后再次检查磁盘摘要，备份旧文件到 .history/&lt;时间戳&gt;/。</li><li>原子替换 task.yaml 和布局；任一步失败时回滚，随后重新加载验证。</li></ol><p>预览10分钟后失效，且只能使用一次。预览后修改草稿要重新预览。外部编辑导致409时，请先复制尚需保留的草稿到你的编辑器，再“重新加载”合并修改；系统不会自动覆盖新磁盘版本。</p></section>
+<section id="errors"><h2>9. 常见错误与解决办法</h2><table><tr><th>错误</th><th>处理</th></tr><tr><td>while 必须配置双上限</td><td>补 max_iterations 与 max_duration_seconds，不用移除保护。</td></tr><tr><td>引用未声明变量 / 未知模板</td><td>检查变量名与 templates 键是否完全一致，不要填 PNG 路径。</td></tr><tr><td>target 必须且只能选择一项</td><td>template 与 variable 保留其一；另一项关闭显式配置。</td></tr><tr><td>预览过期 / 外部修改</td><td>重新加载并重新预览，不反复提交旧令牌。</td></tr><tr><td>节点达到安全上限</td><td>在调试页检查循环条件和截图，确认不是错误页面或未更新变量。</td></tr></table><p>下一步：<a href="workbench-user-guide.html#run">按 dry-run → confirm 顺序调试</a>。</p></section></main></body></html>

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,27 +81,58 @@ class AdbDevice(AndroidDevice):
             raise DeviceError(f"Cannot parse display size: {output!r}") from exc
 
 
+class SynchronizedDevice(AndroidDevice):
+    """串行化执行线程和监控线程的全部设备调用。"""
+
+    def __init__(self, device: AndroidDevice):
+        self.device = device
+        self.serial = getattr(device, "serial", device.__class__.__name__)
+        self._lock = threading.RLock()
+
+    def is_online(self) -> bool:
+        with self._lock: return self.device.is_online()
+    def screenshot(self) -> np.ndarray:
+        with self._lock: return self.device.screenshot()
+    def tap(self, x: int, y: int) -> None:
+        with self._lock: self.device.tap(x, y)
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None:
+        with self._lock: self.device.swipe(x1, y1, x2, y2, duration_ms)
+    def start_app(self, package_name: str, activity: str | None = None) -> None:
+        with self._lock: self.device.start_app(package_name, activity)
+    def stop_app(self, package_name: str) -> None:
+        with self._lock: self.device.stop_app(package_name)
+    def display_size(self) -> tuple[int, int]:
+        with self._lock: return self.device.display_size()
+
+
 @dataclass
 class FakeDevice(AndroidDevice):
     screens: list[np.ndarray]
     online: bool = True
     actions: list[tuple] = field(default_factory=list)
     _index: int = 0
+    advance_on_action: bool = False
 
     def is_online(self) -> bool: return self.online
     def screenshot(self) -> np.ndarray:
         if not self.online: raise DeviceError("Fake device is offline")
         if not self.screens: raise DeviceError("No fake screenshots configured")
         screen = self.screens[min(self._index, len(self.screens) - 1)].copy()
-        self._index += 1
+        if not self.advance_on_action:
+            self._index += 1
         return screen
-    def tap(self, x: int, y: int) -> None: self.actions.append(("tap", x, y))
+    def _advance(self) -> None:
+        if self.advance_on_action and self._index < len(self.screens) - 1:
+            self._index += 1
+    def tap(self, x: int, y: int) -> None:
+        if not self.online: raise DeviceError("Fake device is offline")
+        self.actions.append(("tap", x, y)); self._advance()
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None:
-        self.actions.append(("swipe", x1, y1, x2, y2, duration_ms))
+        if not self.online: raise DeviceError("Fake device is offline")
+        self.actions.append(("swipe", x1, y1, x2, y2, duration_ms)); self._advance()
     def start_app(self, package_name: str, activity: str | None = None) -> None:
         self.actions.append(("start", package_name, activity))
     def stop_app(self, package_name: str) -> None: self.actions.append(("stop", package_name))
     def display_size(self) -> tuple[int, int]:
         height, width = self.screens[0].shape[:2]
         return width, height
-

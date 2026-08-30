@@ -1,0 +1,18 @@
+import {useEffect,useState} from 'react';
+import type {Api} from './Modules';
+import {walkNodes} from './editorModel';
+
+export function CatalogPanel({api,task,raw,onChange}:{api:Api,task?:string,raw?:any,onChange?:(raw:any)=>void}) {
+  const [assets,setAssets]=useState<any>(),[scenes,setScenes]=useState<any[]>([]),[functions,setFunctions]=useState<any[]>([]),[error,setError]=useState('');
+  useEffect(()=>{if(!task)return;Promise.all([api('/tasks/'+task+'/assets'),api<any[]>('/catalog/scenes'),api<any[]>('/catalog/extensions?task='+task)]).then(([a,s,f])=>{setAssets(a);setScenes(Array.isArray(s)?s:[]);setFunctions(Array.isArray(f)?f:[])}).catch(e=>setError(e.message))},[task]);
+  const token=sessionStorage.getItem('workbench-token')||'',templates=raw?.templates||assets?.templates||{};
+  const references=(id:string)=>raw?walkNodes(raw).filter(x=>{const node={...x.node};for(const c of ['then','else','body'])delete node[c];return JSON.stringify(node).includes('"'+id+'"')||JSON.stringify(node).includes('\\\"'+id+'\\\"')}).map(x=>x.workflow+'/'+x.node.id):[];
+  function edit(id:string,field:string,value:any){if(!raw||!onChange)return;const next=structuredClone(raw);if(value===undefined)delete next.templates[id][field];else next.templates[id][field]=value;onChange(next)}
+  return <section><h3>任务素材目录</h3><p role="alert">{error}</p>{assets?.images?.filter((item:any)=>!item.file.startsWith('.history/')).map((item:any)=>{const registered=Object.values(templates).some((x:any)=>x.file===item.file);return <details key={item.file}><summary>{registered?'已登记':'未登记'} · {item.file}</summary><img alt={item.file} style={{maxWidth:'100%'}} src={item.url+'&token='+encodeURIComponent(token)}/>{!registered&&onChange&&<button onClick={()=>{const id=prompt('模板 ID（小写字母、数字、连字符）');if(!id)return;if(!/^[a-z0-9][a-z0-9-]*$/.test(id)||templates[id]){setError('模板 ID 无效或重复');return}const next=structuredClone(raw);next.templates??={};next.templates[id]={file:item.file,threshold:.86};onChange(next)}}>登记为任务模板</button>}</details>})}
+    <h4>模板参数与引用</h4>{Object.entries(templates).map(([id,t]:[string,any])=>{const refs=references(id);return <details key={id}><summary>{id}{refs.length?'':' · 未使用'}</summary><p>{t.file}</p><small>引用：{refs.join('，')||'无'}</small>{onChange&&<><label>threshold（默认0.86）<input type="number" min="0" max="1" step=".01" value={t.threshold??.86} onChange={e=>edit(id,'threshold',+e.target.value)}/></label><label>region 像素 JSON（null 全图）<input key={id+'region'} defaultValue={JSON.stringify(t.region??null)} onBlur={e=>{try{edit(id,'region',JSON.parse(e.target.value)??undefined)}catch{setError('region JSON 无效')}}}/></label><label>offset 像素 JSON（null 零偏移）<input defaultValue={JSON.stringify(t.offset??null)} onBlur={e=>{try{edit(id,'offset',JSON.parse(e.target.value)??undefined)}catch{setError('offset JSON 无效')}}}/></label><button onClick={()=>{if(refs.length){setError('模板仍被引用，不能删除：'+refs.join('，'));return}const next=structuredClone(raw);delete next.templates[id];onChange(next)}}>取消模板登记（保留 PNG）</button></>}</details>})}
+    <details><summary>OCR 配方</summary><pre>{JSON.stringify(assets?.ocr_recipes,null,2)}</pre></details>
+    <details><summary>场景层级与 ID</summary>{scenes.map(x=><p key={x.id} style={{paddingLeft:Math.max(0,String(x.id).split('.').length-2)*12}}>{x.id} · {x.name}<br/>父级：{x.parent||'根'}</p>)}</details>
+    <details><summary>命名工作流调用关系</summary>{Object.keys(raw?.workflows||{}).map(name=><p key={name}>{name}：{walkNodes(raw).filter(x=>x.node.type==='call-workflow'&&x.node.workflow===name).map(x=>x.workflow+'/'+x.node.id).join('，')||(name==='main'?'任务入口':'未被本任务调用（可能用于场景返回）')}</p>)}</details>
+    <details><summary>视觉扩展函数与输出契约</summary><pre>{JSON.stringify(functions,null,2)}</pre></details>
+  </section>;
+}

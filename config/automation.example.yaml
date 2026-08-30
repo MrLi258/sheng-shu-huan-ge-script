@@ -1,0 +1,13 @@
+schema_version: 1
+profiles:
+  default:
+    default_retry_seconds: 30
+    enabled_interrupts: [network-error, reward-popup]
+    routine:
+      - {task: daily-signin, priority: 100}
+    scheduled:
+      - id: noon-event
+        task: noon-event
+        priority: 200
+        windows:
+          - {start: "12:00", end: "12:30", weekdays: [1, 2, 3, 4, 5, 6, 7]}

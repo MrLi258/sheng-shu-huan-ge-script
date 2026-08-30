@@ -8,12 +8,17 @@ game:
   activity: null
 automation:
   mode: "confirm"
-  timeout_seconds: 12.0
   poll_interval_seconds: 0.5
-  max_retries: 2
   template_threshold: 0.86
+ocr:
+  # 留空时使用 rapidocr 包随附的本地模型；不会在运行时下载模型。
+  # 自定义模型时填写 RapidOCR YAML 配置文件，文件中指定 Det/Cls/Rec.model_path。
+  config_path: null
 paths:
-  templates: "assets/templates"
+  tasks: "assets/tasks"
+  automation: "config/automation.yaml"
+  interrupts: "assets/interrupts"
+  scenes: "assets/scenes"
   logs: "logs"
   failure_screenshots: "screenshots/failures"
 safety:

@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, time
+from pathlib import Path
+
+import yaml
+
+
+class AutomationConfigError(ValueError):
+    def __init__(self, errors: list[str]):
+        self.errors = errors
+        super().__init__("自动化配置无效：\n- " + "\n- ".join(errors))
+
+
+_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+@dataclass(frozen=True)
+class RoutineDefinition:
+    task: str
+    priority: int
+    interrupts: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class ScheduleWindow:
+    start: time
+    end: time
+    weekdays: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7)
+
+    def active(self, now: datetime) -> bool:
+        local = now.timetz().replace(tzinfo=None)
+        return now.isoweekday() in self.weekdays and self.start <= local < self.end
+
+    def deadline(self, now: datetime) -> datetime:
+        return now.replace(hour=self.end.hour, minute=self.end.minute, second=0, microsecond=0)
+
+
+@dataclass(frozen=True)
+class ScheduledDefinition:
+    id: str
+    task: str
+    priority: int
+    windows: tuple[ScheduleWindow, ...]
+    interrupts: tuple[str, ...] | None = None
+
+    def active_window(self, now: datetime) -> ScheduleWindow | None:
+        return next((window for window in self.windows if window.active(now)), None)
+
+
+@dataclass(frozen=True)
+class AutomationProfile:
+    id: str
+    default_retry_seconds: float
+    enabled_interrupts: tuple[str, ...]
+    routine: tuple[RoutineDefinition, ...]
+    scheduled: tuple[ScheduledDefinition, ...]
+
+    def interrupts_for(self, task: RoutineDefinition | ScheduledDefinition) -> tuple[str, ...]:
+        return self.enabled_interrupts if task.interrupts is None else tuple(item for item in self.enabled_interrupts if item in task.interrupts)
+
+
+@dataclass(frozen=True)
+class AutomationConfig:
+    profiles: dict[str, AutomationProfile]
+
+
+def _clock(value: object, label: str, errors: list[str]) -> time:
+    try: return time.fromisoformat(str(value))
+    except ValueError: errors.append(f"{label} 必须为 HH:MM"); return time()
+
+
+def load_automation_config(path: Path) -> AutomationConfig:
+    if not path.is_file(): raise AutomationConfigError([f"缺少 {path}，请复制 automation.example.yaml"])
+    try: data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc: raise AutomationConfigError([str(exc)]) from exc
+    errors: list[str] = []
+    if data.get("schema_version") != 1: errors.append("schema_version 必须为 1")
+    profiles: dict[str, AutomationProfile] = {}
+    for profile_id, raw in (data.get("profiles") or {}).items():
+        raw = raw or {}; pid = str(profile_id)
+        if not _ID.fullmatch(pid): errors.append(f"profile ID 无效: {pid}")
+        enabled = tuple(map(str, raw.get("enabled_interrupts") or []))
+        if len(enabled) != len(set(enabled)): errors.append(f"profile {pid} enabled_interrupts 重复")
+        try:
+            retry = float(raw.get("default_retry_seconds", 30))
+            if retry <= 0: raise ValueError
+        except (TypeError, ValueError): errors.append(f"profile {pid}.default_retry_seconds 必须为正数"); retry = 30
+
+        routine: list[RoutineDefinition] = []
+        for index, item in enumerate(raw.get("routine") or []):
+            item = item or {}; task = str(item.get("task", "")); narrowed = item.get("interrupts")
+            if not _ID.fullmatch(task): errors.append(f"profile {pid}.routine[{index}].task 无效")
+            try: priority = int(item.get("priority", 0))
+            except (TypeError, ValueError): errors.append(f"routine {task}.priority 必须为整数"); priority = 0
+            interrupts = tuple(map(str, narrowed)) if narrowed is not None else None
+            if interrupts is not None and not set(interrupts) <= set(enabled): errors.append(f"routine {task}.interrupts 只能收窄 profile 白名单")
+            routine.append(RoutineDefinition(task, priority, interrupts))
+        if len({item.task for item in routine}) != len(routine): errors.append(f"profile {pid} 普通任务重复")
+
+        scheduled: list[ScheduledDefinition] = []
+        for index, item in enumerate(raw.get("scheduled") or []):
+            item = item or {}; sid, task = str(item.get("id", "")), str(item.get("task", "")); narrowed = item.get("interrupts")
+            if not _ID.fullmatch(sid): errors.append(f"scheduled[{index}].id 无效")
+            if not _ID.fullmatch(task): errors.append(f"scheduled {sid}.task 无效")
+            try: priority = int(item.get("priority", 0))
+            except (TypeError, ValueError): errors.append(f"scheduled {sid}.priority 必须为整数"); priority = 0
+            windows: list[ScheduleWindow] = []
+            for wi, window in enumerate(item.get("windows") or []):
+                window = window or {}; start = _clock(window.get("start"), f"scheduled {sid}.windows[{wi}].start", errors); end = _clock(window.get("end"), f"scheduled {sid}.windows[{wi}].end", errors)
+                if start >= end: errors.append(f"scheduled {sid}.windows[{wi}] 不支持跨午夜且 start 必须早于 end")
+                try:
+                    weekdays = tuple(map(int, window.get("weekdays") or range(1, 8)))
+                    if not weekdays or any(day not in range(1, 8) for day in weekdays): raise ValueError
+                except (TypeError, ValueError): errors.append(f"scheduled {sid}.windows[{wi}].weekdays 必须在 1..7"); weekdays = tuple(range(1, 8))
+                windows.append(ScheduleWindow(start, end, weekdays))
+            if not windows: errors.append(f"scheduled {sid}.windows 不能为空")
+            interrupts = tuple(map(str, narrowed)) if narrowed is not None else None
+            if interrupts is not None and not set(interrupts) <= set(enabled): errors.append(f"scheduled {sid}.interrupts 只能收窄 profile 白名单")
+            scheduled.append(ScheduledDefinition(sid, task, priority, tuple(windows), interrupts))
+        if len({item.id for item in scheduled}) != len(scheduled): errors.append(f"profile {pid} 定时任务 ID 重复")
+        profiles[pid] = AutomationProfile(pid, retry, enabled, tuple(routine), tuple(scheduled))
+    if not profiles: errors.append("profiles 不能为空")
+    if errors: raise AutomationConfigError(errors)
+    return AutomationConfig(profiles)

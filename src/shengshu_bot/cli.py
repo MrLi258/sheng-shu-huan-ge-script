@@ -1,54 +1,98 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import logging
+import os
 import shutil
 import sys
 from pathlib import Path
 
 import cv2
-import yaml
+import numpy as np
 
+from .collector import CaptureWriter, ManifestEditor
+from .collector_ui import OcrRegionCollector, SceneAnchorCollector, TaskTemplateCollector, confirm_manifest_diff
 from .config import AppConfig, load_config
-from .collector import VisualCollector, save_capture
-from .device import AdbDevice, DeviceError
-from .models import PageState, Region, RunMode, TaskContext, TaskStatus
-from .tasks import DailySigninTask
-from .vision import VisionEngine, VisionError, load_templates
+from .device import AdbDevice, AndroidDevice, DeviceError, SynchronizedDevice
+from .extensions import VisionFunctionRegistry
+from .ocr import RapidOcrService
+from .orchestration.task_runner import TaskRunner
+from .runtime import RunMode, TaskContext, TaskStatus
+from .scenes import SceneError, SceneLoader, SceneRecognizer
+from .vision import VisionEngine, VisionError
+from .workflow import TaskDefinitionLoader, TaskValidationError, WorkflowExecutor
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="shengshu-bot", description="圣树唤歌日常自动化框架")
+    root = argparse.ArgumentParser(prog="shengshu-bot", description="圣树唤歌原子化自动化框架")
     root.add_argument("--config", type=Path, default=Path("config/config.yaml"))
-    root.add_argument("--serial", help="Override configured ADB serial")
+    root.add_argument("--serial", help="覆盖配置中的 ADB serial")
     commands = root.add_subparsers(dest="command", required=True)
-    commands.add_parser("doctor", help="Check environment and device")
-    capture = commands.add_parser("capture", help="Capture and crop a template")
-    capture.add_argument("name")
-    capture.add_argument("--state", choices=[item.value for item in PageState], required=True)
-    capture.add_argument("--rect", nargs=4, type=int, metavar=("X1", "Y1", "X2", "Y2"), required=True)
-    capture.add_argument("--region", nargs=4, type=float, default=(0, 0, 1, 1))
-    capture.add_argument("--threshold", type=float)
-    commands.add_parser("recognize", help="Recognize the current page without clicking")
-    commands.add_parser("capture-ui", help="Open the visual template collector")
-    run = commands.add_parser("run", help="Run a task")
-    run.add_argument("task", choices=["daily-signin"])
+    commands.add_parser("doctor", help="检查环境和设备")
+    recognize = commands.add_parser("recognize", help="匹配任务的全部模板，不执行动作")
+    recognize.add_argument("--task", required=True)
+    capture = commands.add_parser("capture-ui", help="打开 schema v2 可视化采集器")
+    capture_modes = capture.add_subparsers(dest="capture_mode", required=True)
+    task_template = capture_modes.add_parser("task-template", help="采集任务 templates 图片")
+    task_template.add_argument("--task", required=True)
+    task_template.add_argument("--image", type=Path, help="从本地图片采集，不连接 ADB")
+    scene_anchor = capture_modes.add_parser("scene-anchor", help="创建场景或追加场景锚点")
+    scene_anchor.add_argument("--scene", required=True, help="完整场景 ID，例如 scene.boss.national")
+    scene_anchor.add_argument("--image", type=Path, help="从本地图片采集，不连接 ADB")
+    scene_template = capture_modes.add_parser("scene-template", help="采集场景返回路线使用的模板")
+    scene_template.add_argument("--scene", required=True, help="完整场景 ID")
+    scene_template.add_argument("--image", type=Path, help="从本地图片采集，不连接 ADB")
+    ocr_region = capture_modes.add_parser("ocr-region", help="实时调试 OCR 和正则")
+    ocr_region.add_argument("--task", required=True)
+    ocr_region.add_argument("--image", type=Path, help="从本地图片采集，不连接 ADB")
+    run = commands.add_parser("run", help="执行任务 main 工作流")
+    run.add_argument("task")
     run.add_argument("--mode", choices=[item.value for item in RunMode])
+    for editor_command in ("workbench", "workflow-editor"):
+        editor = commands.add_parser(editor_command, help="启动本地可视化开发与运行工作台")
+        editor.add_argument("--task")
+        editor.add_argument("--port", type=int, default=0)
+        editor.add_argument("--no-open", action="store_true")
+    daemon = commands.add_parser("daemon", help="持续调度普通任务、定时任务和弹窗")
+    daemon.add_argument("--profile", default="default")
+    daemon.add_argument("--mode", choices=[item.value for item in RunMode])
     return root
 
 
-def _device(config: AppConfig, serial: str | None) -> AdbDevice:
-    return AdbDevice(serial or config.serial, config.adb_path)
+def _device(config: AppConfig, serial: str | None) -> AndroidDevice:
+    return SynchronizedDevice(AdbDevice(serial or config.serial, config.adb_path))
 
 
 def _confirm(prompt: str) -> bool:
     return input(prompt).strip().lower() in {"y", "yes"}
 
 
-def _doctor(config: AppConfig, device: AdbDevice) -> int:
-    checks: list[tuple[str, bool, str]] = []
-    checks.append(("Python", sys.version_info[:2] == (3, 12), sys.version.split()[0]))
-    checks.append(("OpenCV", True, cv2.__version__))
+def _context(config: AppConfig, device: AndroidDevice, mode: RunMode) -> TaskContext:
+    context = TaskContext(
+        device=device,
+        vision=VisionEngine((config.width, config.height)),
+        mode=mode,
+        width=config.width,
+        height=config.height,
+        poll_interval_seconds=config.poll_interval_seconds,
+        forbidden_regions=config.forbidden_regions,
+        failure_directory=config.failure_path,
+        confirm=_confirm,
+        ocr_service=RapidOcrService(config.ocr_config_path),
+        extension_registry=VisionFunctionRegistry(),
+    )
+    if config.scenes_path.exists() and any(config.scenes_path.rglob("scene.yaml")):
+        catalog = SceneLoader().load(config.scenes_path)
+        context.scene_matcher = SceneRecognizer(context.vision, catalog, config.width, config.height)
+    return context
+
+
+def _doctor(config: AppConfig, device: AndroidDevice) -> int:
+    checks: list[tuple[str, bool, str]] = [
+        ("Python", sys.version_info[:2] == (3, 12), sys.version.split()[0]),
+        ("OpenCV", True, cv2.__version__),
+    ]
     adb_found = shutil.which(config.adb_path) is not None or Path(config.adb_path).exists()
     checks.append(("ADB", adb_found, config.adb_path))
     online = adb_found and device.is_online()
@@ -59,59 +103,144 @@ def _doctor(config: AppConfig, device: AdbDevice) -> int:
             checks.append(("Resolution", size == (config.width, config.height), f"{size[0]}x{size[1]}"))
         except DeviceError as exc:
             checks.append(("Resolution", False, str(exc)))
-    package_ok = bool(config.package_name and config.package_name != "CHANGE_ME")
-    checks.append(("Package", package_ok, config.package_name))
+    checks.append(("Package", bool(config.package_name and config.package_name != "CHANGE_ME"), config.package_name))
+    for label, path in (("Tasks path", config.tasks_path), ("Scenes path", config.scenes_path)):
+        probe = path if path.exists() else path.parent
+        checks.append((label, probe.exists() and os.access(probe, os.W_OK), str(path)))
+    try:
+        scene_files = tuple(config.scenes_path.rglob("scene.yaml")) if config.scenes_path.exists() else ()
+        if scene_files:
+            catalog = SceneLoader().load(config.scenes_path)
+            checks.append(("Scenes", True, f"{len(catalog.scenes)} scenes"))
+        else:
+            checks.append(("Scenes", True, "未配置；contains() 将不可用"))
+    except (SceneError, TaskValidationError) as exc:
+        checks.append(("Scenes", False, str(exc)))
+    uses_ocr = any("type: ocr" in path.read_text(encoding="utf-8", errors="ignore") for path in config.tasks_path.glob("*/task.yaml"))
+    if uses_ocr:
+        ok = importlib.util.find_spec("rapidocr") is not None and importlib.util.find_spec("onnxruntime") is not None
+        checks.append(("RapidOCR", ok, "installed" if ok else "run: uv sync --extra ocr"))
     for name, ok, detail in checks:
         print(f"[{'OK' if ok else 'FAIL'}] {name}: {detail}")
     return 0 if all(ok for _, ok, _ in checks) else 1
 
 
-def _capture(config: AppConfig, device: AdbDevice, args: argparse.Namespace) -> int:
-    screen = device.screenshot()
-    VisionEngine((config.width, config.height)).validate_screen(screen)
-    x1, y1, x2, y2 = args.rect
-    if not (0 <= x1 < x2 <= config.width and 0 <= y1 < y2 <= config.height):
-        raise ValueError("--rect must be inside the configured screen")
-    config.templates_path.mkdir(parents=True, exist_ok=True)
-    raw_dir = Path("screenshots/captures")
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(raw_dir / f"{args.name}-full.png"), screen)
-    filename = f"{args.name}.png"
-    cv2.imwrite(str(config.templates_path / filename), screen[y1:y2, x1:x2])
-    metadata = {
-        "name": args.name, "file": filename, "state": args.state,
-        "region": list(args.region), "threshold": args.threshold or config.template_threshold,
-        "click_offset": [0, 0],
-    }
-    (config.templates_path / f"{args.name}.yaml").write_text(
-        yaml.safe_dump(metadata, allow_unicode=True, sort_keys=False), encoding="utf-8"
-    )
-    print(f"Captured {args.name} to {config.templates_path}")
-    return 0
+def _capture_screen(device: AndroidDevice | None, image_path: Path | None):
+    if image_path is None:
+        if device is None:
+            raise DeviceError("实时采集需要 ADB 设备")
+        return device.screenshot()
+    path = image_path.expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"采集源图片不存在: {path}")
+    try:
+        encoded = np.fromfile(path, dtype=np.uint8)
+        screen = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+    except (OSError, ValueError, cv2.error) as exc:
+        raise ValueError(f"无法读取采集源图片 {path}: {exc}") from exc
+    if screen is None:
+        raise ValueError(f"无法解码采集源图片: {path}")
+    return screen
 
 
-def _capture_ui(config: AppConfig, device: AdbDevice) -> int:
-    screen = device.screenshot()
+def _capture(config: AppConfig, device: AndroidDevice | None, args: argparse.Namespace) -> int:
+    screen = _capture_screen(device, args.image)
     VisionEngine((config.width, config.height)).validate_screen(screen)
-    selection = VisualCollector(screen, config.template_threshold).run()
-    if selection is None:
-        print("Capture cancelled")
+    editor = ManifestEditor(config.tasks_path, config.scenes_path, Path("screenshots/captures"))
+    writer = CaptureWriter(editor)
+    if args.capture_mode == "task-template":
+        capture = TaskTemplateCollector(screen, args.task, config.template_threshold).run()
+        if capture is None:
+            print("采集已取消")
+            return 1
+        diff = editor.preview_task_template(screen, args.task, capture)
+        if not confirm_manifest_diff(diff):
+            print("未确认写入；没有修改文件")
+            return 1
+        result = writer.write_task_template(diff)
+        print(f"模板: {result.image_path}\n任务清单: {result.manifest_path}\n完整截图: {result.full_path}")
+        if result.backup_directory:
+            print(f"旧版本备份: {result.backup_directory}")
+        return 0
+    if args.capture_mode == "scene-anchor":
+        existing = None
+        if config.scenes_path.exists():
+            for path in config.scenes_path.rglob("scene.yaml"):
+                import yaml
+                raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+                if raw.get("id") == args.scene:
+                    existing = raw
+                    break
+        capture = SceneAnchorCollector(screen, args.scene, config.template_threshold, existing).run()
+        if capture is None:
+            print("采集已取消")
+            return 1
+        diff = editor.preview_scene_anchor(screen, capture)
+        if not confirm_manifest_diff(diff):
+            print("未确认写入；没有修改文件")
+            return 1
+        result = writer.write_scene_anchor(diff)
+        print(f"锚点: {result.image_path}\n场景清单: {result.manifest_path}\n完整截图: {result.full_path}")
+        if result.backup_directory:
+            print(f"旧版本备份: {result.backup_directory}")
+        return 0
+    if args.capture_mode == "scene-template":
+        capture = TaskTemplateCollector(
+            screen, args.scene, config.template_threshold,
+            default_directory="actions", title=f"采集场景路线模板 · {args.scene}",
+        ).run()
+        if capture is None:
+            print("采集已取消")
+            return 1
+        diff = editor.preview_scene_template(screen, args.scene, capture)
+        if not confirm_manifest_diff(diff):
+            print("未确认写入；没有修改文件")
+            return 1
+        result = writer.write_scene_template(diff)
+        print(f"场景模板: {result.image_path}\n路线清单: {result.manifest_path}\n完整截图: {result.full_path}")
+        if result.backup_directory:
+            print(f"旧版本备份: {result.backup_directory}")
+        return 0
+    capture = OcrRegionCollector(screen, args.task, RapidOcrService(config.ocr_config_path)).run()
+    if capture is None:
+        print("采集已取消")
         return 1
-    image, metadata, full = save_capture(
-        screen, selection, config.templates_path, Path("screenshots/captures")
-    )
-    print(f"Template: {image}\nMetadata: {metadata}\nFull screenshot: {full}")
+    print("\n即将写入的完整 task.yaml：\n" + writer.preview_ocr_recipe(args.task, capture))
+    if not _confirm("确认保存完整 OCR 清单并合并到 task.yaml？[y/N] "):
+        print("未确认写入；没有修改文件")
+        return 1
+    result = writer.write_ocr_recipe(args.task, capture, screen)
+    print(f"任务清单: {result.task_manifest_path}\n完整 OCR 清单: {result.recipe_manifest_path}")
+    if result.full_path:
+        print(f"完整截图: {result.full_path}")
+    if result.backup_directory:
+        print(f"旧版本备份: {result.backup_directory}")
     return 0
 
 
-def _context(config: AppConfig, device: AdbDevice, mode: RunMode) -> TaskContext:
-    return TaskContext(
-        device=device, vision=VisionEngine((config.width, config.height)),
-        templates=load_templates(config.templates_path, config.template_threshold), mode=mode,
-        width=config.width, height=config.height, timeout_seconds=config.timeout_seconds,
-        poll_interval_seconds=config.poll_interval_seconds, max_retries=config.max_retries,
-        forbidden_regions=config.forbidden_regions, failure_directory=config.failure_path, confirm=_confirm,
-    )
+def _daemon(config: AppConfig, device: AndroidDevice, args: argparse.Namespace) -> int:
+    from .orchestration import RuntimeArbiter, RuntimeStateStore, Scheduler, SystemRuntimeClock, TaskRunner, load_automation_config
+    automation = load_automation_config(config.automation_path)
+    if args.profile not in automation.profiles:
+        raise ValueError(f"未知 profile: {args.profile}")
+    profile = automation.profiles[args.profile]
+    context = _context(config, device, RunMode(args.mode or config.mode))
+    loader = TaskDefinitionLoader()
+    runner = TaskRunner(context)
+    cache = {}
+
+    def run_task(task_id: str, deadline):
+        if task_id not in cache:
+            cache[task_id] = loader.load(config.tasks_path / task_id)
+        return runner.run(cache[task_id], deadline)
+
+    scheduler = Scheduler(profile, run_task, RuntimeArbiter(context.preemption), RuntimeStateStore(), SystemRuntimeClock())
+    print(f"daemon 已启动: profile={profile.id}, mode={context.mode.value}；按 Ctrl+C 停止")
+    try:
+        scheduler.run_forever()
+    except KeyboardInterrupt:
+        scheduler.stop()
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,22 +249,41 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(args.config)
         config.logs_path.mkdir(parents=True, exist_ok=True)
         logging.basicConfig(filename=config.logs_path / "shengshu-bot.log", level=logging.INFO)
-        device = _device(config, args.serial)
-        if args.command == "doctor": return _doctor(config, device)
-        if args.command == "capture": return _capture(config, device, args)
-        if args.command == "capture-ui": return _capture_ui(config, device)
+        if args.command in {"workbench", "workflow-editor"}:
+            from .workbench import run_workbench
+            workbench_device = _device(config, args.serial)
+            run_workbench(config, task_id=args.task, port=args.port, open_browser=not args.no_open,
+                          context_factory=lambda mode=RunMode.CONFIRM: _context(config, workbench_device, mode))
+            return 0
+        offline_capture = args.command == "capture-ui" and args.image is not None
+        device = None if offline_capture else _device(config, args.serial)
+        if args.command == "doctor":
+            assert device is not None
+            return _doctor(config, device)
+        if args.command == "capture-ui":
+            from .workbench import run_workbench
+            workbench_device = device or _device(config, args.serial)
+            run_workbench(config, task_id=getattr(args,"task",None), section="assets",
+                          capture_mode=args.capture_mode, image_path=args.image,
+                          scene_id=getattr(args,"scene",None),
+                          context_factory=lambda mode=RunMode.CONFIRM: _context(config,workbench_device,mode))
+            return 0
+        if args.command == "daemon":
+            assert device is not None
+            return _daemon(config, device, args)
+        assert device is not None
         context = _context(config, device, RunMode(getattr(args, "mode", None) or config.mode))
-        if not context.templates:
-            print("No templates found. Use the capture command first.", file=sys.stderr)
-            return 2
+        task = TaskDefinitionLoader().load(config.tasks_path / args.task)
         if args.command == "recognize":
-            match = context.vision.recognize(device.screenshot(), context.templates)
-            print("unknown" if match is None else f"{match.state.value}: {match.template_name} ({match.confidence:.3f})")
-            return 1 if match is None else 0
-        result = DailySigninTask().run(context)
+            screen = context.screenshot()
+            for template_id in task.templates:
+                matches = WorkflowExecutor().inspect_matches(task, context, screen, template_id)
+                print(f"{template_id}: {len(matches)}" + (f", best={matches[0].confidence:.4f}" if matches else ""))
+            return 0
+        result = TaskRunner(context).run(task)
         print(f"{result.status.value}: {result.message}")
-        return 0 if result.status in {TaskStatus.SUCCESS, TaskStatus.ALREADY_DONE, TaskStatus.DRY_RUN} else 1
-    except (FileNotFoundError, ValueError, DeviceError, VisionError) as exc:
+        return 0 if result.status in {TaskStatus.SUCCESS, TaskStatus.COMPLETED, TaskStatus.DRY_RUN} else 1
+    except (FileNotFoundError, ValueError, DeviceError, VisionError, TaskValidationError, SceneError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
