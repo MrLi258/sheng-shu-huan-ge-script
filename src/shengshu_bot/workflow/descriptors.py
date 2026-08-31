@@ -56,7 +56,7 @@ def _items()->tuple[NodeDescriptor,...]:
       NodeDescriptor("while","条件循环","控制流","具有迭代和时长双上限",(f("condition","条件","expression",default="true",description="省略等价于 true"),f("max_iterations","最大迭代","integer",required=True,minimum=1),f("max_duration_seconds","最长秒数","float",required=True,minimum=.01)),("body",)),
       NodeDescriptor("break","退出循环","控制流","退出最近 while",scope="loop"),
       NodeDescriptor("continue","继续循环","控制流","继续最近 while",scope="loop"),
-      NodeDescriptor("call-workflow","调用工作流","复用","调用任务命名工作流",(f("workflow","工作流","workflow",required=True,reference="workflow"),)),
+      NodeDescriptor("call-workflow","调用工作流","复用","调用本地或跨任务工作流；显式接口使用独立变量帧",(f("task","目标任务","string",description="省略为当前任务"),f("workflow","工作流","workflow",required=True,reference="workflow"),f("inputs","输入映射","expression-map",default={}),f("outputs","输出映射","variable-map",default={}))),
       NodeDescriptor("call","视觉扩展","视觉","调用注册的只读视觉函数",(f("function","函数","vision-function",required=True,reference="vision-function"),f("inputs","输入映射","expression-map",default={}),f("outputs","输出映射","variable-map",default={}))),
       NodeDescriptor("return","返回","结束","结束任务并返回状态",(f("value","返回值","return-value",default={"status":"success"},schema={"status":{"default":"success","choices":["success","completed","waiting","skipped","failed"]},"retry_after_seconds":{"required":False,"type":"expression"},"message":{"required":False,"default":""}}),)),
       NodeDescriptor("fail","失败","结束","主动终止任务",(f("message","失败消息","string",default="节点动态默认消息",description="省略为包含节点 ID 的默认消息"),)),
@@ -84,7 +84,7 @@ def _enrich(node: NodeDescriptor) -> NodeDescriptor:
         "region":{**point,"width":{"type":"integer","required":True,"minimum":1,"maximum":720,"description":"搜索宽度（像素）"},"height":{"type":"integer","required":True,"minimum":1,"maximum":1280,"description":"搜索高度（像素），整体不能越界"}},
         "ocr-preprocess":{"grayscale":{"type":"boolean","default":True,"description":"转灰度"},"scale":{"type":"float","default":2,"minimum":.01,"maximum":16,"description":"缩放倍率"},"threshold":{"type":"ocr-threshold","default":None,"description":"留空/none、otsu 或0至255整数"},"invert":{"type":"boolean","default":False,"description":"反色"}},
         "target":{"template":{"type":"template","required":node.type=="match","description":"任务 templates 中的模板 ID"},"selection.order":{"type":"string","default":"confidence-desc","choices":["confidence-desc","top-to-bottom","bottom-to-top","left-to-right","right-to-left"],"description":"多结果排序；match-list 返回全部排序结果"},"selection.index":{"type":"integer","default":0,"minimum":0,"description":"从0开始的点击索引；match-list 不截取"}},
-        "return-value":{"status":{"type":"string","default":"success","choices":["success","completed","waiting","skipped","failed"],"description":"completed 标记完成；waiting 重新排队"},"retry_after_seconds":{"type":"expression","description":"waiting 重试秒数的 DSL 表达式，可省略"},"message":{"type":"string","default":"","description":"结果说明"}},
+        "return-value":{"outputs":{"type":"expression-map","description":"函数返回字段的表达式映射"},"status":{"type":"string","default":"success","choices":["success","completed","waiting","skipped","failed"],"description":"completed 标记完成；waiting 重新排队"},"retry_after_seconds":{"type":"expression","description":"waiting 重试秒数的 DSL 表达式，可省略"},"message":{"type":"string","default":"","description":"结果说明"}},
     }
     if node.type=="click":schemas["target"]["variable"]={"type":"variable","variable_types":["point"],"description":"point 变量，与 template 二选一；截图版本过期时拒绝点击"}
     fields=[]

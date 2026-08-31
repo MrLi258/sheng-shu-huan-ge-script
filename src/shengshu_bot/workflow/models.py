@@ -29,6 +29,7 @@ class NodeDefinition:
 class WorkflowDefinition:
     name: str
     steps: tuple[NodeDefinition, ...]
+    interface: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class TaskDefinition:
     workflows: dict[str, WorkflowDefinition]
     forbidden_regions: tuple[PixelRegion, ...] = ()
     root: Path = Path(".")
+    user_parameters: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -49,4 +51,4 @@ class WorkflowReturn:
     status: str
     retry_after_seconds: float | None = None
     message: str = ""
-
+    outputs: dict[str, Any] = field(default_factory=dict)

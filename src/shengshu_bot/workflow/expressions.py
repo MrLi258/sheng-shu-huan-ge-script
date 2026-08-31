@@ -22,6 +22,33 @@ class ExpressionEvaluator:
     _compare = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Lt: operator.lt, ast.LtE: operator.le}
 
     @classmethod
+    def result_types(cls, source: Any, variables: dict) -> set[str]:
+        """Infer DSL result types without evaluating expressions or observing a device."""
+        def literal(value):
+            return {bool:'boolean', int:'integer', float:'float', str:'string', type(None):'null'}.get(type(value),'unknown')
+        if not isinstance(source, str):return {literal(source)}
+        def infer(node):
+            if isinstance(node, ast.Constant):return {literal(node.value)}
+            if isinstance(node, ast.Name):
+                if node.id in {'true','false'}:return {'boolean'}
+                if node.id=='null':return {'null'}
+                return {variables[node.id].type.value}
+            if isinstance(node, ast.Compare):return {'boolean'}
+            if isinstance(node, ast.UnaryOp):return {'boolean'} if isinstance(node.op,ast.Not) else infer(node.operand)
+            if isinstance(node, ast.BoolOp):return set.union(*(infer(v) for v in node.values))
+            if isinstance(node, ast.BinOp):
+                operands=infer(node.left)|infer(node.right)
+                if isinstance(node.op,ast.Div):return {'float'}
+                if operands <= {'integer','float'}:return {'float' if 'float' in operands else 'integer'}
+                return operands
+            if isinstance(node, ast.Call):
+                fixed={'int':'integer','float':'float','string':'string','boolean':'boolean','len':'integer','count':'integer','matches':'boolean','contains':'boolean'}
+                if node.func.id in fixed:return {fixed[node.func.id]}
+                return set.union(*(infer(v) for v in node.args)) if node.args else {'unknown'}
+            return {'unknown'}
+        return infer(ast.parse(source,mode='eval').body)
+
+    @classmethod
     def validate(cls, source: Any, variables: set[str], templates: set[str] | None = None) -> None:
         """检查语法与引用，不执行 OCR、截图、运算或用户代码。"""
         if not isinstance(source, str):

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .scenes.loader import scene_manifest_paths
 
 import argparse
 import importlib.util
@@ -82,9 +83,8 @@ def _context(config: AppConfig, device: AndroidDevice, mode: RunMode) -> TaskCon
         ocr_service=RapidOcrService(config.ocr_config_path),
         extension_registry=VisionFunctionRegistry(),
     )
-    if config.scenes_path.exists() and any(config.scenes_path.rglob("scene.yaml")):
-        catalog = SceneLoader().load(config.scenes_path)
-        context.scene_matcher = SceneRecognizer(context.vision, catalog, config.width, config.height)
+    if config.scenes_path.exists() and any(scene_manifest_paths(config.scenes_path)):
+        context.scene_matcher = SceneRecognizer(context.vision, config.scenes_path, config.width, config.height)
     return context
 
 
@@ -108,7 +108,7 @@ def _doctor(config: AppConfig, device: AndroidDevice) -> int:
         probe = path if path.exists() else path.parent
         checks.append((label, probe.exists() and os.access(probe, os.W_OK), str(path)))
     try:
-        scene_files = tuple(config.scenes_path.rglob("scene.yaml")) if config.scenes_path.exists() else ()
+        scene_files = tuple(scene_manifest_paths(config.scenes_path)) if config.scenes_path.exists() else ()
         if scene_files:
             catalog = SceneLoader().load(config.scenes_path)
             checks.append(("Scenes", True, f"{len(catalog.scenes)} scenes"))
@@ -165,7 +165,7 @@ def _capture(config: AppConfig, device: AndroidDevice | None, args: argparse.Nam
     if args.capture_mode == "scene-anchor":
         existing = None
         if config.scenes_path.exists():
-            for path in config.scenes_path.rglob("scene.yaml"):
+            for path in scene_manifest_paths(config.scenes_path):
                 import yaml
                 raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
                 if raw.get("id") == args.scene:
@@ -219,27 +219,18 @@ def _capture(config: AppConfig, device: AndroidDevice | None, args: argparse.Nam
 
 
 def _daemon(config: AppConfig, device: AndroidDevice, args: argparse.Namespace) -> int:
-    from .orchestration import RuntimeArbiter, RuntimeStateStore, Scheduler, SystemRuntimeClock, TaskRunner, load_automation_config
-    automation = load_automation_config(config.automation_path)
-    if args.profile not in automation.profiles:
-        raise ValueError(f"未知 profile: {args.profile}")
-    profile = automation.profiles[args.profile]
-    context = _context(config, device, RunMode(args.mode or config.mode))
-    loader = TaskDefinitionLoader()
-    runner = TaskRunner(context)
-    cache = {}
-
-    def run_task(task_id: str, deadline):
-        if task_id not in cache:
-            cache[task_id] = loader.load(config.tasks_path / task_id)
-        return runner.run(cache[task_id], deadline)
-
-    scheduler = Scheduler(profile, run_task, RuntimeArbiter(context.preemption), RuntimeStateStore(), SystemRuntimeClock())
-    print(f"daemon 已启动: profile={profile.id}, mode={context.mode.value}；按 Ctrl+C 停止")
+    from .workbench.daemon import DaemonManager
+    manager=DaemonManager(config,lambda mode:_context(config,device,mode),confirm=_confirm)
+    manager.start(args.profile,RunMode(args.mode or config.mode))
+    print(f"daemon 已启动: profile={args.profile}；按 Ctrl+C 停止")
     try:
-        scheduler.run_forever()
+        while manager._thread and manager._thread.is_alive():
+            manager._thread.join(.5)
     except KeyboardInterrupt:
-        scheduler.stop()
+        manager.stop()
+    if manager.error:
+        print(manager.error)
+        return 1
     return 0
 
 
@@ -252,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in {"workbench", "workflow-editor"}:
             from .workbench import run_workbench
             workbench_device = _device(config, args.serial)
-            run_workbench(config, task_id=args.task, port=args.port, open_browser=not args.no_open,
+            run_workbench(config, task_id=args.task, port=args.port, open_browser=not args.no_open, device=workbench_device,
                           context_factory=lambda mode=RunMode.CONFIRM: _context(config, workbench_device, mode))
             return 0
         offline_capture = args.command == "capture-ui" and args.image is not None
@@ -263,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "capture-ui":
             from .workbench import run_workbench
             workbench_device = device or _device(config, args.serial)
-            run_workbench(config, task_id=getattr(args,"task",None), section="assets",
+            run_workbench(config, task_id=getattr(args,"task",None), section="assets", device=workbench_device,
                           capture_mode=args.capture_mode, image_path=args.image,
                           scene_id=getattr(args,"scene",None),
                           context_factory=lambda mode=RunMode.CONFIRM: _context(config,workbench_device,mode))

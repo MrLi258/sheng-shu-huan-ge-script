@@ -13,9 +13,11 @@ from .interrupts import PopupDefinition, PopupRecognizer
 class PopupMonitor:
     """Only screenshots and submits evidence; this thread has no action API."""
 
-    def __init__(self, device: AndroidDevice, recognizer: PopupRecognizer, definitions: dict[str, PopupDefinition], enabled: Callable[[], tuple[str, ...]], arbiter: RuntimeArbiter):
+    def __init__(self, device: AndroidDevice, recognizer: PopupRecognizer, definitions: dict[str, PopupDefinition], enabled: Callable[[], tuple[str, ...]], arbiter: RuntimeArbiter | None = None, observe=None, on_error=None):
         self.device, self.recognizer, self.definitions, self.enabled, self.arbiter = device, recognizer, definitions, enabled, arbiter
         self._stop = Event(); self._thread: Thread | None = None
+        self.observe=observe
+        self.on_error=on_error
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive(): return
@@ -30,8 +32,12 @@ class PopupMonitor:
         while not self._stop.is_set():
             try:
                 screen = self.device.screenshot()
-                for definition, match in self.recognizer.detect(screen, self.definitions, self.enabled()):
-                    self.arbiter.submit(InterruptRequest(definition.id, InterruptSource.POPUP, definition.priority, datetime.now().astimezone(), evidence=match))
-            except (DeviceError, VisionError):
-                pass
+                found=self.recognizer.detect(screen,self.definitions,self.enabled())
+                if self.observe:self.observe(found)
+                elif self.arbiter:
+                    for definition,match in found:self.arbiter.submit(InterruptRequest(definition.id, InterruptSource.POPUP, definition.priority, datetime.now().astimezone(), evidence=match))
+            except (DeviceError, VisionError) as exc:
+                if self.on_error:self.on_error(str(exc))
+                elif self.arbiter:self.arbiter.token.request('popup-monitor-failed: '+str(exc),1000000)
+                return
             self._stop.wait(interval)

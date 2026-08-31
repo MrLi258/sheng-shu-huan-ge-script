@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from ..yaml_validation import strict_load
 
 from ..geometry import PixelRegion, Point
 from .models import NodeDefinition, TaskDefinition, TemplateDefinition, WorkflowDefinition
@@ -34,8 +35,12 @@ class TaskDefinitionLoader:
         path = path.resolve()
         root = path.parent
         if not path.is_file(): raise TaskValidationError([f"缺少任务清单 {path}"])
-        try: raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        except (OSError, yaml.YAMLError) as exc: raise TaskValidationError([str(exc)]) from exc
+        try: raw = strict_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError) as exc: raise TaskValidationError([f"{path}: {exc}"]) from exc
+        return self.load_raw(raw, root)
+
+    def load_raw(self, raw: dict, root: Path, *, pending_files: frozenset[Path] = frozenset()) -> TaskDefinition:
+        root = root.resolve()
         errors: list[str] = []
         if not isinstance(raw,dict):raise TaskValidationError(["task.yaml 顶层必须是映射"])
         def mapping(value,label):
@@ -87,7 +92,7 @@ class TaskDefinitionLoader:
             try: resolved.relative_to(root)
             except ValueError: errors.append(f"模板 {tid}.file 越出任务目录")
             if relative.is_absolute() or not relative.name: errors.append(f"模板 {tid}.file 无效")
-            if not resolved.is_file(): errors.append(f"模板 {tid}.file 不存在: {relative}")
+            if not resolved.is_file() and resolved not in pending_files: errors.append(f"模板 {tid}.file 不存在: {relative}")
             try: threshold = float(item.get("threshold", .86))
             except (TypeError, ValueError): threshold = -1
             if not 0 <= threshold <= 1: errors.append(f"模板 {tid}.threshold 必须在 0..1")
@@ -173,7 +178,13 @@ class TaskDefinitionLoader:
                     children["body"] = parse_nodes(item.get("body") or [], f"{here}.body", workflow, depth + 1, loop_depth + 1)
                 elif kind in {"break", "continue"} and loop_depth == 0: errors.append(f"节点 {node_id} 只能用于 while 内")
                 elif kind == "call-workflow":
-                    target = str(item.get("workflow", "")); call_edges.setdefault(workflow, set()).add(target)
+                    target = str(item.get("workflow", ""))
+                    if not item.get('task'): call_edges.setdefault(workflow, set()).add(target)
+                    elif not _ID.fullmatch(str(item['task'])): errors.append(f'节点 {node_id}.task 无效')
+                    for value in mapping(item.get('outputs'),f'{node_id}.outputs').values(): require_var(value,f'{node_id}.outputs')
+                    for value in mapping(item.get('inputs'),f'{node_id}.inputs').values():
+                        try: ExpressionEvaluator.validate(value,set(variables),set(templates))
+                        except ExpressionError as exc: errors.append(str(exc))
                 elif kind == "call":
                     for value in mapping(item.get("outputs"),f"节点 {node_id}.outputs").values(): require_var(value, f"节点 {node_id}.outputs")
                     for value in mapping(item.get("inputs"),f"节点 {node_id}.inputs").values():
@@ -181,6 +192,9 @@ class TaskDefinitionLoader:
                         except ExpressionError as exc:errors.append(f"节点 {node_id}.inputs: {exc}")
                 elif kind == "return":
                     value=mapping(item.get("value"),f"节点 {node_id}.value")
+                    for expression in mapping(value.get('outputs'),f'{node_id}.outputs').values():
+                        try: ExpressionEvaluator.validate(expression,set(variables),set(templates))
+                        except ExpressionError as exc: errors.append(str(exc))
                     if value.get("status","success") not in {"success","completed","waiting","skipped","failed"}:errors.append(f"节点 {node_id}.value.status 无效")
                     if "retry_after_seconds" in value:
                         try:ExpressionEvaluator.validate(value["retry_after_seconds"],set(variables),set(templates))
@@ -189,10 +203,24 @@ class TaskDefinitionLoader:
             return tuple(output)
 
         workflows: dict[str, WorkflowDefinition] = {}
+        task_variables = variables
         for workflow_name, item in workflows_raw.items():
             workflow_name = str(workflow_name)
             if not _ID.fullmatch(workflow_name): errors.append(f"工作流名称无效: {workflow_name}")
-            workflows[workflow_name] = WorkflowDefinition(workflow_name, parse_nodes(mapping(item,f"工作流 {workflow_name}").get("steps") or [], f"workflows.{workflow_name}.steps", workflow_name))
+            item=mapping(item,f'工作流 {workflow_name}');interface=item.get('interface')
+            variables=dict(task_variables)
+            if interface is not None:
+                from .parameters import declarations
+                interface=mapping(interface,f'{workflow_name}.interface')
+                try:
+                    if set(interface)-{'inputs','locals','outputs'}: raise ValueError('interface 包含未知字段')
+                    inputs=declarations(interface.get('inputs',{}),'inputs');locals_=declarations(interface.get('locals',{}),'locals')
+                    declarations(interface.get('outputs',{}),'outputs')
+                    if set(inputs)&set(locals_): raise ValueError('参数与局部变量命名冲突')
+                    variables.update(inputs);variables.update(locals_)
+                except ValueError as exc: errors.append(f'{workflow_name}: {exc}')
+            workflows[workflow_name] = WorkflowDefinition(workflow_name, parse_nodes(item.get('steps') or [], f'workflows.{workflow_name}.steps', workflow_name),interface)
+        variables=task_variables
         if "main" not in workflows: errors.append("workflows.main 必填")
         for source, targets in call_edges.items():
             for target in targets:
@@ -203,7 +231,19 @@ class TaskDefinitionLoader:
         for workflow_name in workflows: visit(workflow_name)
         forbidden = tuple(item for i, value in enumerate(raw.get("forbidden_regions") or []) if (item := region(value, f"forbidden_regions[{i}]")) is not None)
         if errors: raise TaskValidationError(errors)
-        return TaskDefinition(task_id, name, width, height, variables, templates, workflows, forbidden, root)
+        user_parameters=mapping(raw.get('user_parameters'),'user_parameters')
+        bindings=set()
+        from .parameters import SCALARS, user_values
+        for key,spec in user_parameters.items():
+            if not _VAR.fullmatch(str(key)) or not isinstance(spec,dict): raise TaskValidationError(['用户参数声明无效'])
+            variable=spec.get('variable',key)
+            if variable not in variables or variables[variable].type.value not in SCALARS: raise TaskValidationError([f'{key}: 用户参数须绑定已声明标量变量'])
+            if variable in bindings: raise TaskValidationError([f'{key}: 重复绑定变量'])
+            bindings.add(variable)
+        task=TaskDefinition(task_id, name, width, height, variables, templates, workflows, forbidden, root,user_parameters)
+        try: user_values(task,validate_only=True)
+        except (ValueError,TypeError) as exc: raise TaskValidationError([str(exc)]) from exc
+        return task
 
 
 

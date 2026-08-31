@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import time
 import logging
+import uuid
 from dataclasses import dataclass,asdict
 from typing import Any
 
@@ -61,10 +62,20 @@ class WorkflowExecutor:
     def _sleep(self, seconds: float) -> None:
         deadline = self._now() + seconds
         while self._now() < deadline:
-            self.context.preemption.checkpoint()
+            before=self.context.interrupt_seconds
+            self._checkpoint()
+            deadline+=self.context.interrupt_seconds-before
             chunk = min(.1, deadline-self._now())
             if self.clock is not None: self.clock.sleep(chunk)
             else: time.sleep(chunk)
+
+    def _checkpoint(self):
+        self.context.preemption.checkpoint()
+        if self.context.execution_deadline is not None:
+            from datetime import datetime
+            deadline=self.context.execution_deadline
+            if datetime.now(deadline.tzinfo)>=deadline:raise WorkflowError('定时任务执行窗口已结束')
+        if self.context.interrupt_checkpoint:self.context.interrupt_checkpoint(self)
 
     def _now(self) -> float:
         return self.clock.monotonic() if self.clock is not None else time.monotonic()
@@ -136,11 +147,12 @@ class WorkflowExecutor:
         return ScreenPoint(*matches[index].center, self.context.screen_revision)
 
     def _action_allowed(self) -> None:
+        self._checkpoint()
         if self.context.visual_debt: raise WorkflowError("上一个设备动作尚未通过新截图完成视觉验证")
         self.context.preemption.checkpoint()
 
     def _execute_node(self, node: NodeDefinition, loop_depth: int) -> None:
-        self.context.preemption.checkpoint(); kind = node.type
+        self._checkpoint(); kind = node.type
         if kind == "noop": return
         if kind == "set":
             value, _ = self._evaluate(node.data.get("value")); self.context.variables.set(str(node.data["variable"]), value); return
@@ -169,7 +181,14 @@ class WorkflowExecutor:
         if kind == "break": raise _Break()
         if kind == "continue": raise _Continue()
         if kind == "call-workflow":
-            self._call_workflow(str(node.data["workflow"])); return
+            target=self.context.workflow_library.resolve(node.data['task']) if node.data.get('task') else self.task
+            name=str(node.data['workflow'])
+            if target.workflows[name].interface is None:
+                self._call_workflow(name);return
+            inputs={k:self._evaluate(v)[0] for k,v in (node.data.get('inputs') or {}).items()}
+            values=self.invoke(target,name,inputs)
+            for key,variable in (node.data.get('outputs') or {}).items():self.context.variables.set(variable,values[key])
+            return
         if kind == "ocr":
             if self.context.ocr_service is None: raise WorkflowError("未配置 OCR 服务")
             screen = self._screen()
@@ -223,6 +242,7 @@ class WorkflowExecutor:
                     template=asdict(self._last_target_match) if self._last_target_match else None,forbidden_regions=[asdict(r) for r in self._forbidden()])
             if self.context.mode == RunMode.CONFIRM and not self.context.confirm(f"任务 {self.task.id} 节点 {node.id} 点击 ({point.x},{point.y})，是否执行？[y/N] "): raise TaskCancelled("用户取消")
             if self.context.mode == RunMode.CONFIRM:
+                self._checkpoint()
                 self.context.invalidate_visual_state()
                 point = self._point(node)
                 if any(item.contains(Point(point.x, point.y)) for item in self._forbidden()):
@@ -240,6 +260,7 @@ class WorkflowExecutor:
             self.context.preemption.checkpoint(); self.context.device.swipe(start.x,start.y,end.x,end.y,int(node.data.get("duration_ms",500))); self.context.mark_device_action(); return
         if kind == "wait-until":
             deadline = self._now()+float(node.data.get("timeout_seconds",10)); interval=float(node.data.get("poll_interval_seconds",.5))
+            interrupt_time=self.context.interrupt_seconds
             iteration=0
             while self._now() <= deadline:
                 iteration+=1
@@ -249,18 +270,20 @@ class WorkflowExecutor:
                     if observed: self.context.mark_visual_verification()
                     return
                 self._sleep(interval)
+                deadline+=self.context.interrupt_seconds-interrupt_time
+                interrupt_time=self.context.interrupt_seconds
             raise WorkflowError(f"节点 {node.id} 等待条件超时")
         if kind == "return":
             if self.context.visual_debt: raise WorkflowError("设备动作后尚未视觉验证，不能返回")
             value = node.data.get("value") or {}; status = str(value.get("status", "success"))
             retry = self._evaluate(value["retry_after_seconds"])[0] if "retry_after_seconds" in value else None
-            raise _Returned(WorkflowReturn(status, float(retry) if retry is not None else None, str(value.get("message", ""))))
+            raise _Returned(WorkflowReturn(status, float(retry) if retry is not None else None, str(value.get("message", "")),{k:self._evaluate(v)[0] for k,v in (value.get('outputs') or {}).items()}))
         if kind == "fail": raise WorkflowError(str(node.data.get("message", f"节点 {node.id} 主动失败")))
         raise WorkflowError(f"未实现节点类型: {kind}")
 
     def _execute_nodes(self, nodes: tuple[NodeDefinition, ...], loop_depth: int = 0) -> None:
         for node in nodes:
-            self._steps.append({"id": node.id, "type": node.type})
+            self._steps.append({"id": node.id, "type": node.type,**self.context.frame})
             controller = self.context.debug_controller
             if controller and controller.before_node(node.id, node.type, self.context.variables.snapshot()):
                 self.context.invalidate_visual_state()
@@ -279,18 +302,54 @@ class WorkflowExecutor:
     def _call_workflow(self, name: str) -> None:
         if self._call_depth >= 16: raise WorkflowError("工作流调用超过 16 层")
         self._call_depth += 1
-        if self.context.event_sink:self.context.event_sink.publish("workflow-enter",workflow=name,depth=self._call_depth)
+        previous=self.context.frame
+        self.context.frame={'task_id':self.task.id,'workflow':name,'frame_id':uuid.uuid4().hex}
+        if self.context.event_sink:self.context.event_sink.publish("workflow-enter",**self.context.frame,depth=self._call_depth)
         try: self._execute_nodes(self.task.workflows[name].steps)
         finally:
-            if self.context.event_sink:self.context.event_sink.publish("workflow-exit",workflow=name,depth=self._call_depth)
+            if self.context.event_sink:self.context.event_sink.publish("workflow-exit",**self.context.frame,depth=self._call_depth)
+            self.context.frame=previous
             self._call_depth -= 1
 
-    def run(self, task: TaskDefinition, context: TaskContext, workflow: str = "main") -> TaskResult:
+    def invoke(self, task, name, inputs=None, isolated=False):
+        from .parameters import bind_inputs, declarations, scalar
+        signature=task.workflows[name].interface
+        definitions=dict(task.variables)
+        if signature is not None:
+            definitions.update(declarations(signature.get('inputs',{}),'inputs'))
+            definitions.update(declarations(signature.get('locals',{}),'locals'))
+            values=bind_inputs(signature.get('inputs',{}),inputs or {})
+        elif isolated:values={}
+        else:raise WorkflowError('目标工作流未声明接口')
+        saved=self._task,self.context.variables,self._visual_producers
+        self._task=task;self.context.variables=VariableStore(definitions);self._visual_producers={}
+        try:
+            for key,value in values.items():self.context.variables.set(key,value)
+            try:self._call_workflow(name);returned=WorkflowReturn('success')
+            except _Returned as exc:returned=exc.value
+            if returned.status not in {'success','completed'}:raise WorkflowError(returned.message or f'子工作流返回 {returned.status}')
+            if self.context.visual_debt:raise WorkflowError('子工作流设备动作尚未视觉验证')
+            outputs=(signature or {}).get('outputs',{})
+            if set(returned.outputs)!=set(outputs):raise WorkflowError('子工作流返回字段与声明不一致')
+            return {k:scalar(returned.outputs[k],v['type'],k) for k,v in outputs.items()}
+        finally:
+            self._task,self.context.variables,self._visual_producers=saved
+
+    def run(self, task: TaskDefinition, context: TaskContext, workflow: str = "main", inputs=None, function_inputs=None) -> TaskResult:
+        from .library import WorkflowLibrary
+        from .parameters import user_values, main_arguments
+        injected=user_values(task,inputs) if workflow=='main' and function_inputs is None else {}
+        if workflow=='main' and function_inputs is None:main_arguments(task,inputs)
+        if context.workflow_library is None:context.workflow_library=WorkflowLibrary(task.root.parent,{task.id:task})
+        context.workflow_library.validate(task,workflow)
         self._task, self._context, self._steps, self._call_depth = task, context, [], 0
         self._visual_producers={}
         context.variables = VariableStore(task.variables); context.visual_debt = False; context.screen_revision = 0; context.last_screen = None
+        for key,value in injected.items():context.variables.set(key,value)
         try:
-            self._call_workflow(workflow)
+            if task.workflows[workflow].interface is not None:
+                self.invoke(task,workflow,main_arguments(task,inputs) if workflow=='main' and function_inputs is None else function_inputs or {})
+            else:self._call_workflow(workflow)
             if context.visual_debt: raise WorkflowError("设备动作后尚未视觉验证")
             returned = WorkflowReturn("success")
         except _Returned as exc: returned = exc.value

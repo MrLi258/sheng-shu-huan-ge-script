@@ -9,7 +9,7 @@ import numpy as np
 
 from ..geometry import NormalizedRegion
 from ..vision import TemplateSpec, VisionEngine
-from .loader import SceneCatalog
+from .loader import SceneCatalog, SceneLoader, SceneError
 
 
 @dataclass(frozen=True)
@@ -28,12 +28,22 @@ class SceneObservation:
 
 
 class SceneRecognizer:
-    def __init__(self, vision: VisionEngine, catalog: SceneCatalog, width: int = 720, height: int = 1280):
-        self.vision, self.catalog, self.width, self.height = vision, catalog, width, height
+    def __init__(self, vision: VisionEngine, catalog: SceneCatalog | Path, width: int = 720, height: int = 1280):
+        self.vision, self.width, self.height = vision, width, height
+        self._root = catalog if isinstance(catalog, Path) else None
+        self.loaded_catalog = None if self._root is not None else catalog
+
+    @property
+    def catalog(self) -> SceneCatalog:
+        if self.loaded_catalog is None:
+            self.loaded_catalog = SceneLoader().load(self._root)
+        return self.loaded_catalog
 
     def recognize(self, screen: np.ndarray, diagnostic_directory: Path | None = None) -> SceneObservation:
         matched: dict[str, float] = {}
         for scene in self.catalog.scenes.values():
+            if not scene.anchors:
+                raise SceneError(f"{scene.id}: 草稿缺少识别锚点，不能参与场景识别")
             scores = []
             for index, anchor in enumerate(scene.anchors):
                 if anchor.region:

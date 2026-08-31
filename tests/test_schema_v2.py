@@ -174,7 +174,7 @@ def test_task_runner_uses_scene_owned_return_workflow(tmp_path):
     route_task = TaskDefinitionLoader().load(route_root)
     catalog = SceneCatalog({
         "scene.home": SceneDefinition("scene.home", "主页", None, ()),
-        "scene.boss": SceneDefinition("scene.boss", "魔王", None, (), "recover-from-boss", route_task),
+        "scene.boss": SceneDefinition("scene.boss", "魔王", "scene.home", (), "recover-from-boss", route_task),
     })
 
     class SequenceMatcher:
@@ -187,4 +187,5 @@ def test_task_runner_uses_scene_owned_return_workflow(tmp_path):
 
     ctx = context()
     ctx.scene_matcher = SequenceMatcher()
+    ctx.mode = RunMode.EXECUTE  # FakeDevice: verify actual route traversal, not a dry-run claim.
     assert TaskRunner(ctx).run(task).status == TaskStatus.SUCCESS

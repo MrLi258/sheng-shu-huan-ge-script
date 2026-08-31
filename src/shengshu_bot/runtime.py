@@ -77,6 +77,7 @@ class TaskResult:
     attempts: int = 0
     step_results: tuple[Any, ...] = ()
     retry_after_seconds: float | None = None
+    home_verified: bool | None = None
 
 
 @dataclass
@@ -97,6 +98,12 @@ class TaskContext:
     scene_matcher: Any | None = None
     event_sink: Any | None = None
     debug_controller: Any | None = None
+    workflow_library: Any | None = None
+    interrupt_checkpoint: Any | None = None
+    frame: dict[str, Any] = field(default_factory=dict)
+    interrupt_seconds: float = 0.0
+    automation_blocked: bool = False
+    execution_deadline: Any | None = None
     choose_scene: Callable[[list[dict[str, Any]]], int | None] | None = None
     report_progress: Callable[[str, int | None, int | None, int | None, str], None] = field(default=lambda *_: None)
     last_reader_text: str = ""

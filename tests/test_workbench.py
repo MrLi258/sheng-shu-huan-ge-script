@@ -79,3 +79,23 @@ def test_workbench_api_token_catalog_and_task(tmp_path: Path):
         json={"source_revision": document["revision"], "yaml_text": document["yaml_text"]})
     assert response.status_code == 200 and response.json()["valid"] is True, response.text
 
+
+
+def test_layout_appearance_roundtrip_and_invalid_values(tmp_path: Path):
+    service = TaskDocumentService(tmp_path / "tasks")
+    doc = service.create("appearance", "配色测试")
+    layout = {"categoryColors": {"控制": "#D8BD7A"}, "nodes": {}}
+    saved = service.commit(doc.task_id, doc.revision, doc.yaml_text, layout)
+    assert saved.layout["categoryColors"] == layout["categoryColors"]
+    assert saved.raw == doc.raw
+    invalid = [
+        {"categoryColors": {"控制": "red"}},
+        {"nodes": {"n": {"detailsCollapsed": "false"}}},
+        {"nodes": {"n": {"structureCollapsed": 1}}},
+        {"nodes": {"n": {"collapsedBranches": ["unknown"]}}},
+        {"nodes": {"n": {"color": "javascript:bad"}}},
+    ]
+    for value in invalid:
+        with pytest.raises(ValueError):
+            service.commit(saved.task_id, saved.revision, saved.yaml_text, value)
+    assert service.load(saved.task_id).raw == saved.raw

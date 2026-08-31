@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from typing import Callable
+import time
+from datetime import datetime,timedelta
 
 from ..runtime import RunMode, TaskContext
 from .loader import SceneDefinition
@@ -8,13 +10,21 @@ from .recognizer import SceneRecognizer
 
 
 class SceneRecoveryManager:
-    def __init__(self, recognizer: SceneRecognizer, run_workflow: Callable[[SceneDefinition, str], bool], home_scene: str = "scene.home", max_attempts: int = 3):
+    def __init__(self, recognizer: SceneRecognizer, run_workflow: Callable[[SceneDefinition, str], bool], home_scene: str = "scene.home", max_attempts: int = 16, timeout_seconds: float = 180):
         self.recognizer, self.run_workflow, self.home_scene, self.max_attempts = recognizer, run_workflow, home_scene, max_attempts
+        self.timeout_seconds=timeout_seconds
 
     def ensure_home(self, context: TaskContext) -> bool:
-        for _ in range(self.max_attempts):
+        deadline=time.monotonic()+self.timeout_seconds
+        expected=None
+        for attempt in range(self.max_attempts+1):
+            context.preemption.checkpoint()
+            if time.monotonic()>deadline:return False
             screen = context.screenshot(); observed = self.recognizer.recognize(screen, context.failure_directory)
-            if observed.primary == self.home_scene: return True
+            if context.event_sink:context.event_sink.publish('home-verification',scene=observed.primary,expected=expected or self.home_scene,attempt=attempt,verified=not observed.ambiguous and observed.primary==self.home_scene)
+            if expected and (observed.ambiguous or observed.primary!=expected):return False
+            if observed.primary == self.home_scene and not observed.ambiguous: return True
+            if attempt==self.max_attempts:return False
             if not observed.candidates: return False
             selected = observed.candidates[0]
             if observed.ambiguous and context.mode == RunMode.DRY_RUN: return False
@@ -30,8 +40,15 @@ class SceneRecoveryManager:
                 if type(index) is not int or not 0<=index<len(choices):return False
                 selected=choices[index]
             scene = self.recognizer.catalog.scenes[selected.id]
+            if not scene.parent:return False
+            if context.mode==RunMode.DRY_RUN:return False
             workflow = scene.return_workflow
             if not workflow or scene.route_task is None or workflow not in scene.route_task.workflows:
                 return False
-            if not self.run_workflow(scene, workflow): return False
+            previous_deadline=context.execution_deadline
+            context.execution_deadline=datetime.now().astimezone()+timedelta(seconds=max(0,deadline-time.monotonic()))
+            try:
+                if not self.run_workflow(scene, workflow): return False
+            finally:context.execution_deadline=previous_deadline
+            expected=scene.parent
         return False

@@ -1,0 +1,301 @@
+"""Owner-scoped assets and semantic references shared by every workbench writer."""
+import ast
+import copy
+import hashlib
+import json
+import os
+import re
+import secrets
+from pathlib import Path
+
+import yaml
+from ..yaml_validation import strict_load
+
+from .documents import ConflictError
+
+
+def nodes(raw):
+    def visit(steps, workflow):
+        for node in steps or []:
+            yield workflow, node
+            for branch in ('then', 'else', 'body'):
+                yield from visit(node.get(branch, []), workflow)
+    for workflow, value in raw.get('workflows', {}).items():
+        yield from visit(value.get('steps', []), workflow)
+
+
+def template_uses(raw, template, replacement=None):
+    """Only change template operands; never replace arbitrary user strings."""
+    found=[]
+    for workflow,node in nodes(raw):
+        def record(field, uncertain=False):
+            found.append({'workflow':workflow,'node_id':node['id'],'field':field,'kind':'node','uncertain':uncertain})
+        if node.get('target',{}).get('template')==template:
+            record('target.template')
+            if replacement is not None:node['target']['template']=replacement
+        expressions=[]
+        for key in ('condition','input'):
+            if key in node:expressions.append((node,key,key))
+        if node.get('type')=='set':expressions.append((node,'value','value'))
+        for key in ('inputs',):
+            for field in node.get(key,{}) or {}:expressions.append((node[key],field,key+'.'+field))
+        value=node.get('value')
+        if node.get('type')=='return' and isinstance(value,dict):
+            for field in value.get('outputs',{}) or {}:expressions.append((value['outputs'],field,'value.outputs.'+field))
+            if 'retry_after_seconds' in value:expressions.append((value,'retry_after_seconds','value.retry_after_seconds'))
+        for container,key,field in expressions:
+            text=container.get(key)
+            if not isinstance(text,str):continue
+            try:tree=ast.parse(text,mode='eval')
+            except SyntaxError:
+                if re.search(r'\b(matches|count)\s*\(',text):record(field,True)
+                continue
+            edits=[]
+            for call in ast.walk(tree):
+                if not isinstance(call,ast.Call) or not isinstance(call.func,ast.Name) or call.func.id not in {'matches','count'}:continue
+                if len(call.args)!=1 or not isinstance(call.args[0],ast.Constant) or not isinstance(call.args[0].value,str):
+                    record(field,True);continue
+                argument=call.args[0]
+                if argument.value!=template:continue
+                record(field)
+                if replacement is not None:
+                    lines=text.encode('utf-8').splitlines(keepends=True)
+                    start=sum(map(len,lines[:argument.lineno-1]))+argument.col_offset
+                    end=sum(map(len,lines[:argument.end_lineno-1]))+argument.end_col_offset
+                    edits.append((start,end,json.dumps(replacement).encode()))
+            if edits:
+                data=text.encode('utf-8')
+                for start,end,value in sorted(edits,reverse=True):data=data[:start]+value+data[end:]
+                container[key]=data.decode('utf-8')
+        if node.get('type')=='call':record('inputs',True)
+    return found
+
+
+class AssetService:
+    def __init__(self,tasks,scenes,config,busy=lambda *_:False):
+        self.tasks,self.scenes,self.config,self.busy=tasks,scenes,config,busy
+        self.lock=tasks._write_lock
+
+    def owner(self,kind,id):
+        if kind not in ('task','scene'):raise ValueError('未知文档类型')
+        service=self.scenes if kind=='scene' else self.tasks
+        root=service._root(id)
+        if not (root/service.filename).is_file():raise ValueError('请先在编辑器创建所属文档')
+        return service,root
+
+    def path(self,kind,id,file):
+        if not isinstance(file,str) or not file:raise ValueError('素材文件名无效')
+        _,root=self.owner(kind,id);path=(root/file).resolve()
+        if not path.is_relative_to(root) or path==root or '.history' in path.relative_to(root).parts:raise ValueError('素材路径越界')
+        if path.suffix.lower()!='.png' and not (path.suffix=='.yaml' and path.parent==root/'ocr'):raise ValueError('只允许维护 PNG 素材或 OCR 配方，不能操作文档文件')
+        if kind=='scene' and any((p/'scene.yaml').exists() for p in path.parents if p!=root and p.is_relative_to(root)):raise ValueError('素材属于其他 Scene')
+        return path
+
+    def metadata(self,root):
+        path=root/'assets.metadata.json'
+        if not path.resolve().is_relative_to(root):raise ValueError('素材元数据路径越界')
+        return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+
+    def fingerprint(self):
+        # ponytail: scan local resources under one lock; index revisions if libraries grow large.
+        digest=hashlib.sha256()
+        for root in (self.config.tasks_path,self.config.scenes_path,self.config.interrupts_path):
+            for path in sorted(root.rglob('*')) if root.exists() else []:
+                if not path.is_file() or '.history' in path.parts or path.suffix not in ('.yaml','.json','.png'):continue
+                if not path.resolve().is_relative_to(root.resolve()):raise ValueError('资源路径越界')
+                digest.update(str(path).encode());digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    def references(self,kind,id,file):
+        service,root=self.owner(kind,id);path=self.path(kind,id,file)
+        doc=service.load(id);refs=[]
+        for name,spec in doc.raw.get('templates',{}).items():
+            if (root/spec['file']).resolve()==path:
+                refs.extend({**ref,'template_id':name} for ref in template_uses(doc.raw,name))
+        for workflow,node in nodes(doc.raw):
+            source=doc.layout.get('nodes',{}).get(node['id'],{}).get('ocr_recipe')
+            if source and file==f'ocr/{source}.yaml':refs.append({'kind':'node','workflow':workflow,'node_id':node['id'],'field':'ocr_recipe'})
+        if kind=='scene':
+            for anchor in self.scenes.properties(id)['raw'].get('anchors',[]):
+                if (root/anchor['file']).resolve()==path:refs.append({'kind':'scene-anchor','field':'anchors','scene_id':id})
+        for manifest in self.config.interrupts_path.glob('*/interrupt.yaml'):
+            raw=strict_load(manifest.read_text(encoding='utf-8')) or {}
+            if (manifest.parent/raw.get('detection',{}).get('file','')).resolve()==path:refs.append({'kind':'interrupt','interrupt_id':raw['id'],'field':'detection.file'})
+        return [{**r,'document_kind':kind,'document_id':id} for r in refs]
+
+    def list(self,kind,id):
+        service,root=self.owner(kind,id);doc=service.load(id);meta=self.metadata(root);items=[]
+        callers=self.callers(kind,id)
+        for path in sorted(root.rglob('*')):
+            if not path.is_file() or '.history' in path.parts:continue
+            file=path.relative_to(root).as_posix()
+            if path.suffix.lower()!='.png' and not (path.parent==root/'ocr' and path.suffix=='.yaml'):continue
+            try:self.path(kind,id,file)
+            except ValueError:continue
+            templates=[{'id':key,**value} for key,value in doc.raw.get('templates',{}).items() if (root/value['file']).resolve()==path]
+            recipe={}
+            if path.suffix=='.yaml':
+                recipe_raw=strict_load(path.read_text(encoding='utf-8')) or {}
+                for _,node in nodes(recipe_raw):
+                    if node.get('type')=='ocr':recipe['ocr']={k:v for k,v in node.items() if k in {'region','minimum_confidence','preprocess'}}
+                    if node.get('type')=='regex':recipe['regex']={k:v for k,v in node.items() if k in {'pattern','groups'}}
+            items.append({'file':file,'name':meta.get(file,{}).get('name',path.stem),'description':meta.get(file,{}).get('description',''),
+                          'kind':meta.get(file,{}).get('kind','ocr-region' if path.suffix=='.yaml' else 'template'),
+                          'metadata':meta.get(file,{}),'templates':templates,'references':self.references(kind,id,file),'callers':callers,'recipe':recipe})
+        return {'items':items,'revision':self.fingerprint()}
+
+    def callers(self,kind,id):
+        if kind!='task':return []
+        edges=[]
+        for service,owner_kind in ((self.tasks,'task'),(self.scenes,'scene')):
+            entries=service.list_tasks() if owner_kind=='task' else service.list_scenes()
+            for entry in entries:
+                try:raw=service.load(entry['id']).raw
+                except (ValueError,FileNotFoundError):continue
+                for workflow,node in nodes(raw):
+                    if node.get('type')=='call-workflow' and node.get('task'):
+                        edges.append({'kind':'node','document_kind':owner_kind,'document_id':entry['id'],'workflow':workflow,'node_id':node['id'],'field':'task','target':node['task']})
+        targets={id};found=[]
+        while True:
+            next_edges=[e for e in edges if e not in found and e['target'] in targets]
+            if not next_edges:return found
+            found.extend(next_edges);targets.update(e['document_id'] for e in next_edges if e['document_kind']=='task')
+
+    def assert_mutable(self,kind,id,file):
+        if self.busy(kind,id,file):raise ConflictError('活动运行持有该素材，请先安全停止')
+        refs=self.references(kind,id,file)
+        if refs:raise ValueError('素材已被引用，不能修改识别行为或删除；请另存后替换：'+json.dumps(refs,ensure_ascii=False))
+
+    def guard_document(self,kind,id,old,new):
+        before=old.get('templates',{});after=new.get('templates',{})
+        if self.busy(kind,id) and any(template_uses(old,name)!=template_uses(new,name) for name in before):
+            raise ConflictError('活动运行持有该文档，不能修改执行资源或素材引用')
+        for name,spec in before.items():
+            if after.get(name)==spec:continue
+            self.assert_mutable(kind,id,spec['file'])
+
+    def guard_scene(self,id,old,new):
+        if {k:v for k,v in old.items() if k!='name'}!={k:v for k,v in new.items() if k!='name'} and self.busy('scene',id):
+            raise ConflictError('活动运行持有该 Scene，不能修改识别或返回配置')
+        before={a['file']:a for a in old.get('anchors',[])}
+        for anchor in new.get('anchors',[]):
+            if anchor['file'] in before and anchor!=before[anchor['file']]:raise ValueError('已绑定锚点不能原地修改识别参数；请另存并显式绑定')
+
+    def validate(self,raw,root,updates):
+        from ..workflow import TaskDefinitionLoader
+        from ..workflow.library import WorkflowLibrary
+        task=TaskDefinitionLoader().load_raw(raw,root,pending_files=frozenset(p.resolve() for p in updates))
+        WorkflowLibrary(self.config.tasks_path).validate(task)
+
+    def preview(self,kind,id,request):
+        service,root=self.owner(kind,id);file=request['file'];path=self.path(kind,id,file)
+        if not path.is_file():raise FileNotFoundError(file)
+        doc=service.load(id);raw=copy.deepcopy(doc.raw);meta=self.metadata(root)
+        refs=self.references(kind,id,file);operation=request['operation'];updates={};deletes=[]
+        if operation=='save-as':
+            new=request.get('new_id','')
+            if not re.fullmatch('[a-z0-9][a-z0-9-]*',new) or new in raw.get('templates',{}):raise ValueError('新标识无效或已登记')
+            target=path.with_name(new+path.suffix)
+            if target.exists():raise ValueError('新文件已存在')
+            data=path.read_bytes()
+            if path.suffix=='.yaml':
+                recipe=strict_load(data);recipe['id']=new
+                data=yaml.safe_dump(recipe,allow_unicode=True,sort_keys=False).encode()
+            else:
+                old=next((v for v in raw.get('templates',{}).values() if (root/v['file']).resolve()==path),None)
+                raw.setdefault('templates',{})[new]={**(old or {'threshold':.86}),'file':target.relative_to(root).as_posix()}
+            updates[target]=data
+            meta[target.relative_to(root).as_posix()]={**meta.get(file,{}),'name':request.get('name') or new}
+        elif operation=='metadata':
+            name=request.get('name','').strip();description=request.get('description','')
+            if not name or len(name)>120 or not isinstance(description,str) or len(description)>2000:raise ValueError('素材名称或说明无效')
+            meta[file]={**meta.get(file,{}),'name':name,'description':description}
+        elif operation=='rename':
+            if self.busy(kind,id,file):raise ConflictError('活动运行持有该素材，不能改名')
+            old=request['template_id'];new=request['new_id']
+            if not re.fullmatch('[a-z0-9][a-z0-9-]*',new) or new in raw.get('templates',{}):raise ValueError('模板 ID 无效或重复')
+            if old not in raw.get('templates',{}) or (root/raw['templates'][old]['file']).resolve()!=path:raise ValueError('模板归属不匹配')
+            uses=template_uses(raw,old,new)
+            if any(r.get('uncertain') for r in uses):raise ValueError('存在动态表达式或无法确定的扩展引用，不能安全改名')
+            raw['templates'][new]=raw['templates'].pop(old)
+        elif operation=='register':
+            self.assert_mutable(kind,id,file)
+            new=request.get('new_id','')
+            if path.suffix.lower()!='.png' or not re.fullmatch('[a-z0-9][a-z0-9-]*',new) or new in raw.get('templates',{}):raise ValueError('模板 ID 重复或素材不是 PNG')
+            spec=meta.get(file,{})
+            raw.setdefault('templates',{})[new]={'file':file,'threshold':spec.get('threshold',.86),**{k:spec[k] for k in ('region','offset') if spec.get(k)}}
+        elif operation=='parameters' and path.suffix=='.yaml':
+            self.assert_mutable(kind,id,file)
+            spec=request.get('parameters',{})
+            if not isinstance(spec,dict) or set(spec)-{'ocr','regex'}:raise ValueError('只允许修改 OCR 和 Regex 配方参数')
+            recipe=strict_load(path.read_text(encoding='utf-8'))
+            for _,node in nodes(recipe):
+                kind_=node.get('type');allowed={'ocr':{'region','preprocess','minimum_confidence'},'regex':{'pattern','groups'}}.get(kind_,set())
+                if kind_ in spec:
+                    if not isinstance(spec[kind_],dict) or set(spec[kind_])-allowed:raise ValueError('不允许修改配方标识或变量绑定')
+                    node.update(spec[kind_])
+            self.validate(recipe,root,{})
+            updates[path]=yaml.safe_dump(recipe,allow_unicode=True,sort_keys=False).encode()
+        elif operation in ('delete','unregister','parameters'):
+            self.assert_mutable(kind,id,file)
+            names=[key for key,value in raw.get('templates',{}).items() if (root/value['file']).resolve()==path]
+            if operation in ('delete','unregister'):
+                for name in names:del raw['templates'][name]
+                if operation=='delete':deletes.append(path);meta.pop(file,None)
+            else:
+                spec=request.get('parameters',{})
+                if set(spec)-{'threshold','region','offset'}:raise ValueError('不允许的素材参数')
+                if 'threshold' in spec and (not isinstance(spec['threshold'],(int,float)) or not 0<spec['threshold']<=1):raise ValueError('阈值必须在 (0,1]')
+                if spec.get('region'):
+                    from ..geometry import PixelRegion
+                    PixelRegion(**spec['region']).validate(720,1280)
+                if 'offset' in spec and (not isinstance(spec['offset'],dict) or set(spec['offset'])!={'x','y'} or any(type(v)!=int for v in spec['offset'].values())):raise ValueError('点击偏移必须是 x/y 整数')
+                for name in names:raw['templates'][name].update(spec)
+                if not names:meta[file]={**meta.get(file,{}),**spec}
+        else:raise ValueError('未知素材操作')
+        from ..workflow import TaskDefinitionLoader
+        from ..workflow.library import WorkflowLibrary
+        self.validate(raw,root,updates)
+        if raw!=doc.raw:
+            from .documents import preserve_comments
+            updates[root/service.filename]=preserve_comments(doc.yaml_text,yaml.safe_dump(raw,allow_unicode=True,sort_keys=False)).encode('utf-8')
+        if meta!=self.metadata(root):updates[root/'assets.metadata.json']=json.dumps(meta,ensure_ascii=False,indent=2).encode('utf-8')
+        import difflib
+        diff=''.join(''.join(difflib.unified_diff((p.read_text(encoding='utf-8') if p.exists() else '').splitlines(True),v.decode().splitlines(True),fromfile=str(p.relative_to(root)),tofile=str(p.relative_to(root)))) for p,v in updates.items() if p.suffix in ('.yaml','.json'))
+        return {'revision':self.fingerprint(),'references':refs,'changes':[str(p.relative_to(root)) for p in [*updates,*deletes]],'diff':diff,'raw':raw},updates,deletes
+
+    def commit(self,kind,id,request,source):
+        with self.lock:
+            if self.fingerprint()!=source:raise ConflictError('素材或引用已变化，请重新预览')
+            result,updates,deletes=self.preview(kind,id,request)
+            self.write(kind,id,updates,deletes)
+            return self.list(kind,id)
+
+    def write(self,kind,id,updates,deletes=()):
+        """Caller holds the shared lock and has validated every proposed write."""
+        with self.lock:
+            _,root=self.owner(kind,id)
+            for path in [*updates,*deletes]:
+                if not path.resolve().is_relative_to(root):raise ValueError('资源写入路径越界')
+            backup=root/'.history'/('assets-'+secrets.token_hex(8))
+            if not backup.resolve().is_relative_to(root):raise ValueError('备份路径越界')
+            backup.mkdir(parents=True)
+            previous={path:path.read_bytes() if path.exists() else None for path in [*updates,*deletes]}
+            for i,(path,data) in enumerate(previous.items()):
+                if data is not None:(backup/str(i)).write_bytes(data)
+            (backup/'manifest.json').write_text(json.dumps([str(p.relative_to(root)) for p in previous]),encoding='utf-8')
+            try:
+                for path,data in updates.items():
+                    path.parent.mkdir(parents=True,exist_ok=True)
+                    temporary=path.with_name('.asset-'+secrets.token_hex(8)+'.tmp')
+                    try:temporary.write_bytes(data);os.replace(temporary,path)
+                    finally:temporary.unlink(missing_ok=True)
+                for path in deletes:path.unlink()
+                from ..workflow import TaskDefinitionLoader
+                for path in updates:
+                    if path.suffix=='.yaml':TaskDefinitionLoader().load_file(path)
+            except Exception:
+                for path,data in previous.items():
+                    if data is None:path.unlink(missing_ok=True)
+                    else:path.write_bytes(data)
+                raise

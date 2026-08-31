@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from threading import Event, Thread
+from threading import Event
 from typing import Callable
 
 from ..runtime import TaskResult, TaskStatus
@@ -16,31 +16,31 @@ class Scheduler:
         self.profile, self.run_task, self.arbiter = profile, run_task, arbiter
         self.state, self.clock = state or RuntimeStateStore(), clock or SystemRuntimeClock()
         self.handle_interrupt = handle_interrupt or (lambda _: True)
-        self._stop = Event(); self._watcher: Thread | None = None
+        self._stop = Event()
         self._completed_scheduled: set[tuple[str, str]] = set(); self._running_schedule = None
+        self._round_seen=set()
+        self._started_at=self.clock.now();self._last_boundary=self._started_at
 
     def stop(self): self._stop.set()
 
     def _active_scheduled(self, now: datetime):
         result = []
+        day=self._last_boundary.date()
+        while day<=now.date():
+            for item in self.profile.scheduled:
+                for window in item.windows:
+                    deadline=datetime.combine(day,window.end,tzinfo=now.tzinfo);key=(item.id,deadline.isoformat())
+                    if day.isoweekday() in window.weekdays and self._started_at<deadline<=now and key not in self._completed_scheduled:
+                        self._completed_scheduled.add(key)
+                        self.state.update(item.task,at=now,event='schedule-missed',message=f'{item.id}: 错过窗口，未中断当前任务')
+            day+=timedelta(days=1)
+        self._last_boundary=now
         for item in self.profile.scheduled:
             window = item.active_window(now)
             if window:
                 deadline = window.deadline(now); key = (item.id, deadline.isoformat())
                 if key not in self._completed_scheduled: result.append((item, deadline))
         return sorted(result, key=lambda value: (-value[0].priority, value[1]))
-
-    def _watch(self):
-        while not self._stop.is_set():
-            now = self.clock.now()
-            if self._running_schedule and now >= self._running_schedule[1]: self.arbiter.token.request("schedule-window-expired", 10_000)
-            else:
-                active = self._active_scheduled(now)
-                if active:
-                    item, deadline = active[0]
-                    if not self._running_schedule or item.id!=self._running_schedule[0]:
-                        self.arbiter.submit(InterruptRequest(item.id, InterruptSource.SCHEDULED, item.priority, now, deadline))
-            self._stop.wait(.25)
 
     def _run(self, task: str, deadline: datetime | None, kind: str, priority: int) -> TaskResult:
         self.state.set_current(task); self.state.update(task, at=self.clock.now(), kind=kind, priority=priority, status=RuntimeTaskStatus.RUNNING)
@@ -51,11 +51,14 @@ class Scheduler:
         elif result.status in {TaskStatus.SKIPPED, TaskStatus.DRY_RUN}: state = RuntimeTaskStatus.SKIPPED
         else: state = RuntimeTaskStatus.FAILED
         next_at = self.clock.now() + timedelta(seconds=result.retry_after_seconds or self.profile.default_retry_seconds) if state in {RuntimeTaskStatus.WAITING, RuntimeTaskStatus.FAILED, RuntimeTaskStatus.SKIPPED} else None
+        if state==RuntimeTaskStatus.SUCCESS and self.profile.repeat_completed and self.profile.mode=='continuous':next_at=self.clock.now()+timedelta(seconds=self.profile.default_retry_seconds)
         self.state.update(task, at=self.clock.now(), status=state, next_eligible_at=next_at, last_error="" if state == RuntimeTaskStatus.SUCCESS else result.message)
         self.state.set_current(task if state == RuntimeTaskStatus.PREEMPTED else None)
+        if result.home_verified is False or result.status in {TaskStatus.CANCELLED,TaskStatus.PREEMPTED}:self._stop.set()
         return result
 
     def run_once(self) -> bool:
+        if self._stop.is_set():return False
         now = self.clock.now(); request = self.arbiter.next_request()
         if request:
             self.arbiter.token.clear()
@@ -71,21 +74,27 @@ class Scheduler:
         if active:
             definition, deadline = active[0]; self._running_schedule = (definition.id, deadline)
             try: result = self._run(definition.task, deadline, "scheduled", definition.priority)
-            finally: self._running_schedule = None; self.arbiter.token.clear()
+            finally: self._running_schedule = None
             if result.status != TaskStatus.PREEMPTED: self._completed_scheduled.add((definition.id, deadline.isoformat()))
             return True
-        for definition in sorted(self.profile.routine, key=lambda item: -item.priority):
+        routine=sorted((item for item in self.profile.routine if item.enabled),key=lambda item:(item.order if item.order is not None else -item.priority))
+        if routine and all(item.task in self._round_seen for item in routine):
+            if self.profile.mode=='once':self._stop.set();return False
+            self._round_seen.clear()
+        for definition in routine:
+            if definition.task in self._round_seen:continue
             current = self.state.get(definition.task)
-            if current and current.status == RuntimeTaskStatus.SUCCESS: continue
+            if current and current.status==RuntimeTaskStatus.SUCCESS and not self.profile.repeat_completed:continue
             if current and current.next_eligible_at and current.next_eligible_at > now: continue
+            self._round_seen.add(definition.task)
             self._run(definition.task, None, "routine", definition.priority); return True
+        if not routine and self.profile.mode=='once':self._stop.set()
         return False
 
     def run_forever(self):
-        self._watcher = Thread(target=self._watch, daemon=True); self._watcher.start()
+        # Scheduled work is evaluated only at verified task boundaries, never by preemption.
         try:
             while not self._stop.is_set():
                 if not self.run_once(): self.arbiter.wait(min(self.profile.default_retry_seconds, 1.0))
         finally:
             self._stop.set()
-            if self._watcher: self._watcher.join(timeout=2)

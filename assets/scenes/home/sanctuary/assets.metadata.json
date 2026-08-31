@@ -1,0 +1,10 @@
+{
+  "anchors/home-sanc.png": {
+    "kind": "scene-anchor",
+    "name": "主页-圣域"
+  },
+  "actions/return-btn.png": {
+    "kind": "scene-template",
+    "name": "圣域返回按钮"
+  }
+}

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import math
 from datetime import datetime, time
 from pathlib import Path
 
@@ -22,6 +23,9 @@ class RoutineDefinition:
     task: str
     priority: int
     interrupts: tuple[str, ...] | None = None
+    enabled: bool = True
+    order: int | None = None
+    inputs: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -45,6 +49,7 @@ class ScheduledDefinition:
     priority: int
     windows: tuple[ScheduleWindow, ...]
     interrupts: tuple[str, ...] | None = None
+    inputs: dict = field(default_factory=dict)
 
     def active_window(self, now: datetime) -> ScheduleWindow | None:
         return next((window for window in self.windows if window.active(now)), None)
@@ -57,6 +62,8 @@ class AutomationProfile:
     enabled_interrupts: tuple[str, ...]
     routine: tuple[RoutineDefinition, ...]
     scheduled: tuple[ScheduledDefinition, ...]
+    mode: str = 'continuous'
+    repeat_completed: bool = False
 
     def interrupts_for(self, task: RoutineDefinition | ScheduledDefinition) -> tuple[str, ...]:
         return self.enabled_interrupts if task.interrupts is None else tuple(item for item in self.enabled_interrupts if item in task.interrupts)
@@ -76,7 +83,12 @@ def load_automation_config(path: Path) -> AutomationConfig:
     if not path.is_file(): raise AutomationConfigError([f"缺少 {path}，请复制 automation.example.yaml"])
     try: data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc: raise AutomationConfigError([str(exc)]) from exc
+    return parse_automation_config(data)
+
+
+def parse_automation_config(data) -> AutomationConfig:
     errors: list[str] = []
+    if not isinstance(data,dict) or not isinstance(data.get('profiles'),dict):raise AutomationConfigError(['profiles 必须为映射'])
     if data.get("schema_version") != 1: errors.append("schema_version 必须为 1")
     profiles: dict[str, AutomationProfile] = {}
     for profile_id, raw in (data.get("profiles") or {}).items():
@@ -86,7 +98,7 @@ def load_automation_config(path: Path) -> AutomationConfig:
         if len(enabled) != len(set(enabled)): errors.append(f"profile {pid} enabled_interrupts 重复")
         try:
             retry = float(raw.get("default_retry_seconds", 30))
-            if retry <= 0: raise ValueError
+            if not math.isfinite(retry) or retry <= 0: raise ValueError
         except (TypeError, ValueError): errors.append(f"profile {pid}.default_retry_seconds 必须为正数"); retry = 30
 
         routine: list[RoutineDefinition] = []
@@ -97,7 +109,9 @@ def load_automation_config(path: Path) -> AutomationConfig:
             except (TypeError, ValueError): errors.append(f"routine {task}.priority 必须为整数"); priority = 0
             interrupts = tuple(map(str, narrowed)) if narrowed is not None else None
             if interrupts is not None and not set(interrupts) <= set(enabled): errors.append(f"routine {task}.interrupts 只能收窄 profile 白名单")
-            routine.append(RoutineDefinition(task, priority, interrupts))
+            active=item.get('enabled',True);order=item.get('order');inputs=item.get('inputs',{})
+            if type(active) is not bool or (order is not None and (type(order) is not int or order<0)) or not isinstance(inputs,dict):errors.append(f'routine {task}: enabled/order/inputs 无效')
+            routine.append(RoutineDefinition(task, priority, interrupts,active,order,inputs))
         if len({item.task for item in routine}) != len(routine): errors.append(f"profile {pid} 普通任务重复")
 
         scheduled: list[ScheduledDefinition] = []
@@ -119,9 +133,13 @@ def load_automation_config(path: Path) -> AutomationConfig:
             if not windows: errors.append(f"scheduled {sid}.windows 不能为空")
             interrupts = tuple(map(str, narrowed)) if narrowed is not None else None
             if interrupts is not None and not set(interrupts) <= set(enabled): errors.append(f"scheduled {sid}.interrupts 只能收窄 profile 白名单")
-            scheduled.append(ScheduledDefinition(sid, task, priority, tuple(windows), interrupts))
+            inputs=item.get('inputs',{})
+            if not isinstance(inputs,dict):errors.append(f'scheduled {sid}: inputs 必须为映射')
+            scheduled.append(ScheduledDefinition(sid, task, priority, tuple(windows), interrupts,inputs))
         if len({item.id for item in scheduled}) != len(scheduled): errors.append(f"profile {pid} 定时任务 ID 重复")
-        profiles[pid] = AutomationProfile(pid, retry, enabled, tuple(routine), tuple(scheduled))
+        mode=raw.get('mode','continuous')
+        if mode not in {'once','continuous'}:errors.append(f'profile {pid}: mode 必须为 once/continuous')
+        profiles[pid] = AutomationProfile(pid, retry, enabled, tuple(routine), tuple(scheduled),mode,'mode' in raw)
     if not profiles: errors.append("profiles 不能为空")
     if errors: raise AutomationConfigError(errors)
     return AutomationConfig(profiles)

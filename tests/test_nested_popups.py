@@ -1,0 +1,179 @@
+from dataclasses import replace
+import numpy as np
+import yaml
+from shengshu_bot.device import FakeDevice
+from shengshu_bot.vision import VisionEngine,TemplateSpec
+from shengshu_bot.geometry import NormalizedRegion
+from shengshu_bot.runtime import TaskContext,RunMode,TaskStatus
+from shengshu_bot.workflow import WorkflowExecutor
+from shengshu_bot.workflow.library import WorkflowLibrary
+from shengshu_bot.orchestration.interrupts import PopupDefinition
+from shengshu_bot.orchestration.popup_handler import NestedPopupHandler
+
+def setup(tmp_path,depth=8):
+    library=WorkflowLibrary(tmp_path)
+    for name,steps in [('main',['task']),('a',['a1','a2','a3']),('b',['b4','b5','b6']),('c',['c7'])]:
+        root=tmp_path/name;root.mkdir()
+        (root/'task.yaml').write_text(yaml.safe_dump({'schema_version':2,'id':name,'name':name,'screen':{'width':720,'height':1280},'variables':{},'templates':{},'workflows':{'main':{'steps':[{'id':id,'type':'noop'} for id in steps]}}}),encoding='utf-8')
+    definitions={k:PopupDefinition(k,1,k,'main',TemplateSpec(k,tmp_path/'unused.png',k,NormalizedRegion(0,0,1,1),.9),stable_hits=1,max_depth=depth) for k in ('a','b','c')}
+    active={'a'}
+    class Recognizer:
+        def detect(self,screen,definitions,enabled):return [(definitions[k],None) for k in enabled if k in active]
+    handler=NestedPopupHandler(definitions,library,Recognizer(),lambda:tuple(definitions))
+    context=TaskContext(FakeDevice([np.zeros((1280,720,3),np.uint8)]),VisionEngine(),RunMode.EXECUTE,720,1280,.01,[],tmp_path,workflow_library=library,interrupt_checkpoint=handler.checkpoint)
+    return library,definitions,active,handler,context
+
+def test_three_level_popups_resume_exact_node_without_replay(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    seen=[]
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            seen.append(id)
+            if id=='a1':active.add('b');handler.observe([(definitions['b'],None)])
+            if id=='b4':active.add('c');handler.observe([(definitions['c'],None)])
+            if id in {'a3','b6','c7'}:active.discard(id[0])
+    context.debug_controller=Debug()
+    handler.observe([(definitions['a'],None)])
+    result=WorkflowExecutor().run(library.resolve('main'),context)
+    assert result.status==TaskStatus.SUCCESS,result.message
+    assert seen==['a1','b4','c7','b5','b6','a2','a3','task']
+    assert context.device.actions==[]
+    assert not handler.stack
+
+def test_stale_candidate_is_discarded_and_depth_failure_stops_chain(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path,depth=1)
+    handler.observe([(definitions['a'],None)])
+    active.clear()
+    assert WorkflowExecutor().run(library.resolve('main'),context).status==TaskStatus.SUCCESS
+    active.add('a');handler.episodes.clear();handler.observe([(definitions['a'],None)])
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            if id=='a1':active.add('b');handler.observe([(definitions['b'],None)])
+    context.debug_controller=Debug()
+    result=WorkflowExecutor().run(library.resolve('main'),context)
+    assert result.status==TaskStatus.FAILED and '深度' in result.message
+    assert context.automation_blocked and not handler.stack
+
+def test_timeout_and_stop_unwind_the_stack(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    ticks=[0.0];handler.clock=lambda:ticks[0]
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            if id=='a1':ticks[0]=61
+    context.debug_controller=Debug();handler.observe([(definitions['a'],None)])
+    result=WorkflowExecutor().run(library.resolve('main'),context)
+    assert result.status==TaskStatus.FAILED and '超时' in result.message
+    assert not handler.stack
+    context.preemption.request('user-stop',1000000)
+    assert WorkflowExecutor().run(library.resolve('main'),context).status==TaskStatus.PREEMPTED
+    assert context.device.actions==[]
+
+def test_stability_episode_priority_and_paused_detection(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.definitions['a']=replace(definitions['a'],stable_hits=2)
+    definition=handler.definitions['a']
+    handler.observe([(definition,None)]);assert not handler.pending
+    handler.observe([(definition,None)]);episode=handler.pending['a']
+    handler.observe([(definition,None)]);assert handler.pending['a']==episode
+    class Debug:paused=True
+    context.debug_controller=Debug()
+    executor=WorkflowExecutor();executor._context=context
+    handler.checkpoint(executor)
+    assert handler.pending and not context.device.actions
+    handler.observe([]);assert not handler.pending
+
+def test_new_episode_during_cooldown_is_deferred_not_lost(tmp_path):
+    _,definitions,_,handler,_=setup(tmp_path)
+    now=[0.0];handler.clock=lambda:now[0];handler.cooldown['a']=2
+    handler.observe([(definitions['a'],None)]);episode=handler.episodes['a']
+    assert not handler.pending
+    now[0]=3;handler.observe([(definitions['a'],None)])
+    assert handler.pending['a']==episode
+    handler.pending.pop('a')  # A failed fresh confirmation may retry only on later evidence.
+    handler.observe([(definitions['a'],None)])
+    assert handler.pending['a']==episode
+
+def test_popup_invalidates_coordinates_and_does_not_repeat_completed_action(tmp_path):
+    import cv2
+    from shengshu_bot.workflow.values import ScreenPoint,VariableStore,VariableDefinition,ValueType
+    from shengshu_bot.workflow.models import NodeDefinition
+    from shengshu_bot.workflow.executor import WorkflowError
+    import pytest
+    library,definitions,active,handler,context=setup(tmp_path)
+    executor=WorkflowExecutor();executor._context=context;executor._task=library.resolve('main')
+    context.variables=VariableStore({'point':VariableDefinition('point',ValueType.POINT,ScreenPoint(10,20,0))})
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            if id=='a3':active.clear()
+    context.debug_controller=Debug();handler.observe([(definitions['a'],None)])
+    handler.checkpoint(executor)
+    with pytest.raises(WorkflowError,match='过期'):executor._point(NodeDefinition('click','click',{'target':{'variable':'point'}},{}))
+    assert context.device.actions==[]
+    image=np.random.default_rng(12).integers(0,255,(1280,720,3),np.uint8)
+    cv2.imwrite(str(tmp_path/'main'/'entry.png'),image[10:40,10:40])
+    path=tmp_path/'main'/'task.yaml';raw=yaml.safe_load(path.read_text())
+    raw['templates']={'entry':{'file':'entry.png','threshold':.99,'region':{'x':0,'y':0,'width':80,'height':80}}}
+    raw['workflows']['main']['steps']=[{'id':'tap','type':'click','target':{'template':'entry'}},{'id':'verify','type':'assert','condition':'matches("entry")'}]
+    path.write_text(yaml.safe_dump(raw),encoding='utf-8');library.tasks.pop('main')
+    context.device=FakeDevice([image]);original=context.device.tap
+    def tap(x,y):
+        original(x,y);active.add('a');handler.cooldown.clear();handler.observe([(definitions['a'],None)])
+    context.device.tap=tap
+    result=WorkflowExecutor().run(library.resolve('main'),context)
+    assert result.status==TaskStatus.SUCCESS,result.message
+    assert context.device.actions==[('tap',25,25)]
+
+def test_wait_budget_freezes_during_popup(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    active.clear()
+    class Clock:
+        value=0.0
+        submitted=False
+        def monotonic(self):return self.value
+        def sleep(self,seconds):
+            self.value+=seconds
+            if not self.submitted:
+                self.submitted=True;active.add('a');handler.observe([(definitions['a'],None)])
+    clock=Clock();handler.clock=clock.monotonic
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            if id=='a1':clock.value+=30
+            if id=='a3':active.clear()
+    class Executor(WorkflowExecutor):
+        def _evaluate(self,source):
+            if source=='ready':return clock.value>=30.5,False
+            return super()._evaluate(source)
+    path=tmp_path/'main'/'task.yaml';raw=yaml.safe_load(path.read_text())
+    raw['variables']={'ready':{'type':'boolean','default':False}}
+    raw['workflows']['main']['steps']=[{'id':'wait','type':'wait-until','condition':'ready','timeout_seconds':1,'poll_interval_seconds':.5}]
+    path.write_text(yaml.safe_dump(raw),encoding='utf-8');library.tasks.pop('main',None)
+    context.debug_controller=Debug()
+    result=Executor(clock).run(library.resolve('main'),context)
+    assert result.status==TaskStatus.SUCCESS,result.message
+    assert context.interrupt_seconds==30 and clock.value>=30.5
+
+def test_chain_timeout_and_monitor_failure_fail_closed(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    now=[0.0];handler.clock=lambda:now[0]
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            if id=='a1':now[0]=181
+    context.debug_controller=Debug();handler.observe([(definitions['a'],None)])
+    result=WorkflowExecutor().run(library.resolve('main'),context)
+    assert result.status==TaskStatus.FAILED and '弹窗链' in result.message
+    handler.error='device offline'
+    result=WorkflowExecutor().run(library.resolve('main'),context)
+    assert result.status==TaskStatus.FAILED and '检测失败' in result.message
+    assert not context.device.actions

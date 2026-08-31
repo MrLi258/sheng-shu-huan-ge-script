@@ -5,6 +5,7 @@ import base64
 import json
 import hashlib
 import os
+import re
 import secrets
 import threading
 import time
@@ -16,6 +17,8 @@ from typing import Any
 
 import cv2
 import yaml
+from ..yaml_validation import strict_load
+from ..scenes.loader import scene_manifest_paths
 
 from .documents import ConflictError, TaskDocumentService
 from .security import DeviceLease, local_origin
@@ -27,7 +30,7 @@ def _document(value):
     return data
 
 
-def create_app(config, *, token: str | None = None, context_factory=None, initial: dict[str, Any] | None = None):
+def create_app(config, *, token: str | None = None, context_factory=None, device=None, initial: dict[str, Any] | None = None):
     try:
         from fastapi import FastAPI, Header, HTTPException, Request, WebSocket
         from fastapi.responses import FileResponse
@@ -37,12 +40,55 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         raise RuntimeError("工作台依赖未安装，请执行 uv sync --extra workbench") from exc
 
     session_token=token or secrets.token_urlsafe(32)
-    service=TaskDocumentService(config.tasks_path)
+    service=TaskDocumentService(config.tasks_path,config)
+    from .scene_documents import SceneDocumentService
+    scene_service=SceneDocumentService(config.scenes_path,config.tasks_path)
+    scene_service._write_lock=service._write_lock
+    from .automation_documents import AutomationDocumentService
+    automation_service=AutomationDocumentService(config)
+    automation_service.lock=service._write_lock
+    from .interrupt_documents import InterruptDocumentService
+    interrupt_services={}
+    def interrupt_service(popup_id):
+        if popup_id not in interrupt_services:
+            interrupt_services[popup_id]=InterruptDocumentService(config,popup_id)
+            interrupt_services[popup_id].lock=service._write_lock
+            interrupt_services[popup_id].mutation_guard=lambda old,new:guard_interrupt(popup_id,old,new)
+        return interrupt_services[popup_id]
     lease=DeviceLease()
     from .runs import RunManager
-    runs = RunManager(config.tasks_path, context_factory, lease) if context_factory is not None else None
+    runs = RunManager(config.tasks_path, context_factory, lease,config) if context_factory is not None else None
     from .daemon import DaemonManager
     daemon = DaemonManager(config, context_factory, lease, runs.sink) if runs is not None else None
+    from .assets import AssetService
+    def resource_busy(kind,id,file=None):
+        root=(scene_service if kind=='scene' else service)._root(id)
+        path=(root/file).resolve() if file else None
+        contexts=[]
+        if runs:
+            for session in runs.sessions.values():
+                if session.thread and session.thread.is_alive():
+                    if session.task_id==id and (file is None or session.context is None):return True
+                    if session.context:contexts.append(session.context)
+        if daemon and daemon._thread and daemon._thread.is_alive():contexts.append(daemon._context)
+        for context in contexts:
+            library=getattr(context,'workflow_library',None)
+            if library and any(t.root==root and (path is None or any(s.file==path for s in t.templates.values())) for t in library.tasks.values()):return True
+            matcher=getattr(context,'scene_matcher',None)
+            catalog=getattr(matcher,'loaded_catalog',None)
+            if kind=='scene' and catalog and id in catalog.scenes:
+                scene=catalog.scenes[id]
+                if path is None or any(a.file==path for a in scene.anchors) or (scene.route_task and any(s.file==path for s in scene.route_task.templates.values())):return True
+        return False
+    asset_service=AssetService(service,scene_service,config,resource_busy)
+    def guard_interrupt(popup_id,old,new):
+        if old.get('detection')!=new.get('detection') and old.get('detection',{}).get('file')==new.get('detection',{}).get('file') and (config.interrupts_path/popup_id/'interrupt.yaml').exists():
+            raise ValueError('已绑定弹窗入口不允许原地修改识别参数；请上传新素材再绑定')
+        active=(runs and any(s.thread and s.thread.is_alive() for s in runs.sessions.values())) or (daemon and daemon._thread and daemon._thread.is_alive())
+        if active and old!=new:raise ConflictError('活动会话期间不能修改弹窗定义')
+    service.mutation_guard=lambda id,old,new:asset_service.guard_document('task',id,old,new)
+    scene_service.mutation_guard=lambda id,old,new:asset_service.guard_document('scene',id,old,new)
+    scene_service.properties_guard=asset_service.guard_scene
     @asynccontextmanager
     async def lifespan(_app):
         try:yield
@@ -57,8 +103,12 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         detail=exc.detail if isinstance(exc.detail,dict) else {"message":str(exc.detail)}
         return JSONResponse({"code":detail.get("code",f"http-{exc.status_code}"),"message":detail.get("message",str(exc.detail)),"errors":detail.get("errors",[])},status_code=exc.status_code,headers=exc.headers)
     @app.exception_handler(ValueError)
+    @app.exception_handler(yaml.YAMLError)
     async def invalid_input(_request,exc):
         return JSONResponse({"code":"invalid-input","message":str(exc)},status_code=422)
+    @app.exception_handler(ConflictError)
+    async def document_conflict(_request,exc):
+        return JSONResponse({'code':'revision-conflict','message':str(exc)},status_code=409)
     @app.exception_handler(KeyError)
     async def missing_input(_request,exc):
         return JSONResponse({"code":"missing-field","message":f"缺少字段或引用不存在: {exc}"},status_code=400)
@@ -70,6 +120,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
     app.state.documents=service
     app.state.capture_previews={}
     app.state.task_previews={}
+    app.state.asset_previews={}
+    app.state.assets=asset_service
     app.state.device_previews={}
     app.state.capture_revisions={}
     app.state.initial=initial or {}
@@ -125,10 +177,10 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         import contextlib, io
         from ..cli import _doctor
         data=environment()
-        if context_factory is None:return {**data,"ok":False,"checks":"未连接设备"}
+        if device is None:return {**data,"ok":False,"checks":"未连接设备"}
         output=io.StringIO()
         try:
-            with contextlib.redirect_stdout(output):code=_doctor(config,context_factory().device)
+            with contextlib.redirect_stdout(output):code=_doctor(config,device)
             return {**data,"ok":code==0,"checks":output.getvalue()}
         except Exception as exc:return {**data,"ok":False,"checks":str(exc)}
 
@@ -150,7 +202,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
 
     @app.post("/api/v1/environment/apply")
     def device_apply(body:dict):
-        nonlocal config,context_factory
+        nonlocal config,context_factory,device
         from ..cli import _context
         from ..device import AdbDevice,SynchronizedDevice
         from ..runtime import RunMode
@@ -159,8 +211,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         try:lease.acquire("device-switch")
         except RuntimeError as exc:return failure(exc)
         try:
-            device=SynchronizedDevice(AdbDevice(item[2],config.adb_path))
-            if not device.is_online() or device.display_size()!=(720,1280):raise ValueError("目标设备不在线或分辨率不是720×1280")
+            candidate=SynchronizedDevice(AdbDevice(item[2],config.adb_path))
+            if not candidate.is_online() or candidate.display_size()!=(720,1280):raise ValueError("目标设备不在线或分辨率不是720×1280")
+            device=candidate
             config=replace(config,serial=item[2]);app.state.config=config
             context_factory=lambda mode=RunMode.CONFIRM:_context(config,device,mode)
             if runs:runs.context_factory=context_factory
@@ -190,28 +243,118 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         except Exception as exc:return failure(exc)
 
     @app.get("/api/v1/tasks/{task_id}/assets")
+    @app.get("/api/v1/scenes/{task_id}/assets")
     def assets(task_id:str):
         try:
-            doc=service.load(task_id); root=config.tasks_path/task_id
+            documents=scene_service if task_id.startswith('scene.') else service
+            doc=documents.load(task_id);root=documents._root(task_id)
+            prefix='scenes' if documents is scene_service else 'tasks'
             registered={str(item.get("file")) for item in (doc.raw.get("templates") or {}).values()}
             images=[]
             for path in root.rglob("*.png"):
+                if not path.resolve().is_relative_to(root):continue
+                if documents is scene_service and any((root/parent/'scene.yaml').exists() for parent in path.relative_to(root).parents if str(parent)!='.'):continue
                 relative=path.relative_to(root).as_posix()
-                images.append({"file":relative,"registered":relative in registered,"url":f"/api/v1/tasks/{task_id}/asset?file={relative}"})
-            return {"templates":doc.raw.get("templates") or {},"images":images,
-                    "ocr_recipes":[p.relative_to(root).as_posix() for p in root.glob("ocr/*.yaml")]}
+                images.append({"file":relative,"registered":relative in registered,"url":f"/api/v1/{prefix}/{task_id}/asset?file={relative}"})
+            recipes=[]
+            for path in root.glob("ocr/*.yaml"):
+                recipe=strict_load(path.read_text(encoding="utf-8")) or {}
+                steps=((recipe.get("workflows") or {}).get("main") or {}).get("steps") or []
+                ocr=next((item for item in steps if item.get("type")=="ocr"),None)
+                regex=next((item for item in steps if item.get("type")=="regex"),None)
+                if isinstance(ocr,dict) and isinstance(regex,dict):
+                    recipe_id=str(recipe.get("id") or path.stem)
+                    regex_data={key:value for key,value in regex.items() if key not in {"id","type"}}
+                    variables=dict(recipe.get("variables") or {})
+                    groups=dict(regex_data.get("groups") or {})
+                    try:names=re.compile(str(regex_data.get("pattern", ""))).groupindex
+                    except re.error:names={}
+                    prefix=recipe_id.replace("-", "_")
+                    for name in names:
+                        groups.setdefault(name,{"output":f"{prefix}_{name}_text","default":"0"})
+                        variables.setdefault(f"{prefix}_{name}_text",{"type":"string","default":"0"})
+                    regex_data["groups"]=groups
+                    recipes.append({"id":recipe_id,"file":path.relative_to(root).as_posix(),"ocr":{key:value for key,value in ocr.items() if key not in {"id","type"}},"regex":regex_data,"variables":variables})
+            return {"templates":doc.raw.get("templates") or {},"images":images,"ocr_recipes":recipes}
         except Exception as exc:return failure(exc)
 
     @app.get("/api/v1/tasks/{task_id}/asset")
-    def asset(task_id:str,file:str):
-        root=service._root(task_id); path=(root/file).resolve()
+    @app.get("/api/v1/scenes/{task_id}/asset")
+    def asset(task_id:str,file:str,request:Request):
+        documents=scene_service if '/scenes/' in request.url.path else service
+        root=documents._root(task_id);path=(root/file).resolve()
         try:path.relative_to(root)
         except ValueError:raise HTTPException(400,"素材路径越界")
         if not path.is_file() or path.suffix.lower()!=".png":raise HTTPException(404,"素材不存在")
         return FileResponse(path)
 
+    @app.delete("/api/v1/tasks/{task_id}/assets")
+    @app.delete("/api/v1/scenes/{task_id}/assets")
+    async def delete_asset(task_id:str,request:Request):
+        raise HTTPException(409,'删除素材必须先通过素材管理的影响预览并确认提交')
     @app.get("/api/v1/catalog/nodes")
     def nodes():return NodeTypeRegistry().public()
+
+    @app.get("/api/v1/catalog/workflows")
+    def workflows():return service.workflow_catalog()
+
+    @app.get("/api/v1/scenes")
+    def scene_documents():return scene_service.list_scenes()
+
+    @app.get('/api/v1/documents')
+    def document_catalog():
+        return ([{**item,'kind':'task','draft':bool(item.get('invalid')),'can_copy':True} for item in service.list_tasks()]+
+                [{**item,'kind':'scene','can_copy':False} for item in scene_service.list_scenes()])
+
+    @app.get('/api/v1/assets/{kind}/{document_id}')
+    def managed_assets(kind:str,document_id:str):return asset_service.list(kind,document_id)
+
+    @app.post('/api/v1/assets/{kind}/{document_id}/preview')
+    async def preview_asset(kind:str,document_id:str,request:Request):
+        body=await request.json()
+        with service._write_lock:result,_,_=asset_service.preview(kind,document_id,body)
+        key=secrets.token_urlsafe(24)
+        if len(app.state.asset_previews)>=32:app.state.asset_previews.pop(next(iter(app.state.asset_previews)))
+        app.state.asset_previews[key]=(time.monotonic(),kind,document_id,body,result['revision'])
+        return {**result,'preview_token':key}
+
+    @app.post('/api/v1/assets/{kind}/{document_id}/commit')
+    async def commit_asset(kind:str,document_id:str,request:Request):
+        body=await request.json();item=app.state.asset_previews.pop(body.get('preview_token',''),None)
+        if body.get('confirmed') is not True or not item or time.monotonic()-item[0]>600 or item[1:3]!=(kind,document_id):raise ConflictError('素材预览过期')
+        return asset_service.commit(kind,document_id,item[3],item[4])
+
+    @app.get('/api/v1/scenes/{scene_id}/properties')
+    def scene_properties(scene_id:str):return scene_service.properties(scene_id)
+
+    @app.post('/api/v1/scenes/{scene_id}/properties/preview')
+    async def preview_scene_properties(scene_id:str,request:Request):
+        body=await request.json()
+        result=scene_service.preview_properties(scene_id,body.get('source_revision'),body.get('raw'))
+        key=secrets.token_urlsafe(24)
+        if len(app.state.task_previews)>=32:app.state.task_previews.pop(next(iter(app.state.task_previews)))
+        app.state.task_previews[key]=(time.monotonic(),'scene-properties',scene_id,result['revision'],result['raw'],asset_service.fingerprint())
+        return {**result,'preview_token':key}
+
+    @app.put('/api/v1/scenes/{scene_id}/properties')
+    async def save_scene_properties(scene_id:str,request:Request):
+        body=await request.json();item=app.state.task_previews.pop(body.get('preview_token',''),None)
+        if body.get('confirmed') is not True or not item or time.monotonic()-item[0]>600 or item[1:5]!=('scene-properties',scene_id,body.get('source_revision'),body.get('raw')):
+            raise ConflictError('Scene 属性预览过期或内容变化')
+        with service._write_lock:
+            if asset_service.fingerprint()!=item[5]:raise ConflictError('Scene 素材或引用已变化，请重新预览')
+            return scene_service.save_properties(scene_id,body['source_revision'],body['raw'])
+
+    @app.post("/api/v1/scenes/validate-routes")
+    def validate_scene_routes():return scene_service.validate_routes()
+
+    @app.get("/api/v1/scenes/{scene_id}/document")
+    def scene_document(scene_id:str):return _document(scene_service.load(scene_id))
+
+    @app.post("/api/v1/scenes/{scene_id}/document")
+    async def create_scene_document(scene_id:str,request:Request):
+        body=await request.body();data=json.loads(body) if body else {}
+        return _document(scene_service.create(scene_id,str(data.get('name',''))))
 
     @app.get("/api/v1/catalog/extensions")
     def extensions(task: str | None = None):
@@ -222,28 +365,32 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
     def scenes():
         output=[]
         if config.scenes_path.exists():
-            for path in config.scenes_path.rglob("scene.yaml"):
+            for path in scene_manifest_paths(config.scenes_path):
                 try:
-                    raw=yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+                    raw=strict_load(path.read_text(encoding="utf-8")) or {}
                     output.append({"id":raw.get("id"),"name":raw.get("name"),"parent":raw.get("parent")})
                 except (OSError,yaml.YAMLError):pass
         return output
 
     @app.post("/api/v1/tasks/{task_id}/validate")
+    @app.post("/api/v1/scenes/{task_id}/document/validate")
     async def validate(task_id:str,request:Request):
+        documents=scene_service if '/scenes/' in request.url.path else service
         body=await request.json()
         try:
-            preview=service.preview(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")))
+            preview=documents.preview(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")))
             return {"valid":True,"diff":preview.diff}
         except Exception as exc:return failure(exc)
 
     @app.post("/api/v1/tasks/{task_id}/preview")
+    @app.post("/api/v1/scenes/{task_id}/document/preview")
     async def preview(task_id:str,request:Request):
+        documents=scene_service if '/scenes/' in request.url.path else service
         body=await request.json()
         try:
-            result=service.preview(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")))
-            current=service.load(task_id).raw
-            proposed=yaml.safe_load(result.yaml_text)
+            result=documents.preview(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")))
+            current=documents.load(task_id).raw
+            proposed=strict_load(result.yaml_text)
             changes=[{"field":key,"before":current.get(key),"after":proposed.get(key)}
                      for key in sorted(set(current)|set(proposed)) if current.get(key)!=proposed.get(key)]
             token=secrets.token_urlsafe(24)
@@ -253,22 +400,24 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         except Exception as exc:return failure(exc)
 
     @app.put("/api/v1/tasks/{task_id}")
+    @app.put("/api/v1/scenes/{task_id}/document")
     async def save(task_id:str,request:Request):
+        documents=scene_service if '/scenes/' in request.url.path else service
         body=await request.json()
         if body.get("confirmed") is not True:raise HTTPException(400,detail={"code":"confirmation-required","message":"必须确认差异"})
         item=app.state.task_previews.pop(str(body.get("preview_token","")),None)
         expected=(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")),body.get("layout") or {})
         if item is None or time.monotonic()-item[0]>600 or item[1:]!=expected:
             raise HTTPException(409,detail={"code":"preview-expired","message":"保存内容与预览不一致或预览过期，请重新预览"})
-        try:return _document(service.commit(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")),body.get("layout") or {}))
+        try:return _document(documents.commit(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")),body.get("layout") or {}))
         except Exception as exc:return failure(exc)
 
     def capture_screen(body):
         if body.get("image"):
             raw=str(body["image"]).split(",",1)[-1]
             screen=cv2.imdecode(__import__("numpy").frombuffer(base64.b64decode(raw),dtype=__import__("numpy").uint8),cv2.IMREAD_COLOR)
-        elif context_factory is not None:
-            screen=context_factory().screenshot()
+        elif device is not None:
+            screen=device.screenshot()
         else:raise ValueError("必须提供本地图片或连接 ADB 设备")
         if screen is None or tuple(screen.shape[1::-1])!=(config.width,config.height):raise ValueError("采集图片必须为 720x1280")
         return screen
@@ -298,23 +447,41 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         body=await request.json();screen=capture_screen(body);data=body.get("capture") or {}
         editor=ManifestEditor(config.tasks_path,config.scenes_path,Path("screenshots/captures"));writer=CaptureWriter(editor)
         try:
+            kind=body.get('kind') or ('scene' if capture_mode.startswith('scene') else 'task')
+            owner=str(body.get('scene') if kind=='scene' else body.get('task'))
+            documents,root=asset_service.owner(kind,owner)
+            source=asset_service.fingerprint()
+            if capture_mode=='task-template' and kind!='task' or capture_mode.startswith('scene') and kind!='scene':raise ValueError('素材与文档类型不一致')
             if capture_mode=="task-template":
                 cap=TaskTemplateCapture(str(data["template_id"]),str(data.get("relative_directory","states")),tuple(data["template_rect"]),SearchRegionMode(data.get("search_mode","padding")),int(data.get("padding",80)),tuple(data["search_rect"]) if data.get("search_rect") else None,float(data.get("threshold",.86)),int(data.get("offset_x",0)),int(data.get("offset_y",0)),str(data.get("task_name","")))
                 diff=editor.preview_task_template(screen,str(body["task"]),cap)
             elif capture_mode=="scene-anchor":
-                cap=SceneAnchorCapture(str(body["scene"]),str(data.get("scene_name","")),data.get("parent"),str(data["anchor_id"]),tuple(data["template_rect"]),SearchRegionMode(data.get("search_mode","padding")),int(data.get("padding",80)),tuple(data["search_rect"]) if data.get("search_rect") else None,float(data.get("threshold",.86)),data.get("return_workflow"))
-                diff=editor.preview_scene_anchor(screen,cap)
+                cap=TaskTemplateCapture(str(data['anchor_id']),'anchors',tuple(data['template_rect']),SearchRegionMode(data.get('search_mode','padding')),int(data.get('padding',80)),tuple(data['search_rect']) if data.get('search_rect') else None,float(data.get('threshold',.86)))
+                diff=editor.preview_scene_template(screen,owner,cap)
             elif capture_mode=="scene-template":
                 cap=TaskTemplateCapture(str(data["template_id"]),str(data.get("relative_directory","actions")),tuple(data["template_rect"]),SearchRegionMode(data.get("search_mode","padding")),int(data.get("padding",80)),tuple(data["search_rect"]) if data.get("search_rect") else None,float(data.get("threshold",.86)),int(data.get("offset_x",0)),int(data.get("offset_y",0)))
                 diff=editor.preview_scene_template(screen,str(body["scene"]),cap)
             elif capture_mode=="ocr-region":
                 cap=OcrRegionCapture(str(data["recipe_id"]),tuple(data["region"]),float(data.get("minimum_confidence",.8)),data.get("preprocess") or {},str(data.get("pattern","")),data.get("defaults") or {},str(data.get("sample_text","")),float(data.get("sample_confidence",0)),bool(data.get("sample_matched",False)),data.get("sample_groups") or {},str(data.get("task_name","")))
-                token=secrets.token_urlsafe(18);app.state.capture_previews[token]=(capture_mode,str(body["task"]),cap,screen)
-                root=service._root(str(body["task"]))
-                remember_capture(token,[root/"task.yaml",root/"ocr"/f"{cap.recipe_id}.yaml"])
-                return {"preview_token":token,"summary":writer.preview_ocr_recipe(str(body["task"]),cap)}
+                doc=documents.load(owner)
+                recipe=writer._ocr_documents(doc.raw['id'],cap,source=doc.raw)[4]
+                TaskDefinitionLoader().load_raw(recipe,root)
+                path=asset_service.path(kind,owner,f'ocr/{cap.recipe_id}.yaml')
+                asset_service.assert_mutable(kind,owner,path.relative_to(root).as_posix())
+                updates={path:yaml.safe_dump(recipe,allow_unicode=True,sort_keys=False).encode()}
+                token=secrets.token_urlsafe(18);app.state.capture_previews[token]=(kind,owner,source,updates,path.relative_to(root).as_posix())
+                remember_capture(token,[path])
+                return {'preview_token':token,'summary':'只保存 OCR 配方，不修改工作流。\n'+updates[path].decode()}
             else:raise ValueError("未知采集模式")
-            token=secrets.token_urlsafe(18);app.state.capture_previews[token]=(capture_mode,diff)
+            file=diff.image_path.relative_to(root).as_posix()
+            asset_service.path(kind,owner,file)
+            asset_service.assert_mutable(kind,owner,file)
+            proposed=strict_load(diff.new_text)
+            asset_service.guard_document(kind,owner,documents.load(owner).raw,proposed)
+            asset_service.validate(proposed,root,{diff.image_path:diff.image_bytes})
+            meta=asset_service.metadata(root);meta[file]={**meta.get(file,{}),'kind':capture_mode,'name':data.get('name') or data.get('template_id') or data.get('anchor_id')}
+            updates={diff.manifest_path:diff.new_text.encode(),diff.image_path:diff.image_bytes,root/'assets.metadata.json':json.dumps(meta,ensure_ascii=False,indent=2).encode()}
+            token=secrets.token_urlsafe(18);app.state.capture_previews[token]=(kind,owner,source,updates,file)
             remember_capture(token,[diff.manifest_path,diff.image_path])
             x1,y1,x2,y2=data["template_rect"]
             return {"preview_token":token,"summary":diff.summary(),"image":image_url(screen[y1:y2,x1:x2]),
@@ -349,15 +516,18 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         from ..collector import ManifestEditor,CaptureWriter
         body=await request.json();token=str(body.get("preview_token",""));item=app.state.capture_previews.pop(token,None)
         if item is None:raise HTTPException(409,"采集预览已失效")
-        revisions=app.state.capture_revisions.pop(token,{})
-        if any(file_revision(path)!=value for path,value in revisions.items()):
-            raise HTTPException(409,"预览后素材或 YAML 已被修改，请重新生成预览")
-        editor=ManifestEditor(config.tasks_path,config.scenes_path,Path("screenshots/captures"));writer=CaptureWriter(editor)
-        if item[0]=="ocr-region":result=writer.write_ocr_recipe(item[1],item[2],item[3])
-        elif item[0]=="task-template":result=writer.write_task_template(item[1])
-        elif item[0]=="scene-anchor":result=writer.write_scene_anchor(item[1])
-        else:result=writer.write_scene_template(item[1])
-        return {key:str(value) if value is not None else None for key,value in result.__dict__.items()}
+        app.state.capture_revisions.pop(token,None)
+        kind,owner,source,updates,file=item
+        with service._write_lock:
+            if asset_service.fingerprint()!=source:raise ConflictError('预览后素材或引用已变化，请重新预览')
+            asset_service.assert_mutable(kind,owner,file)
+            documents,root=asset_service.owner(kind,owner)
+            if root/documents.filename in updates:
+                proposed=strict_load(updates[root/documents.filename])
+                asset_service.guard_document(kind,owner,documents.load(owner).raw,proposed)
+                asset_service.validate(proposed,root,updates)
+            asset_service.write(kind,owner,updates)
+            return {'file':file,'document':{**_document(documents.load(owner)),'kind':kind}}
     @app.post("/api/v1/recognize")
     async def recognize(request:Request):
         body=await request.json(); task_id=str(body.get("task"))
@@ -405,8 +575,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         body=await request.json()
         if body.get("mode")=="execute" and body.get("execute_serial")!=config.serial:raise HTTPException(400,"execute 必须确认当前设备 serial")
         try:
-            service._root(str(body.get("task")))
-            session=runs.start(str(body.get("task")),str(body.get("mode","dry-run")),set(body.get("breakpoints") or []),body.get("execute_unlock"))
+            with service._write_lock:session=runs.start(str(body.get("task")),str(body.get("mode","dry-run")),set(body.get("breakpoints") or []),body.get("execute_unlock"),body.get("inputs"),str(body.get('workflow','main')),body.get('interrupts'),body.get('as_workflow') is True)
             return {"id":session.id,"task_id":session.task_id,"mode":session.mode,"status":session.status}
         except Exception as exc:return failure(exc)
 
@@ -426,7 +595,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         if runs is None:raise HTTPException(503,"当前工作台未连接设备")
         try:
             session=runs.get(run_id)
-            return {"id":session.id,"task_id":session.task_id,"mode":session.mode,"status":"paused" if session.controller.paused else session.status,"result":str(session.result),"snapshot":runs.sink.snapshot(),"confirmation":session.confirmation.pending}
+            return {"id":session.id,"task_id":session.task_id,"mode":session.mode,"status":"paused" if session.controller.paused else session.status,"result":str(session.result),"snapshot":session.snapshot or runs.sink.snapshot(),"documents":session.documents,"confirmation":session.confirmation.pending}
         except Exception as exc:return failure(exc)
 
     @app.post("/api/v1/runs/{run_id}/{command}")
@@ -445,22 +614,87 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         if runs is None:
             await websocket.send_json({"type":"unavailable","payload":{}});await websocket.close();return
         subscriber=runs.sink.subscribe()
+        observed_run=runs._active
         try:
             while True:
                 try:event=await asyncio.to_thread(subscriber.get,True,1)
                 except Exception:
                     await websocket.send_json({"type":"heartbeat"});continue
                 await websocket.send_text(json.dumps({"sequence":event.sequence,"type":event.type,"timestamp":event.timestamp,"payload":event.payload},default=str,ensure_ascii=False))
+                if event.type=='run-started':observed_run=event.payload['run_id']
         except Exception:pass
         finally:
             runs.sink.unsubscribe(subscriber)
-            if daemon and daemon.confirmation.pending:
+            last_connection=not runs.sink._subscribers
+            if daemon and daemon.confirmation.pending and last_connection:
                 daemon.confirmation.cancel()
-            if runs._active is not None:
+            if runs._active is not None and (last_connection or runs._active==observed_run):
                 try:runs.command(runs._active,"stop")
                 except Exception:pass
     @app.get("/api/v1/daemon/state")
     def daemon_state():return daemon.snapshot() if daemon else {"status":"unavailable"}
+
+    @app.get('/api/v1/automation')
+    def automation_document():return automation_service.load()
+
+    @app.get('/api/v1/interrupts')
+    def interrupt_documents():
+        from ..orchestration.interrupts import load_interrupts
+        return [{'id':key,**interrupt_service(key).load()} for key in load_interrupts(config.interrupts_path)]
+
+    @app.get('/api/v1/interrupts/{popup_id}')
+    def interrupt_document(popup_id:str):return interrupt_service(popup_id).load()
+
+    @app.post('/api/v1/interrupts/{popup_id}/asset')
+    async def upload_interrupt_asset(popup_id:str,request:Request):
+        body=await request.json();documents=interrupt_service(popup_id)
+        decoded=base64.b64decode(str(body.get('image','')).split(',')[-1],validate=True)
+        import numpy as np
+        image=cv2.imdecode(np.frombuffer(decoded,dtype=np.uint8),cv2.IMREAD_COLOR)
+        if image is None or not 1<=image.shape[0]<=1280 or not 1<=image.shape[1]<=720:raise ValueError('入口模板须为不超过720×1280的有效图片')
+        ok,encoded=cv2.imencode('.png',image)
+        if not ok:raise ValueError('无法编码入口素材')
+        # Content-addressed names keep existing running definitions and assets unchanged.
+        name='entry-'+hashlib.sha256(encoded.tobytes()).hexdigest()[:16]+'.png'
+        root=documents.config.automation_path.parent
+        with documents.lock:
+            root.mkdir(parents=True,exist_ok=True)
+            path=root/name
+            if path.exists() and not path.resolve().is_relative_to(root.resolve()):raise ValueError('素材路径越界')
+            if not path.exists():
+                with path.open('xb') as file:file.write(encoded.tobytes())
+        return {'file':name,'width':image.shape[1],'height':image.shape[0]}
+
+    @app.post('/api/v1/interrupts/{popup_id}/preview')
+    async def preview_interrupt(popup_id:str,request:Request):
+        body=await request.json();result=interrupt_service(popup_id).preview(str(body.get('source_revision','')),str(body.get('yaml_text','')))
+        token=secrets.token_urlsafe(24)
+        if len(app.state.task_previews)>=32:app.state.task_previews.pop(next(iter(app.state.task_previews)))
+        app.state.task_previews[token]=(time.monotonic(),'interrupt:'+popup_id,result['revision'],result['yaml_text'])
+        return {**result,'preview_token':token}
+
+    @app.put('/api/v1/interrupts/{popup_id}')
+    async def save_interrupt(popup_id:str,request:Request):
+        body=await request.json();item=app.state.task_previews.pop(str(body.get('preview_token','')),None)
+        expected=('interrupt:'+popup_id,str(body.get('source_revision','')),str(body.get('yaml_text','')))
+        if body.get('confirmed') is not True or item is None or time.monotonic()-item[0]>600 or item[1:]!=expected:raise HTTPException(409,'弹窗定义预览已失效')
+        return interrupt_service(popup_id).commit(expected[1],expected[2])
+
+    @app.post('/api/v1/automation/preview')
+    async def preview_automation(request:Request):
+        body=await request.json()
+        result=automation_service.preview(str(body.get('source_revision','')),str(body.get('yaml_text','')))
+        token=secrets.token_urlsafe(24)
+        if len(app.state.task_previews)>=32:app.state.task_previews.pop(next(iter(app.state.task_previews)))
+        app.state.task_previews[token]=(time.monotonic(),'automation',result['revision'],result['yaml_text'])
+        return {**result,'preview_token':token}
+
+    @app.put('/api/v1/automation')
+    async def save_automation(request:Request):
+        body=await request.json();item=app.state.task_previews.pop(str(body.get('preview_token','')),None)
+        expected=('automation',str(body.get('source_revision','')),str(body.get('yaml_text','')))
+        if body.get('confirmed') is not True or item is None or time.monotonic()-item[0]>600 or item[1:]!=expected:raise HTTPException(409,'执行方案预览已失效')
+        return automation_service.commit(expected[1],expected[2])
 
     @app.post("/api/v1/daemon/start")
     async def daemon_start(request:Request):
@@ -470,7 +704,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
         if body.get("mode")=="execute" and body.get("execute_unlock")!=body.get("profile","default"):
             raise HTTPException(400,"execute 调度必须再次输入 profile ID")
         if body.get("mode")=="execute" and body.get("execute_serial")!=config.serial:raise HTTPException(400,"execute 调度必须确认设备 serial")
-        try:daemon.start(str(body.get("profile","default")),RunMode(str(body.get("mode","confirm"))));return daemon.snapshot()
+        try:
+            with service._write_lock:daemon.start(str(body.get("profile","default")),RunMode(str(body.get("mode","confirm"))),body.get('inputs'))
+            return daemon.snapshot()
         except Exception as exc:return failure(exc)
 
     @app.post("/api/v1/daemon/pause")
@@ -517,7 +753,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, initia
     return app
 
 
-def run_workbench(config, *, task_id: str | None=None, port: int=0, open_browser: bool=True, context_factory=None, section: str = "editor", capture_mode: str | None = None, image_path: Path | None = None, scene_id: str | None = None) -> None:
+def run_workbench(config, *, task_id: str | None=None, port: int=0, open_browser: bool=True, context_factory=None, device=None, section: str = "editor", capture_mode: str | None = None, image_path: Path | None = None, scene_id: str | None = None) -> None:
     try:import uvicorn
     except ImportError as exc:raise RuntimeError("工作台依赖未安装，请执行 uv sync --extra workbench") from exc
     import socket
@@ -525,7 +761,7 @@ def run_workbench(config, *, task_id: str | None=None, port: int=0, open_browser
         sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1];sock.close()
     token=os.environ.get("SHENGSHU_WORKBENCH_TEST_TOKEN") or secrets.token_urlsafe(32)
     initial={"section":section,"capture_mode":capture_mode,"image_path":str(image_path) if image_path else None,"scene":scene_id}
-    app=create_app(config,token=token,context_factory=context_factory,initial=initial)
+    app=create_app(config,token=token,context_factory=context_factory,device=device,initial=initial)
     route=f"/?token={token}&section={section}"+(f"&task={task_id}" if task_id else "")
     url=f"http://127.0.0.1:{port}{route}"
     print(f"工作台访问地址（仅本机，请勿分享）: {url}")

@@ -5,11 +5,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import yaml
+from ..yaml_validation import strict_load
 
 from ..geometry import PixelRegion
 
 
 class SceneError(ValueError): pass
+
+
+def scene_manifest_paths(root: Path):
+    return (path for path in root.rglob('scene.yaml') if '.history' not in path.relative_to(root).parts)
 
 
 @dataclass(frozen=True)
@@ -41,10 +46,11 @@ class SceneCatalog:
 
 
 class SceneLoader:
-    def load(self, root: Path) -> SceneCatalog:
+    def load(self, root: Path, *, allow_drafts: bool = False) -> SceneCatalog:
         scenes: dict[str, SceneDefinition] = {}
-        for path in root.rglob("scene.yaml"):
-            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for path in scene_manifest_paths(root):
+            if not path.resolve().is_relative_to(root.resolve()):raise SceneError('Scene 清单路径越界')
+            raw = strict_load(path.read_text(encoding="utf-8")) or {}
             if raw.get("schema_version") != 2: raise SceneError(f"{path}: schema_version 必须为 2")
             scene_id, name, parent = str(raw.get("id", "")), str(raw.get("name", "")).strip(), raw.get("parent")
             if not scene_id or scene_id in scenes or not name: raise SceneError(f"{path}: 场景 ID/名称无效或重复")
@@ -57,10 +63,11 @@ class SceneLoader:
                 region_raw = item.get("region")
                 region = PixelRegion(int(region_raw["x"]), int(region_raw["y"]), int(region_raw["width"]), int(region_raw["height"])) if region_raw else None
                 anchors.append(SceneAnchor(file, float(item.get("threshold", .86)), region))
-            if not anchors: raise SceneError(f"{path}: anchors 不能为空")
+            if not anchors and not allow_drafts: raise SceneError(f"{path}: anchors 不能为空")
             route_path = path.parent / "workflows.yaml"
             route_task = None
             if route_path.is_file():
+                if not route_path.resolve().is_relative_to(path.parent.resolve()):raise SceneError('Scene 返回流程路径越界')
                 from ..workflow import TaskDefinitionLoader
                 route_task = TaskDefinitionLoader().load_file(route_path)
             scenes[scene_id] = SceneDefinition(

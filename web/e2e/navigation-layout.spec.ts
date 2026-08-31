@@ -1,0 +1,21 @@
+import {test,expect} from '@playwright/test';
+test('导航收起释放空间、刷新保留，提示并入工具栏',async({page})=>{
+ await page.setViewportSize({width:1600,height:900});await page.goto('/?token=e2e-secret&task=demo');
+ await expect(page.getByLabel('当前文档')).toHaveValue('demo');
+ const canvas=page.locator('.flow>.react-flow'),before=(await canvas.boundingBox())!;
+ const viewport=await page.locator('.react-flow__viewport').getAttribute('style');
+ await page.getByRole('button',{name:'收起导航栏',exact:true}).click();
+ await expect(page.locator('#workbench-navigation')).toBeHidden();
+ await expect.poll(async()=> (await canvas.boundingBox())!.width).toBeGreaterThan(before.width+180);
+ await expect(page.locator('.react-flow__viewport')).toHaveAttribute('style',viewport!);
+ const output=(await page.locator('header output').boundingBox())!,select=(await page.getByLabel('当前文档').boundingBox())!;
+ expect(Math.abs(output.y+output.height/2-select.y-select.height/2)).toBeLessThan(12);
+ await page.screenshot({path:'test-results/navigation-collapsed.png'});
+ await page.reload();await expect(page.getByRole('button',{name:'展开导航栏',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'展开导航栏',exact:true}).click();await expect(page.getByRole('button',{name:'任务与素材',exact:true})).toBeVisible();
+ await page.route('**/api/v1/tasks/demo/preview',r=>r.fulfill({status:422,json:{message:'校验错误：'+ '字段详情，需要检查配置。'.repeat(40)}}));
+ await page.getByRole('button',{name:'校验并保存',exact:true}).click();
+ await page.getByRole('button',{name:'查看状态详情',exact:true}).click();
+ await expect(page.locator('#workbench-status-detail')).toBeVisible();await expect(page.locator('#workbench-status-detail')).toContainText('字段详情');
+ await page.keyboard.press('Escape');await expect(page.locator('#workbench-status-detail')).toBeHidden();
+});

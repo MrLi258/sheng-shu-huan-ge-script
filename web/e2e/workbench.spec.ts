@@ -1,13 +1,13 @@
 import {expect,test} from '@playwright/test';
 const headers={'X-Workbench-Token':'e2e-secret'};
 test('创建任务、编辑参数、差异保存、重新导入及布局撤销',async({page,request})=>{
- await page.goto('/?token=e2e-secret&task=demo'); let promptIndex=0; page.on('dialog',dialog=>dialog.accept(promptIndex++===0?'editor-test':'编辑测试')); await page.getByRole('button',{name:'创建任务',exact:true}).click(); await expect(page.getByRole('status')).toContainText('已加载 editor-test');
- await expect(page.getByLabel('当前任务')).toHaveValue('editor-test');
+ await page.goto('/?token=e2e-secret&task=demo'); await page.getByRole('button',{name:'创建文档',exact:true}).click(); await page.getByRole('dialog').getByLabel('ID（创建后不可修改）').fill('editor-test'); await page.getByRole('dialog').getByLabel('中文名称').fill('编辑测试'); await page.getByRole('dialog').getByRole('button',{name:'创建',exact:true}).click(); await expect(page.getByRole('status')).toContainText('已加载 editor-test');
+ await expect(page.getByLabel('当前文档')).toHaveValue('editor-test');
  await page.getByRole('button',{name:'延时 sleep · 控制',exact:false}).click();
  await page.getByText('使用默认值 / 省略').getByRole('checkbox').uncheck();
  await page.getByLabel('秒数',{exact:true}).fill('0.1');
  await page.getByRole('button',{name:'校验并保存'}).click();
- await expect(page.getByRole('dialog',{name:'保存差异'})).toBeVisible();
+ await expect(page.getByRole('region',{name:'保存差异'})).toBeVisible();
  await page.getByRole('button',{name:'确认保存',exact:true}).click();
  await expect(page.getByRole('status')).toContainText('保存成功');
  await page.getByRole('button',{name:'重新加载',exact:true}).click();
@@ -16,22 +16,29 @@ test('创建任务、编辑参数、差异保存、重新导入及布局撤销',
  expect(doc.raw.workflows.main.steps[0].seconds).toBe(.1);
  await page.getByText('sleep',{exact:true}).first().click();
  await page.getByRole('button',{name:'复制所选'}).click();
- await expect(page.getByText('sleep-copy',{exact:true})).toBeVisible();
+ await expect(page.locator('.react-flow__node[data-id="sleep-copy"] > .node-label > b')).toBeVisible();
  await page.getByRole('button',{name:'撤销',exact:true}).click();
- await expect(page.getByText('sleep-copy',{exact:true})).toHaveCount(0);
+ await expect(page.locator('.react-flow__node[data-id="sleep-copy"] > .node-label > b')).toHaveCount(0);
 });
 test('网页截图采集、预览保存和模板识别',async({page})=>{
  await page.goto('/?token=e2e-secret&task=demo');
  await page.getByRole('button',{name:'任务与素材',exact:true}).click();
+ await page.getByRole('button',{name:'采集素材',exact:true}).click();
  await page.getByRole('button',{name:'ADB 截图',exact:true}).click();
  const img=page.getByAltText('采集截图');await expect(img).toBeVisible();
  const b=(await img.boundingBox())!;
  await page.mouse.move(b.x+b.width*100/720,b.y+b.height*100/1280);await page.mouse.down();
- await page.mouse.move(b.x+b.width*180/720,b.y+b.height*140/1280);await page.mouse.up();
+ await page.mouse.move(b.x+b.width*180/720,b.y+b.height*140/1280);
+ const live=await page.locator('.selection.template').boundingBox();expect(live!.width).toBeCloseTo(b.width*80/720,0);
+ await expect(page.getByLabel('左上 X',{exact:true})).toHaveValue('0');
+ const moduleBox=(await page.locator('.capture-stage').boundingBox())!;expect(b.width).toBeGreaterThan(200);expect(b.x).toBeGreaterThanOrEqual(moduleBox.x);
+ await page.screenshot({path:'test-results/capture-drag.png',fullPage:true});
+ await page.mouse.up();
+ await expect(page.getByLabel('左上 X',{exact:true})).toHaveValue('100');
  await page.getByRole('button',{name:'生成差异预览'}).click();
  await expect(page.getByAltText('新模板')).toBeVisible();
  await page.getByRole('button',{name:'确认保存此预览'}).click();
- await expect(page.getByRole('alert')).toContainText('保存成功');
+ await expect(page.getByRole('status').filter({hasText:'保存成功'})).toBeVisible();
  await page.getByRole('button',{name:'模板识别',exact:true}).click();
  await page.getByRole('button',{name:'执行模板识别'}).click();
  await expect(page.getByAltText('模板匹配框：蓝色区域，绿色候选，红色中心')).toBeVisible();
@@ -40,33 +47,31 @@ test('网页截图采集、预览保存和模板识别',async({page})=>{
 test('断点、单步、confirm确认、execute锁及daemon生命周期',async({page,request})=>{
  await page.goto('/?token=e2e-secret&task=demo');await page.getByRole('button',{name:'运行与调试',exact:true}).click();
  await page.getByLabel('断点节点ID').fill('first');
- await page.locator('.module select').selectOption('confirm');
+ await page.getByLabel('执行模式',{exact:true}).selectOption('confirm');
  await page.getByRole('button',{name:'启动',exact:true}).click();
- await expect(page.getByText('first · paused',{exact:true})).toBeVisible();
+ await expect(page.locator('.react-flow__node[data-id="first"].paused .runtime-badge')).toBeVisible();
  await page.getByRole('button',{name:'单步',exact:true}).click();
- await expect(page.getByText('tap · paused',{exact:true})).toBeVisible();
+ await expect(page.locator('.react-flow__node[data-id="tap"].paused .runtime-badge')).toBeVisible();
  await page.getByRole('button',{name:'继续',exact:true}).click();
- await expect(page.getByRole('dialog')).toContainText('是否执行');
+ await expect(page.getByRole('region',{name:'运行操作确认'})).toContainText('是否执行');
  await page.getByRole('button',{name:'确认执行',exact:true}).click();
  await expect(page.getByText(/状态：completed/)).toBeVisible();
  const actions=await(await request.get('/api/v1/testing/actions',{headers})).json();expect(actions.some((x:any)=>x[0]==='tap')).toBeTruthy();
- await page.locator('.module select').selectOption('execute');
- await expect(page.getByRole('button',{name:'启动',exact:true})).toBeDisabled();
+ await page.getByLabel('执行模式',{exact:true}).selectOption('execute');
+ await expect(page.getByRole('button',{name:'启动',exact:true})).toBeEnabled();
  await page.getByLabel('断点节点ID').fill('');
- await page.getByLabel('execute任务授权').fill('demo');
- await page.getByLabel('execute设备授权').fill('fake-device');
  await page.getByRole('button',{name:'启动',exact:true}).click();
  await expect.poll(async()=>{const rows=await(await request.get('/api/v1/testing/actions',{headers})).json();return rows.filter((x:any)=>x[0]==='tap').length}).toBe(actions.filter((x:any)=>x[0]==='tap').length+1);
  await expect(page.getByText(/状态：completed/)).toBeVisible();
- await expect(page.getByLabel('execute任务授权')).toHaveValue('');
- await page.locator('.module select').selectOption('confirm');
+ await expect(page.getByLabel('execute任务授权')).toHaveCount(0);
+ await page.getByLabel('执行模式',{exact:true}).selectOption('confirm');
  await page.getByRole('button',{name:'启动',exact:true}).click();
- await expect(page.getByRole('dialog')).toBeVisible();
+ await expect(page.getByRole('region',{name:'运行操作确认'})).toBeVisible();
  await page.getByRole('button',{name:'拒绝',exact:true}).click();
  await expect(page.getByText(/状态：cancelled/)).toBeVisible();
  const cancelledActions=await(await request.get('/api/v1/testing/actions',{headers})).json();expect(cancelledActions.filter((x:any)=>x[0]==='tap').length).toBe(actions.filter((x:any)=>x[0]==='tap').length+1);
  await page.getByRole('button',{name:'调度中心',exact:true}).click();
- await page.locator('.module select').selectOption('dry-run');
+ await page.getByLabel('执行模式',{exact:true}).selectOption('dry-run');
  await page.getByRole('button',{name:'启动 / 恢复'}).click();
  await expect(page.locator('.module pre')).toContainText('"status": "running"');
  await page.getByRole('button',{name:'安全暂停',exact:true}).click();
@@ -76,26 +81,144 @@ test('断点、单步、confirm确认、execute锁及daemon生命周期',async({
 });
 test('400行任务画布在两秒内呈现',async({page})=>{
  await page.goto('/?token=e2e-secret&task=demo');await expect(page.getByRole('button',{name:'校验并保存'})).toBeVisible();
- const started=Date.now();await page.getByLabel('当前任务').selectOption('large');
+ const started=Date.now();await page.getByLabel('当前文档').selectOption('large');
  await expect(page.locator('.react-flow__node').filter({hasText:'node-199'})).toBeAttached({timeout:2000});
  expect(Date.now()-started).toBeLessThan(2000);
 });
 
-test('嵌套子画布与跨容器移动',async({page,request})=>{
+test('聚焦模式与跨容器移动',async({page,request})=>{
  await request.post('/api/v1/tasks',{headers,data:{id:'nested-test',name:'嵌套测试'}});
  let doc=await(await request.get('/api/v1/tasks/nested-test',{headers})).json();
  const text=doc.yaml_text.replace('steps: []','steps:\n    - id: loop\n      type: while\n      max_iterations: 2\n      max_duration_seconds: 10\n      body:\n      - {id: end-loop, type: break}\n    - {id: marker, type: noop}');
  const preview=await(await request.post('/api/v1/tasks/nested-test/preview',{headers,data:{source_revision:doc.revision,yaml_text:text,layout:{}}})).json();
  expect((await request.put('/api/v1/tasks/nested-test',{headers,data:{source_revision:doc.revision,yaml_text:preview.yaml_text,layout:{},preview_token:preview.preview_token,confirmed:true}})).ok()).toBeTruthy();
  await page.goto('/?token=e2e-secret&task=nested-test');
- await page.locator('.react-flow__node[data-id="loop"]').click();
- await page.getByRole('button',{name:'进入 body 子画布'}).click();
+ await page.locator('.react-flow__node[data-id="loop"] > .node-label').click();
+ await page.getByRole('button',{name:'聚焦 body'}).click();
  await expect(page.locator('.react-flow__node[data-id="end-loop"]')).toBeVisible();
  await page.locator('.breadcrumbs').getByRole('button',{name:'main',exact:true}).click();
  await page.locator('.react-flow__node[data-id="marker"]').click();
- await page.getByLabel('移动到子画布').selectOption({label:'main/loop.body'});
+ await page.getByLabel('移动到结构').selectOption({label:'main/loop.body'});
  await page.getByRole('button',{name:'移动所选'}).click();
  await expect(page.locator('.react-flow__node[data-id="marker"]')).toBeVisible();
  await expect(page.locator('.react-flow__node[data-id="end-loop"]')).toBeVisible();
  await expect(page.locator('.react-flow__node[data-id="marker"]')).toBeInViewport(); await page.screenshot({path:'test-results/workbench-nested.png'});
+});
+
+test('窄屏布局、工作流状态和键盘采集',async({page})=>{
+ for(const width of [1440,1000,375]){
+  await page.setViewportSize({width,height:900});
+  await page.goto('/?token=e2e-secret&task=demo');
+  await expect(page.getByRole('button',{name:'工作流编辑器',exact:true})).toHaveAttribute('aria-current','page');
+  await expect(page.getByRole('navigation',{name:'命名工作流'}).getByRole('button',{name:'main',exact:true})).toHaveAttribute('aria-pressed','true');
+  const flow=await page.locator('.flow').boundingBox();expect(flow!.width).toBeGreaterThan(250);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  await page.screenshot({path:`test-results/editor-${width}.png`,fullPage:true});
+ }
+ await page.getByRole('button',{name:'任务与素材',exact:true}).click();
+ await page.getByRole('button',{name:'采集素材',exact:true}).click();
+ await page.getByRole('button',{name:'ADB 截图',exact:true}).click();
+ await expect(page.getByAltText('采集截图')).toBeVisible();
+ for(const [label,value] of [['左上 X','100'],['左上 Y','100'],['右下 X','180'],['右下 Y','140']])await page.getByLabel(label,{exact:true}).fill(value);
+ await page.getByRole('button',{name:'应用坐标选区'}).focus();await page.keyboard.press('Enter');
+ await expect(page.getByText(/模板\/OCR坐标：100, 100, 180, 140/)).toBeVisible();
+ await page.getByRole('button',{name:'生成差异预览'}).click();
+ await expect(page.getByAltText('新模板')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+ await page.getByRole('button',{name:'运行与调试',exact:true}).click();
+ await expect(page.getByLabel('执行模式')).toHaveValue('dry-run');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+});
+
+
+test('采集拖动支持反向、边界和取消，OCR仅在松开后请求',async({page})=>{
+ await page.setViewportSize({width:1440,height:1400});
+ await page.goto('/?token=e2e-secret&task=demo&section=assets');
+ await page.getByRole('button',{name:'采集素材',exact:true}).click();
+ await page.getByRole('button',{name:'ADB 截图',exact:true}).click();
+ const img=page.getByAltText('采集截图');await expect(img).toBeVisible();
+ await page.getByLabel('采集模式').selectOption('ocr-region');
+ let requests=0;page.on('request',r=>{if(r.url().includes('/capture/ocr-test'))requests++});
+ const b=(await img.boundingBox())!;
+ await page.mouse.move(b.x+b.width*.5,b.y+b.height*.5);await page.mouse.down();
+ await page.mouse.move(b.x+b.width*.25,b.y+b.height*.25);
+ const box=(await page.locator('.selection.template').boundingBox())!;
+ expect(box.width).toBeCloseTo(b.width*.25,0);expect(box.height).toBeCloseTo(b.height*.25,0);
+ // Wait past the existing OCR debounce while the pointer is still down.
+ await page.waitForTimeout(400);expect(requests).toBe(0);
+ await page.mouse.up();await expect.poll(()=>requests).toBe(1);
+ await expect(page.getByLabel('左上 X',{exact:true})).toHaveValue('180');
+ await expect(page.getByLabel('右下 Y',{exact:true})).toHaveValue('640');
+ await page.mouse.move(b.x+b.width*.5,b.y+b.height*.5);await page.mouse.down();
+ await page.mouse.move(b.x-20,b.y-20);
+ const clipped=(await page.locator('.selection.template').boundingBox())!;
+ expect(clipped.x).toBeCloseTo(b.x,0);expect(clipped.y).toBeCloseTo(b.y,0);
+ await img.dispatchEvent('pointercancel');await page.mouse.up();
+ await expect(page.getByLabel('左上 X',{exact:true})).toHaveValue('180');
+ await page.getByLabel('采集模式').selectOption('task-template');
+ await page.getByLabel('搜索模式').selectOption('manual');await page.getByRole('button',{name:'框选搜索范围（蓝）'}).click();
+ await page.mouse.move(b.x+b.width*.5,b.y+b.height*.5);await page.mouse.down();
+ await page.mouse.move(b.x+b.width*.25,b.y+b.height*.25);
+ expect((await page.locator('.selection.search').boundingBox())!.width).toBeCloseTo(b.width*.25,0);
+ await page.mouse.up();await expect(page.getByLabel('左上 X',{exact:true})).toHaveValue('180');
+});
+
+test('编辑器只显示一套节点库，画布和两侧栏保持独立',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/?token=e2e-secret&task=demo');
+ await expect(page.getByRole('heading',{name:'节点库'})).toHaveCount(1);
+ await expect(page.locator('.pane-resizer')).toHaveCount(2);
+ const [palette,flow,properties]=await Promise.all(['.palette','.flow','.properties'].map(x=>page.locator(x).boundingBox()));
+ expect(palette!.width).toBeGreaterThan(170);
+ expect(flow!.width).toBeGreaterThan(250);
+ expect(properties!.width).toBeGreaterThan(230);
+ const leftGrip=page.locator('.pane-resizer').first(),leftBox=(await leftGrip.boundingBox())!;
+ await page.mouse.move(leftBox.x+3,leftBox.y+leftBox.height/2);await page.mouse.down();await page.mouse.move(leftBox.x+53,leftBox.y+leftBox.height/2);await page.mouse.up();
+ expect((await page.locator('.palette').boundingBox())!.width).toBeGreaterThan(palette!.width+30);
+ const rightGrip=page.locator('.pane-resizer').nth(1),rightBox=(await rightGrip.boundingBox())!;
+ await page.mouse.move(rightBox.x+3,rightBox.y+rightBox.height/2);await page.mouse.down();await page.mouse.move(rightBox.x-47,rightBox.y+rightBox.height/2);await page.mouse.up();
+ expect((await page.locator('.properties').boundingBox())!.width).toBeGreaterThan(properties!.width+30);
+});
+test('OCR 配方只在 OCR 或 Regex 节点显示，并补齐命名组变量',async({page})=>{
+ await page.goto('/?token=e2e-secret&task=ocr-demo');
+ await page.locator('.react-flow__node[data-id="read-count"]').click();
+ await expect(page.getByLabel('OCR 素材配方')).toBeVisible();
+ await page.getByLabel('OCR 素材配方').selectOption('count-recipe');
+ await expect(page.getByText('count_recipe_remain_text · string')).toBeVisible();
+ await expect(page.getByText('count_recipe_total_text · string')).toBeVisible();
+ await page.locator('.react-flow__node[data-id="extract-count"]').click();
+ await expect(page.getByLabel('OCR 素材配方')).toBeVisible();
+ await page.goto('/?token=e2e-secret&task=demo');
+ await page.locator('.react-flow__node[data-id="tap"]').click();
+ await expect(page.getByLabel('OCR 素材配方')).toHaveCount(0);
+});
+test('OCR 配方可删除',async({page})=>{
+ await page.goto('/?token=e2e-secret&task=ocr-demo');
+ await page.getByRole('button',{name:'任务与素材',exact:true}).click();
+ await page.getByRole('button',{name:/count-recipe.*ocr-region/}).click();
+ await page.getByRole('button',{name:'预览删除文件',exact:true}).click();
+ await page.getByRole('button',{name:'确认提交素材变更',exact:true}).click();
+ await expect(page.getByRole('button',{name:/count-recipe.*ocr-region/})).toHaveCount(0);
+});
+test('节点改名保持自动布局，拖入插入点并自动校验保存',async({page,request})=>{
+ await page.goto('/?token=e2e-secret&task=demo');
+ const original=page.locator('.react-flow__node[data-id="tap"]');
+ await original.click();const before=(await original.boundingBox())!;
+ const idInput=page.getByLabel('节点 ID · 必填');
+ await idInput.fill('tap-stable');await idInput.blur();
+ const renamed=page.locator('.react-flow__node[data-id="tap-stable"]');
+ const after=(await renamed.boundingBox())!;
+ expect(after.x).toBeCloseTo(before.x,0);expect(after.y).toBeCloseTo(before.y,0);
+ const insertion=page.getByRole('button',{name:'插入到 主流程 第 2 位',exact:true});
+ await insertion.evaluate(element=>{const box=element.getBoundingClientRect(),transfer=new DataTransfer();transfer.setData('application/node-type','noop');element.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:box.x+box.width/2,clientY:box.y+box.height/2}))});
+ const dropped=page.locator('.react-flow__node[data-id="noop"]');
+ await expect(dropped).toBeVisible();
+ const droppedBox=(await dropped.boundingBox())!,renamedBox=(await renamed.boundingBox())!;
+ expect(droppedBox.x).toBeCloseTo(renamedBox.x,0);expect(droppedBox.y).toBeLessThan(renamedBox.y);
+ await page.getByLabel('保存方式').selectOption('auto');
+ await dropped.click();
+ await page.getByLabel('节点 ID · 必填').fill('noop-saved');await page.getByLabel('节点 ID · 必填').blur();
+ await expect(page.getByRole('status')).toContainText('已自动校验并保存',{timeout:5000});
+ const doc=await (await request.get('/api/v1/tasks/demo',{headers})).json();
+ expect(doc.raw.workflows.main.steps.some((node:any)=>node.id==='noop-saved')).toBeTruthy();
 });

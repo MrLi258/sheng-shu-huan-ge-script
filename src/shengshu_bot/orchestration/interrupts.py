@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,14 +24,21 @@ class PopupDefinition:
     workflow: str
     detection: TemplateSpec
     poll_interval_seconds: float = 1.0
+    stable_hits: int = 2
+    cooldown_seconds: float = 1.0
+    timeout_seconds: float = 60.0
+    max_depth: int = 8
+    chain_timeout_seconds: float = 180.0
 
 
-def load_interrupts(root: Path) -> dict[str, PopupDefinition]:
+def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
     output: dict[str, PopupDefinition] = {}
-    if not root.exists():
+    if not root.exists() and not overrides:
         return output
-    for manifest in sorted(root.glob("*/interrupt.yaml")):
-        raw = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+    overrides=overrides or {}
+    for manifest in sorted(set(root.glob("*/interrupt.yaml"))|set(overrides)):
+        if not manifest.resolve().is_relative_to(root.resolve()):raise InterruptValidationError('弹窗目录越界')
+        raw = overrides[manifest] if manifest in overrides else yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
         popup_id = str(raw.get("id", ""))
         if raw.get("schema_version") != 2 or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", popup_id):
             raise InterruptValidationError(f"弹窗定义无效: {manifest}")
@@ -51,10 +59,14 @@ def load_interrupts(root: Path) -> dict[str, PopupDefinition]:
             pixel.validate(720, 1280)
             region = NormalizedRegion(pixel.x / 720, pixel.y / 1280, (pixel.x + pixel.width) / 720, (pixel.y + pixel.height) / 1280)
         offset = detection.get("offset") or {}
+        stable=raw.get('stable_hits',2);depth=raw.get('max_depth',8)
+        if type(stable) is not int or not 1<=stable<=100 or type(depth) is not int or not 1<=depth<=16:raise InterruptValidationError('弹窗稳定次数/嵌套深度无效')
+        limits=[raw.get('cooldown_seconds',1),raw.get('timeout_seconds',60),raw.get('chain_timeout_seconds',180)]
+        if any(type(v) not in (float,int) or not math.isfinite(v) or v<0 for v in limits) or limits[1]<=0 or limits[2]<=0:raise InterruptValidationError('弹窗时间上限无效')
         spec = TemplateSpec(popup_id, file, popup_id, region, float(detection.get("threshold", .9)), (int(offset.get("x", 0)), int(offset.get("y", 0))))
         output[popup_id] = PopupDefinition(
             popup_id, int(raw.get("priority", 1000)), str(raw["task"]),
-            str(raw.get("workflow", "main")), spec, float(raw.get("poll_interval_seconds", 1)),
+            str(raw.get("workflow", "main")), spec, float(raw.get("poll_interval_seconds", 1)),stable,*limits[:2],depth,limits[2],
         )
     return output
 

@@ -6,7 +6,6 @@ import json
 import os
 import re
 import shutil
-import tempfile
 import io
 from threading import RLock
 from dataclasses import dataclass
@@ -15,9 +14,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from ..yaml_validation import strict_load
 from ruamel.yaml import YAML
 
 from ..workflow import TaskDefinitionLoader, TaskValidationError
+from ..workflow.library import WorkflowLibrary
 
 _TASK_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -33,6 +34,7 @@ class TaskDocument:
     yaml_text: str
     raw: dict[str, Any]
     layout: dict[str, Any]
+    kind: str = 'task'
 
 
 @dataclass(frozen=True)
@@ -49,7 +51,9 @@ def revision(text: str) -> str:
 
 def preserve_comments(current: str, proposed: str) -> str:
     """按节点 ID 合并，保留原 YAML 注释；任务业务内容仍完全来自新草稿。"""
-    parser=YAML();original=parser.load(current);incoming=yaml.safe_load(proposed)
+    strict_load(current)
+    incoming=strict_load(proposed)
+    parser=YAML();original=parser.load(current)
     if isinstance(incoming,dict) and isinstance(incoming.get("variables"),dict):
         for definition in incoming["variables"].values():
             if isinstance(definition,dict) and definition.get("type")=="float" and type(definition.get("default")) is int:
@@ -69,7 +73,10 @@ def preserve_comments(current: str, proposed: str) -> str:
 
 
 class TaskDocumentService:
-    def __init__(self, tasks_root: Path):
+    filename = "task.yaml"
+    layout_filename = "task.workflow.json"
+    def __init__(self, tasks_root: Path, config=None):
+        self.config=config
         self.tasks_root = tasks_root.resolve()
         self._write_lock = RLock()
 
@@ -89,19 +96,21 @@ class TaskDocumentService:
             return output
         for path in sorted(self.tasks_root.glob("*/task.yaml")):
             try:
-                raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+                raw = strict_load(path.read_text(encoding="utf-8")) or {}
                 output.append({"id": path.parent.name, "name": str(raw.get("name") or path.parent.name)})
-            except (OSError, yaml.YAMLError, AttributeError):
-                output.append({"id": path.parent.name, "name": path.parent.name, "invalid": True})
+            except (OSError, yaml.YAMLError, AttributeError) as exc:
+                output.append({"id": path.parent.name, "name": path.parent.name, "invalid": True, "error": str(exc)})
         return output
 
     def load(self, task_id: str) -> TaskDocument:
         root = self._root(task_id)
-        path = root / "task.yaml"
+        path = root / self.filename
+        if not path.resolve().is_relative_to(root):raise ValueError('流程文档路径越界')
         text = path.read_text(encoding="utf-8")
-        raw = yaml.safe_load(text) or {}
-        TaskDefinitionLoader().load(root)
-        layout_path = root / "task.workflow.json"
+        raw = strict_load(text) or {}
+        TaskDefinitionLoader().load_file(path)
+        layout_path = root / self.layout_filename
+        if not layout_path.resolve().is_relative_to(root):raise ValueError('布局文档路径越界')
         layout = {}
         if layout_path.is_file():
             try:
@@ -120,7 +129,7 @@ class TaskDocumentService:
         if isinstance(layout.get("nodes"), dict):
             layout["nodes"] = {key: value for key, value in layout["nodes"].items() if key in live_ids}
         layout["source_revision"] = revision(text)
-        return TaskDocument(task_id, revision(text), text, raw, layout)
+        return TaskDocument(task_id, revision(text), text, raw, layout, 'scene' if self.filename=='workflows.yaml' else 'task')
 
     def create(self, task_id: str, name: str) -> TaskDocument:
         root = self._root(task_id)
@@ -130,7 +139,7 @@ class TaskDocumentService:
         text = yaml.safe_dump({"schema_version": 2, "id": task_id, "name": name.strip() or task_id,
             "screen": {"width": 720, "height": 1280}, "variables": {}, "templates": {},
             "workflows": {"main": {"steps": []}}}, allow_unicode=True, sort_keys=False)
-        (root / "task.yaml").write_text(text, encoding="utf-8")
+        (root / self.filename).write_text(text, encoding="utf-8")
         return self.load(task_id)
 
     def duplicate(self, source_id: str, target_id: str, name: str) -> TaskDocument:
@@ -143,7 +152,7 @@ class TaskDocumentService:
             except ValueError as exc:raise ValueError("任务包含越界链接，拒绝复制") from exc
         shutil.copytree(source, target, ignore=shutil.ignore_patterns(".history"))
         path = target / "task.yaml"
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw = strict_load(path.read_text(encoding="utf-8")) or {}
         raw["id"], raw["name"] = target_id, name.strip() or target_id
         path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
         layout = target / "task.workflow.json"
@@ -152,19 +161,66 @@ class TaskDocumentService:
         return self.load(target_id)
 
     def _validate(self, root: Path, yaml_text: str) -> None:
-        raw = yaml.safe_load(yaml_text)
+        raw = strict_load(yaml_text)
         if not isinstance(raw, dict):
             raise TaskValidationError(["task.yaml 顶层必须是映射"])
         if raw.get("id") != root.name:
             raise TaskValidationError(["任务 ID 必须与任务目录一致；请使用复制任务创建新 ID"])
-        fd, temp_name = tempfile.mkstemp(prefix=".task-preview-", suffix=".yaml", dir=root)
-        os.close(fd)
-        temp = Path(temp_name)
-        try:
-            temp.write_text(yaml_text, encoding="utf-8")
-            TaskDefinitionLoader().load_file(temp)
-        finally:
-            temp.unlink(missing_ok=True)
+        proposed = TaskDefinitionLoader().load_raw(raw, root)
+        library = WorkflowLibrary(self.tasks_root, {proposed.id: proposed})
+        library.validate(proposed)
+        def references(value):
+            # Inspect syntax nodes without collapsing duplicate keys in unrelated documents.
+            if isinstance(value, yaml.MappingNode):
+                pairs=[(k.value,v.value) for k,v in value.value if isinstance(k,yaml.ScalarNode) and isinstance(v,yaml.ScalarNode)]
+                return (('type','call-workflow') in pairs and ('task',proposed.id) in pairs) or any(references(v) for _,v in value.value)
+            return isinstance(value,yaml.SequenceNode) and any(references(v) for v in value.value)
+        # Check direct consumers; validation traverses their transitive dependencies.
+        for path in self.tasks_root.glob("*/task.yaml"):
+            if path.parent.resolve() == root.resolve():
+                continue
+            source = yaml.compose(path.read_text(encoding="utf-8"))
+            if references(source):
+                caller = library.resolve(path.parent.name)
+                try:
+                    library.validate(caller)
+                except TaskValidationError as exc:
+                    raise TaskValidationError([f"被任务 {caller.id} 引用，拒绝破坏性保存: {exc}"]) from exc
+        if self.config is not None:
+            from ..workflow.parameters import bind_inputs, main_arguments
+            for path in self.config.scenes_path.rglob('workflows.yaml'):
+                if not path.resolve().is_relative_to(self.config.scenes_path.resolve()):raise ValueError('Scene 文档路径越界')
+                source=yaml.compose(path.read_text(encoding='utf-8'))
+                if references(source):
+                    try:library.validate(TaskDefinitionLoader().load_file(path))
+                    except ValueError as exc:raise TaskValidationError([f'被 Scene {path.parent.name} 引用: {exc}']) from exc
+            for path in self.config.interrupts_path.glob('*/interrupt.yaml'):
+                if not path.resolve().is_relative_to(self.config.interrupts_path.resolve()):raise ValueError('弹窗文档路径越界')
+                source=strict_load(path.read_text(encoding='utf-8')) or {}
+                if source.get('task')==proposed.id:
+                    try:
+                        name=source.get('workflow','main');library.validate(proposed,name)
+                        signature=proposed.workflows[name].interface
+                        if signature is not None:bind_inputs(signature.get('inputs',{}),{})
+                    except ValueError as exc:raise TaskValidationError([f'被弹窗 {source.get("id")} 引用: {exc}']) from exc
+            if self.config.automation_path.is_file():
+                from ..orchestration.config import load_automation_config
+                for profile in load_automation_config(self.config.automation_path).profiles.values():
+                    for entry in (*profile.routine,*profile.scheduled):
+                        if entry.task==proposed.id and getattr(entry,'enabled',True):
+                            try:main_arguments(proposed,entry.inputs)
+                            except ValueError as exc:raise TaskValidationError([f'被执行方案 {profile.id} 引用: {exc}']) from exc
+
+    def workflow_catalog(self):
+        output = []
+        for entry in self.list_tasks():
+            try:
+                task = TaskDefinitionLoader().load(self._root(entry['id']))
+                for name, workflow in task.workflows.items():
+                    output.append({'task': task.id, 'task_name': task.name, 'workflow': name, 'interface': workflow.interface})
+            except (ValueError, OSError) as exc:
+                output.append({'task': entry['id'], 'error': str(exc)})
+        return output
 
     def preview(self, task_id: str, source_revision: str, yaml_text: str) -> TaskPreview:
         current = self.load(task_id)
@@ -172,6 +228,8 @@ class TaskDocumentService:
             raise ConflictError("task.yaml 已被外部修改，请重新加载")
         yaml_text=preserve_comments(current.yaml_text,yaml_text)
         self._validate(self._root(task_id), yaml_text)
+        guard=getattr(self,'mutation_guard',None)
+        if guard:guard(task_id,current.raw,strict_load(yaml_text))
         diff = "".join(difflib.unified_diff(current.yaml_text.splitlines(True), yaml_text.splitlines(True),
                                              fromfile="task.yaml（当前）", tofile="task.yaml（新）"))
         return TaskPreview(task_id, source_revision, yaml_text, diff)
@@ -180,23 +238,92 @@ class TaskDocumentService:
         with self._write_lock:
             return self._commit(task_id, source_revision, yaml_text, layout)
 
+    def remove_template_asset(self, task_id: str, file: str) -> tuple[TaskDocument, list[str]]:
+        """Remove an unreferenced PNG and its template registrations together."""
+        with self._write_lock:
+            current = self.load(task_id)
+            root = self._root(task_id)
+            relative = Path(file).as_posix()
+            path = (root / relative).resolve()
+            try:
+                path.relative_to(root)
+            except ValueError as exc:
+                raise ValueError("素材路径越界") from exc
+            if not path.is_file() or path.suffix.lower() != ".png":
+                raise FileNotFoundError("素材不存在")
+            templates = current.raw.get("templates") or {}
+            names = [name for name, value in templates.items() if isinstance(value, dict) and str(value.get("file")) == relative]
+            references = self._template_references(current.raw, set(names))
+            if references:
+                raise ValueError("素材仍被工作流引用：" + "，".join(references))
+            raw = strict_load(current.yaml_text) or {}
+            for name in names:
+                raw.get("templates", {}).pop(name, None)
+            layout_path = root / self.layout_filename
+            old_layout = layout_path.read_bytes() if layout_path.exists() else None
+            try:
+                document = self._commit(task_id, current.revision, yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), current.layout)
+                path.unlink()
+            except Exception:
+                (root / self.filename).write_text(current.yaml_text, encoding="utf-8")
+                if old_layout is None:
+                    layout_path.unlink(missing_ok=True)
+                else:
+                    layout_path.write_bytes(old_layout)
+                raise
+            return document, names
+
+    @staticmethod
+    def _template_references(raw: dict[str, Any], names: set[str]) -> list[str]:
+        if not names:
+            return []
+        hits: list[str] = []
+
+        def contains(value: Any) -> bool:
+            if isinstance(value, dict):
+                return any(contains(item) for item in value.values())
+            if isinstance(value, list):
+                return any(contains(item) for item in value)
+            if not isinstance(value, str):
+                return False
+            return any(re.search(r"(?<![a-zA-Z0-9_-])" + re.escape(name) + r"(?![a-zA-Z0-9_-])", value) for name in names)
+
+        def visit(steps: Any, workflow: str) -> None:
+            for node in steps or []:
+                if not isinstance(node, dict):
+                    continue
+                data = {key: value for key, value in node.items() if key not in {"id", "type", "then", "else", "body"}}
+                if contains(data):
+                    hits.append(workflow + "/" + str(node.get("id", "未命名节点")))
+                for child in ("then", "else", "body"):
+                    visit(node.get(child), workflow)
+
+        for workflow, definition in (raw.get("workflows") or {}).items():
+            visit((definition or {}).get("steps"), str(workflow))
+        return hits
     def _commit(self, task_id: str, source_revision: str, yaml_text: str, layout: dict[str, Any]) -> TaskDocument:
-        if not isinstance(layout,dict) or set(layout)-{"nodes","viewport","workflow_order","schema_version","task_id","source_revision"}:raise ValueError("布局只允许位置、视口和标签顺序等展示字段")
+        if not isinstance(layout,dict) or set(layout)-{"nodes","viewport","workflow_order","schema_version","task_id","source_revision","categoryColors"}:raise ValueError("布局只允许位置、视口和标签顺序等展示字段")
         if not isinstance(layout.get("nodes",{}),dict):raise ValueError("layout.nodes 必须为映射")
         for node in layout.get("nodes",{}).values():
-            if not isinstance(node,dict) or set(node)-{"x","y","position","width","height","color","collapsed","note"}:raise ValueError("节点布局含非法业务字段")
+            if not isinstance(node,dict) or set(node)-{"x","y","position","width","height","color","collapsed","detailsCollapsed","structureCollapsed","collapsedBranches","note","ocr_recipe"}:raise ValueError("节点布局含非法业务字段")
+            for field in ("detailsCollapsed", "structureCollapsed"):
+                if field in node and not isinstance(node[field], bool):raise ValueError("折叠状态必须为布尔值")
+            if "collapsedBranches" in node and (not isinstance(node["collapsedBranches"], list) or any(c not in ("then", "else", "body") for c in node["collapsedBranches"])):raise ValueError("折叠分支无效")
+            if "color" in node and (not isinstance(node["color"], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", node["color"])):raise ValueError("节点颜色必须为六位十六进制颜色")
+        colors = layout.get("categoryColors", {})
+        if not isinstance(colors, dict) or any(not isinstance(c, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in colors.values()):raise ValueError("分类颜色必须为六位十六进制颜色")
         preview = self.preview(task_id, source_revision, yaml_text)
         root = self._root(task_id)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         backup = root / ".history" / stamp
         backup.mkdir(parents=True)
-        task_path, layout_path = root / "task.yaml", root / "task.workflow.json"
-        shutil.copy2(task_path, backup / "task.yaml")
+        task_path, layout_path = root / self.filename, root / self.layout_filename
+        shutil.copy2(task_path, backup / self.filename)
         if layout_path.exists():
-            shutil.copy2(layout_path, backup / "task.workflow.json")
+            shutil.copy2(layout_path, backup / self.layout_filename)
         layout = dict(layout)
         layout.update({"schema_version": 1, "task_id": task_id, "source_revision": revision(preview.yaml_text)})
-        task_temp, layout_temp = root / ".task.yaml.tmp", root / ".task.workflow.json.tmp"
+        task_temp, layout_temp = root / ("."+self.filename+".tmp"), root / ("."+self.layout_filename+".tmp")
         replaced=False
         try:
             task_temp.write_text(preview.yaml_text, encoding="utf-8")
@@ -210,9 +337,9 @@ class TaskDocumentService:
             return self.load(task_id)
         except Exception:
             if replaced:
-                shutil.copy2(backup / "task.yaml", task_path)
-                if (backup / "task.workflow.json").exists():
-                    shutil.copy2(backup / "task.workflow.json", layout_path)
+                shutil.copy2(backup / self.filename, task_path)
+                if (backup / self.layout_filename).exists():
+                    shutil.copy2(backup / self.layout_filename, layout_path)
                 else:
                     layout_path.unlink(missing_ok=True)
             task_temp.unlink(missing_ok=True)

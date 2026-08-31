@@ -1,0 +1,138 @@
+import {test,expect} from '@playwright/test';
+const headers={'X-Workbench-Token':'e2e-secret'};
+
+test('暂停会话跨模块保留参数、视口和启动文档',async({page,request})=>{
+  await page.goto('/?token=e2e-secret&task=caller');
+  await page.getByRole('button',{name:'运行与调试',exact:true}).click();
+  await page.getByLabel('经验药水等级',{exact:true}).selectOption('3');
+  await page.getByLabel('断点节点ID',{exact:true}).fill('caller-finish');
+  const started=page.waitForResponse(r=>r.url().endsWith('/api/v1/runs')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'启动',exact:true}).click();
+  const run=await(await started).json();
+  await expect.poll(async()=> (await(await request.get('/api/v1/runs/'+run.id,{headers})).json()).status).toBe('paused');
+  await expect(page.locator('.react-flow__node[data-id="caller-finish"].paused')).toBeVisible();
+  await page.locator('.react-flow__controls-zoomout').click();
+  await page.waitForTimeout(400);
+  const viewport=await page.locator('.react-flow__viewport').getAttribute('style');
+  await page.getByRole('button',{name:'任务与素材',exact:true}).click();
+  await page.getByLabel('当前文档',{exact:true}).selectOption('shared');
+  await page.getByRole('button',{name:'运行与调试',exact:true}).click();
+  await expect(page.locator('.react-flow__node[data-id="caller-finish"].paused')).toBeVisible();
+  await expect(page.getByLabel('经验药水等级',{exact:true})).toHaveValue('3');
+  await expect(page.locator('.react-flow__viewport')).toHaveAttribute('style',viewport!);
+  const state=await(await request.get('/api/v1/runs/'+run.id,{headers})).json();
+  expect(state.task_id).toBe('caller');expect(state.snapshot.latest.paused.variables.answer).toBe(4);
+  await page.getByRole('button',{name:'继续',exact:true}).click();
+  await expect.poll(async()=> (await(await request.get('/api/v1/runs/'+run.id,{headers})).json()).status).toBe('success');
+  const second=await(await request.post('/api/v1/runs',{headers,data:{task:'caller',mode:'dry-run',breakpoints:['caller-finish']}})).json();
+  await expect.poll(async()=> (await(await request.get('/api/v1/runs/'+second.id,{headers})).json()).status).toBe('paused');
+  await page.close();
+  await expect.poll(async()=> (await(await request.get('/api/v1/runs/'+second.id,{headers})).json()).status).toBe('cancelled');
+});
+
+test('跨任务接口、用户参数、运行快照与返回调用方',async({page,request})=>{
+  await page.setViewportSize({width:1600,height:1000});
+  await page.goto('/?token=e2e-secret&task=caller');
+  await page.locator('.react-flow__node[data-id="shared-call"]').click();
+  await expect(page.getByLabel('目标任务',{exact:true})).toHaveValue('shared');
+  await expect(page.getByLabel('目标工作流',{exact:true})).toHaveValue('calculate');
+  await expect(page.getByLabel('输入 level',{exact:true})).toHaveValue('level');
+  await page.screenshot({path:'test-results/cross-task-interface.png'});
+  await page.getByRole('button',{name:'运行与调试',exact:true}).click();
+  await page.getByLabel('经验药水等级',{exact:true}).selectOption('3');
+  const started=page.waitForResponse(r=>r.url().endsWith('/api/v1/runs')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'启动',exact:true}).click();
+  const run=await(await started).json();
+  await expect.poll(async()=>{const r=await request.get('/api/v1/runs/'+run.id,{headers});return(await r.json()).status}).toBe('success');
+  const state=await(await request.get('/api/v1/runs/'+run.id,{headers})).json();
+  expect(state.snapshot.latest['node-after'].variables.answer).toBe(4);
+  expect(state.documents.shared.raw.workflows.calculate.interface.inputs.level.type).toBe('integer');
+  expect(Object.values(state.snapshot.qualified_nodes).some((x:any)=>x.task_id==='shared')).toBeTruthy();
+  const task=await(await request.get('/api/v1/tasks/caller',{headers})).json();
+  expect(task.raw.variables.level.default).toBe(0);
+  await page.screenshot({path:'test-results/reuse-debug-snapshot.png'});
+});
+
+test('Scene入口复用编辑器、保存到返回流程文件',async({page,request})=>{
+  await page.setViewportSize({width:1600,height:1100});
+  await page.goto('/?token=e2e-secret&task=demo');
+  await page.getByLabel('文档类型',{exact:true}).selectOption('scene');
+  await page.getByLabel('当前文档',{exact:true}).selectOption('scene.home.dungeon');
+  await expect(page.getByLabel('当前文档')).toHaveValue('scene.home.dungeon');
+  await expect(page.locator('#scene-settings>summary')).toBeVisible();
+  await page.locator('#scene-settings>summary').click();
+  await expect(page.locator('.anchor-list')).toContainText('anchor.png');
+  const protectedAnchor=await request.delete('/api/v1/scenes/scene.home.dungeon/assets',{headers,data:{file:'anchor.png'}});
+  expect(protectedAnchor.status()).toBe(409);
+  await page.getByRole('button',{name:'back',exact:true}).click();
+  await page.getByRole('button',{name:'空操作 noop · 控制',exact:true}).click();
+  await expect(page.locator('.react-flow__node[data-id="noop"] .node-label')).toBeVisible();
+  await page.getByRole('button',{name:'校验并保存',exact:true}).click();
+  await page.getByRole('button',{name:'确认保存',exact:true}).click();
+  const saved=await(await request.get('/api/v1/scenes/scene.home.dungeon/document',{headers})).json();
+  expect(saved.raw.workflows.back.steps[0].type).toBe('noop');
+  await page.screenshot({path:'test-results/scene-shared-editor.png'});
+  await page.getByRole('button',{name:'调试当前工作流',exact:true}).click();
+  const started=page.waitForResponse(r=>r.url().endsWith('/api/v1/runs')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'启动',exact:true}).click();
+  const run=await(await started).json();
+  await expect.poll(async()=> (await(await request.get('/api/v1/runs/'+run.id,{headers})).json()).status).toBe('success');
+  await expect(page.locator('.react-flow__node[data-id="noop"]')).toBeVisible();
+});
+
+test('方案勾选排序、保存参数且不改变任务默认值',async({page,request})=>{
+  await page.goto('/?token=e2e-secret&task=caller&section=daemon');
+  await expect(page.locator('.scheduler-task').filter({hasText:'zz-invalid-yaml'}).getByRole('checkbox')).toBeDisabled();
+  await page.getByRole('button',{name:'编辑执行方案使用说明',exact:true}).click();
+  await expect(page.getByRole('note',{name:'编辑执行方案说明',exact:true})).toContainText('daily-round');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('新方案 ID',{exact:true}).fill('e2e-order');
+  await page.getByRole('button',{name:'新增单轮方案'}).click();
+  await page.getByLabel('方案执行模式',{exact:true}).selectOption('once');
+  const caller=page.locator('fieldset').filter({has:page.getByRole('checkbox',{name:'用户参数演示',exact:true})});
+  await caller.getByRole('checkbox',{name:'用户参数演示',exact:true}).check();
+  await caller.getByText('业务参数与弹窗',{exact:true}).click();
+  await caller.getByLabel('经验药水等级',{exact:true}).selectOption('2');
+  await caller.getByRole('button',{name:'下移',exact:true}).click();
+  const other=page.locator('.scheduler-task').filter({hasText:'shared'}).first();
+  await other.getByRole('checkbox').check();
+  await page.getByRole('button',{name:'经验药水等级使用说明',exact:true}).click();
+  await expect(page.getByRole('note',{name:'经验药水等级说明',exact:true})).toContainText('例如');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'校验并预览执行方案'}).click();
+  await page.getByRole('button',{name:'确认保存执行方案'}).click();
+  const config=await(await request.get('/api/v1/automation',{headers})).json();
+  expect(config.raw.profiles['e2e-order'].mode).toBe('once');
+  const entry=config.raw.profiles['e2e-order'].routine.find((x:any)=>x.task==='caller');
+  expect(entry.enabled).toBe(true);expect(entry.inputs.purchase_exp_up_level).toBe(2);
+  expect(entry.order).toBe(1);expect(config.raw.profiles['e2e-order'].routine.filter((x:any)=>x.enabled).length).toBe(2);
+  await page.getByRole('heading',{name:'调度中心',exact:true}).scrollIntoViewIfNeeded();
+  await page.screenshot({path:'test-results/automation-parameters.png'});
+});
+
+test('弹窗入口素材、定义保存与共享调试入口',async({page,request})=>{
+  await page.goto('/?token=e2e-secret&task=demo&section=daemon');
+  await page.getByText('嵌套弹窗处理配置',{exact:true}).click();
+  await page.getByLabel('新弹窗 ID',{exact:true}).fill('e2e-popup');
+  await page.getByRole('button',{name:'创建定义草稿'}).click();
+  const screen=await(await request.post('/api/v1/capture/screenshot',{headers,data:{}})).json();
+  await page.getByLabel('上传入口模板',{exact:true}).setInputFiles({name:'popup.png',mimeType:'image/png',buffer:Buffer.from(screen.image.split(',')[1],'base64')});
+  await expect(page.getByRole('textbox',{name:'入口检测素材（弹窗目录内 PNG）'})).toHaveValue(/entry-.*\.png/);
+  await page.getByRole('combobox',{name:'处理任务',exact:true}).selectOption('shared');
+  await page.getByRole('combobox',{name:'处理工作流',exact:true}).selectOption('main');
+  await page.getByRole('button',{name:'校验并预览弹窗定义'}).click();
+  await page.getByRole('button',{name:'确认保存弹窗定义'}).click();
+  const definitions=await(await request.get('/api/v1/interrupts',{headers})).json();
+  expect(definitions.some((x:any)=>x.id==='e2e-popup'&&x.raw.max_depth===8)).toBeTruthy();
+  const helpButtons=page.locator('#interrupt-settings button.parameter-help:visible');
+  for(let i=0;i<await helpButtons.count();i++){
+    await helpButtons.nth(i).click();
+    await expect(page.locator('[popover]:popover-open')).toContainText('填写示例');
+    await page.keyboard.press('Escape');
+  }
+  await page.getByRole('button',{name:'进入处理流程调试'}).click();
+  await expect(page.getByRole('heading',{name:'运行与断点调试'})).toBeVisible();
+  await expect(page.getByLabel('仅调试当前工作流（不执行完整任务主页闭环）')).toBeChecked();
+  await expect(page.locator('.react-flow')).toHaveCount(1);
+  await page.screenshot({path:'test-results/popup-debug-entry.png'});
+});

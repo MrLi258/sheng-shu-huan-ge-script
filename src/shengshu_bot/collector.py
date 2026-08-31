@@ -13,6 +13,7 @@ from typing import Any
 import cv2
 import numpy as np
 from ruamel.yaml import YAML
+from .scenes.loader import scene_manifest_paths
 
 Rect = tuple[int, int, int, int]
 
@@ -235,7 +236,7 @@ class ManifestEditor:
     def _scene_manifests(self) -> dict[str, Path]:
         result = {}
         if self.scenes_root.exists():
-            for path in self.scenes_root.rglob("scene.yaml"):
+            for path in scene_manifest_paths(self.scenes_root):
                 raw = self.yaml.load(path.read_text(encoding="utf-8")) or {}
                 scene_id = str(raw.get("id", ""))
                 if scene_id in result:
@@ -390,10 +391,10 @@ class ManifestEditor:
                 from .workflow import TaskDefinitionLoader
                 TaskDefinitionLoader().load_file(diff.manifest_path)
                 from .scenes import SceneLoader
-                SceneLoader().load(self.scenes_root)
+                SceneLoader().load(self.scenes_root, allow_drafts=True)
             elif diff.kind == "scene-anchor":
                 from .scenes import SceneLoader
-                SceneLoader().load(self.scenes_root)
+                SceneLoader().load(self.scenes_root, allow_drafts=True)
             diff.full_path.write_bytes(diff.full_bytes)
         except Exception:
             if old_manifest is None:
@@ -430,7 +431,7 @@ class CaptureWriter:
             raise ValueError("差异不是场景工作流模板")
         return self.editor.commit(diff)
 
-    def _ocr_documents(self, task_id: str, capture: OcrRegionCapture):
+    def _ocr_documents(self, task_id: str, capture: OcrRegionCapture, *, source=None):
         validate_id(task_id, "任务 ID")
         validate_id(capture.recipe_id, "OCR 配方 ID")
         task_root = (self.editor.tasks_root / task_id).resolve()
@@ -441,6 +442,9 @@ class CaptureWriter:
             "workflows": {"main": {"steps": []}},
         }
         task, old_text = self.editor._load(manifest, skeleton)
+        if source is not None:
+            import copy
+            task=copy.deepcopy(source)
         variables = task.setdefault("variables", {})
         workflows = task.setdefault("workflows", {})
         if not isinstance(variables, dict):
@@ -509,7 +513,7 @@ class CaptureWriter:
     def preview_ocr_recipe(self, task_id: str, capture: OcrRegionCapture) -> str:
         return self.editor._dump(self._ocr_documents(task_id, capture)[3])
 
-    def write_ocr_recipe(self, task_id: str, capture: OcrRegionCapture, screen: np.ndarray | None = None) -> OcrWriteResult:
+    def write_ocr_recipe(self, task_id: str, capture: OcrRegionCapture, screen: np.ndarray | None = None, *, recipe_only: bool = False) -> OcrWriteResult:
         task_root, manifest, _old_text, task, recipe = self._ocr_documents(task_id, capture)
         path = task_root / "ocr" / f"{capture.recipe_id}.yaml"
         stamp = self.editor._timestamp()
@@ -531,7 +535,7 @@ class CaptureWriter:
         try:
             manifest_tmp.write_text(self.editor._dump(task), encoding="utf-8")
             recipe_tmp.write_text(self.editor._dump(recipe), encoding="utf-8")
-            os.replace(manifest_tmp, manifest)
+            if not recipe_only:os.replace(manifest_tmp, manifest)
             os.replace(recipe_tmp, path)
             from .workflow import TaskDefinitionLoader
             TaskDefinitionLoader().load(task_root)

@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="圣树唤歌工作台用户手册：依据当前前后端实现，从环境设备、素材、工作流到调试、调度和失败排查的图文操作指南。">
+<title>圣树唤歌工作台 · 用户使用手册 · Spec 05</title>
+<style>
+:root{--ink:#202d3a;--muted:#5b6977;--line:#dce3e6;--paper:#fff;--wash:#f5f7f6;--nav:#152334;--accent:#006c70;--gold:#a46111}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:36px}body{margin:0;background:var(--wash);color:var(--ink);font:16px/1.85 "Segoe UI","Microsoft YaHei",sans-serif}a{color:var(--accent);text-underline-offset:4px}a:hover{text-decoration-thickness:2px}button,input{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #d99a26;outline-offset:3px}.skip{position:fixed;top:-100px;left:16px;z-index:10;background:white;padding:10px}.skip:focus{top:12px}
+.sidebar{position:fixed;inset:0 auto 0 0;width:260px;padding:30px 22px;background:var(--nav);color:#ebf3f5;overflow:auto}.brand{font-size:19px;font-weight:750;letter-spacing:.04em}.edition{font-size:12px;color:#aabcc8;letter-spacing:.12em;margin:5px 0 24px}.sidebar label{font-size:12px;color:#adbecb}.sidebar input{width:100%;padding:10px 12px;border:1px solid #536375;border-radius:5px;background:#203246;color:white;margin:5px 0 10px}.sidebar input::placeholder{color:#b5c3cf}.sidebar nav a{display:block;color:#cfdae1;text-decoration:none;border-left:2px solid transparent;padding:9px 9px;font-size:14px}.sidebar nav a:hover,.sidebar nav a.active{background:#263c50;border-color:#87d0d3;color:#fff}.sidebar nav b{font-size:11px;display:inline-block;width:25px;color:#86c4c9}.side-foot{border-top:1px solid #3d5062;margin-top:24px;padding-top:17px;font-size:12px;color:#a9bac8}.side-foot a{color:#c6dfe3}.search-results{max-height:45vh;overflow:auto;font-size:13px}.search-results a{display:block;color:#fff;padding:7px 3px;border-bottom:1px solid #3a4c5d}.search-results p{color:#c9d7df}
+main{margin-left:260px;max-width:1420px;padding:50px 64px 90px}.hero{border-bottom:2px solid var(--ink);padding-bottom:30px;margin-bottom:44px}.eyebrow{font:700 12px/1.5 "Segoe UI",sans-serif;color:var(--accent);letter-spacing:.15em}.hero h1{font-size:42px;line-height:1.25;letter-spacing:-.025em;margin:14px 0}.lead{font-size:19px;max-width:800px;color:var(--muted)}.meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}.tag{border:1px solid var(--line);border-radius:3px;padding:3px 10px;font-size:12px;background:white}.hero-tools{display:flex;gap:16px;margin-top:20px;align-items:center}.plain-button{border:1px solid #b3c4cb;background:#fff;color:var(--ink);border-radius:4px;padding:6px 13px}
+.chapter{padding-top:24px;margin:0 0 74px;min-width:0}.chapter-head{display:flex;gap:20px;align-items:baseline;border-bottom:1px solid #aabcc4;padding-bottom:16px;margin-bottom:22px}.chapter-number{font-size:40px;font-weight:300;color:var(--accent);line-height:1}h2{font-size:29px;margin:0;line-height:1.45}h3{font-size:22px;margin:36px 0 14px;line-height:1.55}h4{font-size:18px;margin:25px 0 10px}p{margin:12px 0}ul,ol{padding-left:25px;margin:14px 0}li{padding:3px 0}li::marker{color:var(--accent);font-weight:700}.chapter-links{display:flex;flex-wrap:wrap;gap:6px 17px;font-size:14px;padding:0 0 14px}.chapter-links a{text-decoration:none}.goal{color:var(--muted);font-size:17px}.note,.warning,.example{padding:17px 21px;margin:22px 0;background:#ecf5f3;border-left:3px solid #4c9289}.warning{background:#fff5e6;border-color:#b97823}.example{background:white;border:1px solid var(--line);border-left:3px solid #8299b0}.note strong,.warning strong,.example strong{display:block;margin-bottom:6px}.note p,.warning p{margin:3px 0}.table-wrap{overflow:auto;margin:18px 0;border:1px solid var(--line);border-radius:3px;background:white}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.75}th{text-align:left;background:#edf1f2;color:#334b59;white-space:nowrap}th,td{padding:12px 15px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}td:first-child{font-weight:600;min-width:130px}td code{white-space:normal;overflow-wrap:anywhere}
+figure{margin:24px 0;background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden}figure .image-button{border:0;padding:0;width:100%;display:block;background:#101a28;line-height:0}figure img{width:100%;height:auto;display:block;max-height:620px;object-fit:contain}figcaption{font-size:13px;color:var(--muted);padding:13px 18px;line-height:1.8}figcaption b{color:var(--ink)}.figure-label{display:inline-block;background:#e4eeed;color:#29666b;border-radius:2px;font-size:11px;padding:1px 6px;margin-right:7px}.diagram{padding:22px;background:#fff}.diagram svg{display:block;width:100%;height:auto;max-height:none;font:15px "Segoe UI","Microsoft YaHei",sans-serif}.steps-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;border:1px solid var(--line);margin:24px 0;background:var(--line)}.steps-strip div{background:white;padding:18px;font-size:14px}.steps-strip b{display:block;color:var(--accent);font-size:12px;margin-bottom:7px}
+code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}code{font-size:.9em;background:#e9eeee;padding:2px 5px;border-radius:3px}pre{background:#162637;color:#e6eff5;border-radius:5px;padding:21px;overflow:auto;font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}pre code{background:none;padding:0;color:inherit;font-size:inherit}kbd{border:1px solid #bcc8ce;background:white;border-radius:3px;padding:1px 5px;font-size:12px}.code-label{font-size:12px;color:var(--muted);margin-bottom:-7px}.code-tools{display:flex;justify-content:flex-end;gap:10px;font-size:12px;margin-top:-8px}.code-tools button{border:1px solid var(--line);background:white;border-radius:3px;padding:2px 10px}.node-ref{padding:6px 0 24px;border-top:1px solid var(--line)}.node-ref h4 code{font-size:14px;font-weight:400;margin-left:8px}.field-schema{margin:8px 0;font-size:12px}.field-schema summary{cursor:pointer;color:var(--accent)}.field-schema pre{font-size:12px;margin:8px 0}.node-jump{columns:3;list-style:none;padding:14px 0;font-size:14px}.node-jump li{break-inside:avoid;padding:5px 0}.swatch{width:12px;height:12px;display:inline-block;border:1px solid #75858d;vertical-align:middle;margin-right:7px}
+.footer{font-size:13px;color:var(--muted);padding:28px 0;border-top:2px solid var(--ink)}.footer ul{columns:2;overflow-wrap:anywhere}.lightbox{padding:14px;border:1px solid #5f7281;border-radius:6px;max-width:96vw;max-height:95vh;background:#132334;color:#fff}.lightbox::backdrop{background:#0e1826dd}.lightbox header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:12px;font-size:14px}.lightbox img{max-width:100%;display:block;height:auto}.lightbox button{padding:4px 12px;background:#fff;border:0;border-radius:3px}.lightbox p{font-size:13px}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(min-width:1700px){main{margin-left:max(260px,calc((100vw - 1440px)/2 + 200px))}.sidebar{width:max(260px,calc((100vw - 1440px)/2 + 200px));padding-left:max(22px,calc((100vw - 1440px)/2 + 20px))}}
+@media(max-width:1050px){.sidebar{width:220px;padding:22px 14px}main{margin-left:220px;padding:34px 28px}.hero h1{font-size:34px}.steps-strip{grid-template-columns:repeat(2,1fr)}.node-jump{columns:2}}
+@media(max-width:720px){html{scroll-padding-top:14px}.sidebar{position:relative;width:auto;padding:20px}.sidebar nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.side-foot{display:none}.edition{margin-bottom:10px}.sidebar input{max-width:100%}.search-results{max-height:300px}main{margin:0;padding:26px 19px 50px}.hero h1{font-size:30px}.lead{font-size:16px}.chapter-head{gap:12px}h2{font-size:25px}h3{font-size:20px}.chapter-number{font-size:32px}.chapter{margin-bottom:44px}th,td{padding:10px;min-width:110px}figure img{max-height:none}.node-jump{columns:1}.footer ul{columns:1}.note,.warning,.example{padding:14px}.hero-tools{flex-wrap:wrap}.diagram{padding:8px}}
+@media(max-width:720px){.table-wrap table{min-width:660px}.table-wrap::before{content:"表格可横向滚动 →";display:block;position:sticky;left:0;font-size:12px;color:var(--accent);padding:8px 10px;background:#edf4f3}}
+@media print{html{scroll-behavior:auto}body{background:white;font-size:10pt;color:#111}.sidebar,.skip,.hero-tools,.code-tools,.lightbox{display:none!important}main{margin:0;max-width:none;padding:0}.hero h1{font-size:28pt}h2{font-size:21pt}h3{font-size:15pt}.chapter{break-before:page;margin:0}.chapter-head{break-after:avoid}figure,pre,tr,.note,.warning{break-inside:avoid}.table-wrap{overflow:visible}.table-wrap table{min-width:0}.table-wrap::before{display:none}a{color:#164c58}pre{background:#f0f2f3;color:#111;border:1px solid #ddd}figure img{max-height:500px}details> *{display:block!important}.footer ul{columns:1}}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">跳到手册正文</a>
+<aside class="sidebar" aria-label="用户手册导航">
+<div class="brand">圣树唤歌工作台</div><div class="edition">USER GUIDE / SPEC 05</div>
+<label for="manual-search">查找功能、字段或操作</label><input id="manual-search" type="search" placeholder="例如：Scene、断点、传参" autocomplete="off">
+<div id="search-results" class="search-results" aria-live="polite"></div>
+<nav aria-label="七个模块">
+<a href="#environment"><b>01</b>环境与设备</a>
+<a href="#assets"><b>02</b>任务与素材</a>
+<a href="#editor"><b>03</b>工作流编辑器</a>
+<a href="#recognize"><b>04</b>模板识别</a>
+<a href="#debug"><b>05</b>运行与调试</a>
+<a href="#scheduler"><b>06</b>调度中心</a>
+<a href="#logs"><b>07</b>日志与失败现场</a>
+</nav>
+<div class="side-foot">根据当前源码与仿真界面编写<br>核对日期：2026-08-31<br><a href="#reading">阅读与保存约定</a> · <a href="#sources">实现依据</a><br>离线可读 · 图片可放大 · 支持打印</div>
+</aside>
+<main id="content">
+<header class="hero">
+<div class="eyebrow">PRODUCT DOCUMENTATION · 实际实现版</div>
+<h1>工作台用户使用手册</h1>
+<p class="lead">从第一张素材截图，到可复用的工作流，再到按顺序执行的自动化任务。按照工作台左侧导航逐项说明：在哪里操作、填写什么、什么时候保存，以及如何确认结果。</p>
+<div class="meta"><span class="tag">7 个模块</span><span class="tag">18 种节点</span><span class="tag">图文操作 + 完整示例</span><span class="tag">Spec 05 · 当前代码</span></div>
+<div class="hero-tools"><a href="#environment">开始使用 →</a><a href="#quick-route">查看推荐学习路线</a><button class="plain-button" id="print-guide" type="button">打印 / 保存为 PDF</button></div>
+</header>
+<section aria-labelledby="reading">
+<h2 id="reading">先了解三个约定</h2>
+<p>本手册不以旧规格或旧版手册推断功能。界面名称以当前代码为准，最后一个模块实际叫作<strong>“日志与失败现场”</strong>。文中没有对应按钮的能力会标注为“配置文件操作”或“当前不支持”。</p>
+<ol>
+<li><strong>截图是实际界面的仿真演示。</strong>任务 <code>demo</code>、<code>caller</code>、<code>shared</code> 和设备 <code>fake-device</code> 来自临时验收数据；黑色画面及小块纹理是合成测试图，不是游戏素材。所有截图均未操作真实设备。</li>
+<li><strong>示例名称需要替换。</strong><code>entry</code>、<code>close-button</code> 等模板必须先在所属任务或 Scene 中登记；代码片段标明“节点片段”时，不能当作完整任务导入。</li>
+<li><strong>修改配置不等于修改正在运行的会话。</strong>编辑器草稿、保存到磁盘的定义、启动时的运行版本是三件事。开始调试和调度前先确认保存；执行真实点击前先用只读识别验证目标。</li>
+</ol>
+<div class="warning"><strong>真实设备安全提示</strong><p><code>confirm</code> 与 <code>execute</code> 可能发送点击、滑动等动作。特别是购买、消耗资源、退出等节点，必须核对目标、偏移和设备。浏览器刷新、关闭、真实连接断开不保证调试会话继续运行。</p></div>
+<h3 id="quick-route">推荐学习路线</h3>
+<div class="steps-strip"><div><b>准备</b><a href="#environment">检查环境与设备</a><br>确认分辨率和目录。</div><div><b>制作</b><a href="#capture-template">截取一个入口模板</a><br>先识别，再编排点击。</div><div><b>验证</b><a href="#debug-example">断点与单步调试</a><br>先 dry-run，再 confirm。</div><div><b>自动化</b><a href="#profile-example">勾选任务组成方案</a><br>配置参数与返回主页。</div></div>
+<p>已有任务时，可直接阅读<a href="#shared-header">顶部任务与保存工具</a>、<a href="#editor-functions">跨任务函数调用</a>、<a href="#scene-route">Scene 返回流程</a>或<a href="#popup-setup">嵌套弹窗配置</a>。</p>
+</section>
+
+<section class="chapter" id="environment" aria-labelledby="environment-title">
+<div class="chapter-head"><span class="chapter-number">01</span><h2 id="environment-title">环境与设备</h2></div>
+<p class="goal">用途：确认工作台正在使用哪台设备、哪套配置与哪些素材目录；排除环境问题后再执行任务。</p>
+<div class="chapter-links"><a href="#environment-start">启动与环境信息</a><a href="#environment-device">切换设备</a><a href="#environment-example">检查示例</a></div>
+<figure><button class="image-button" type="button" aria-label="放大环境与设备截图"><img src="user-guide-images/01-environment.png" alt="环境与设备界面：doctor 检查、ADB 设备刷新、会话设备选择及环境 JSON" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 01</b> 上方按钮用于检查与切换，下方 JSON 用于核对路径、分辨率和设备序列号；仿真设备不代表 ADB 已连接。</figcaption></figure>
+<h3 id="environment-start">1.1 启动与读取环境信息</h3>
+<p>在项目依赖已安装、配置文件已准备好的终端中启动：</p>
+<pre><code>uv run shengshu-bot --config config/config.yaml workbench --task your-task-id</code></pre>
+<p>将 <code>your-task-id</code> 替换为任务目录名；也可不带 <code>--task</code>，进入后选择任务。<code>--config</code> 和全局 <code>--serial</code> 写在 <code>workbench</code> 前；<code>--port 8765</code>、<code>--no-open</code> 写在其后。使用终端输出的本地地址打开，保留其授权信息，不向他人分享带访问令牌的 URL。</p>
+<div class="table-wrap"><table><thead><tr><th>信息 / 功能</th><th>怎么用</th><th>如何判断</th></tr></thead><tbody>
+<tr><td>环境信息 JSON</td><td>查看 Python、OpenCV、ADB 路径、设备序列号、屏幕、包名，以及任务 / Scene / 日志 / 失败截图等路径。</td><td>路径应指向这次使用的数据；屏幕应为 720 × 1280。只读显示，不是配置编辑表单。</td></tr>
+<tr><td>运行 doctor 检查</td><td>点击后等待检查结果，阅读各项检查及总结果。</td><td>逐项修复依赖、设备、分辨率或素材问题；一次通过不是业务流程正确性的保证。</td></tr>
+<tr><td>刷新 ADB 设备</td><td>重新获取配置中的 ADB 所看到的设备列表。</td><td>只有状态为 device 的设备可选；offline / unauthorized 需要先处理连接或授权。</td></tr>
+<tr><td>修改包名 / 路径</td><td>当前没有图形编辑入口。修改工作台启动所读取的配置文件，必要时重启服务。</td><td>重开环境页核对，不要仅更改一个界面字段便假定磁盘配置已更新。</td></tr>
+</tbody></table></div>
+<h3 id="environment-device">1.2 切换本次工作台设备</h3>
+<ol><li>先结束交互调试；如调度正在占用设备，先到调度中心安全暂停或停止。</li><li>点击“刷新 ADB 设备”，在“本次工作台设备”选择目标序列号。</li><li>点击“预览设备变更”，比较变更前后序列号。</li><li>正确时点击“确认切换”；不切换则点“取消”。系统再次检查在线状态、分辨率与设备占用。</li><li>切换后再进行一次截图，确认确实是目标设备画面。</li></ol>
+<div class="note"><strong>只对本次工作台生效</strong><p>设备切换不会改写本地配置文件。预览有有效期；预览过期或期间设备 / 配置发生变化，需要重新生成。调试暂停仍属于活动会话，不能把同一会话的设备中途换掉。</p></div>
+<h3 id="environment-example">1.3 示例：连上了模拟器，但不能启动</h3>
+<div class="example"><strong>操作</strong><p>刷新设备列表 → 检查是否为 <code>device</code> → doctor 检查 → 核对 720 × 1280 → 检查是否已有调试或调度占用。不要用降低模板阈值来解决设备离线问题。</p><p><b>预期结果：</b>设备在线、分辨率正确、目录正确，再到“任务与素材”取得截图。若 doctor 报 ADB 不存在，先修正 ADB 可执行文件路径；若报告无权限，先在设备端完成授权。</p></div>
+</section>
+
+<section class="chapter" id="assets" aria-labelledby="assets-title">
+<div class="chapter-head"><span class="chapter-number">02</span><h2 id="assets-title">任务与素材</h2></div>
+<p class="goal">用途：采集、浏览、修改、另存和删除素材，检查引用并定位。任务创建、Scene 父关系和返回流程设计统一在工作流编辑器完成。</p>
+<div class="chapter-links"><a href="#assets-list">素材列表与安全维护</a><a href="#capture-fields">采集字段</a><a href="#capture-template">模板示例</a><a href="#capture-ocr">OCR + Regex</a><a href="#scene-route">Scene 返回路线</a></div>
+<h3 id="assets-list">2.1 素材列表、引用与安全维护</h3>
+<p>先在顶部选择所属类型和已有文档。没有文档时前往工作流编辑器创建；采集不会隐式创建任务或 Scene。列表支持素材种类和名称 / 标识 / 路径搜索，显示缩略图、登记情况及引用数量。</p>
+<figure><button class="image-button" type="button" aria-label="放大素材管理截图"><img src="user-guide-images/13-assets.png" alt="素材管理列表和详情，显示模板登记、引用定位、安全改名和另存操作" loading="lazy"></button><figcaption><b>图 13</b> 在素材详情预览变更，再确认提交。被引用的素材保留定位入口，禁止破坏性修改。</figcaption></figure>
+<div class="table-wrap"><table><thead><tr><th>功能</th><th>使用方式</th><th>保护规则</th></tr></thead><tbody>
+<tr><td>素材列表 / 采集素材 / 刷新</td><td>列表检查已有内容；采集截图或上传本地完整截图；刷新重新读取素材与引用。</td><td>文档切换时会重置素材选择。素材文件与执行文档分开管理。</td></tr>
+<tr><td>显示名称、说明</td><td>选择素材，填写文字，点“预览名称与说明”，核对后“确认提交素材变更”。</td><td>不改变模板 ID、路径、节点或执行行为；运行占用时仍可修改纯显示信息。</td></tr>
+<tr><td>引用与定位</td><td>点击引用行跳到相应工作流节点并展开祖先结构；Scene 锚点跳到 Scene 设置；弹窗入口跳到现有配置。</td><td>共享图片的全部登记、Scene 锚点及显式 OCR 来源均算引用。跨任务间接调用关系单独列出。旧 OCR 节点不凭相似名字推断绑定。</td></tr>
+<tr><td>模板 ID 安全改名</td><td>选择登记键、填新 ID，预览受影响文件与字段，确认统一修改模板登记及准确引用。</td><td>支持 target.template 与 matches/count 的字面量参数；不改节点 ID、变量、备注、业务字符串、contains 场景 ID 或图片路径。动态 / 扩展引用、重名会阻止操作。</td></tr>
+<tr><td>识别参数</td><td>未引用 PNG 可编辑 threshold、region、offset 的 JSON；未绑定 OCR 可编辑 ocr / regex 配方参数，再预览确认。</td><td>已有引用时禁止原地修改。OCR 新命名组若需要新变量，应另存配方并在编辑器显式应用。</td></tr>
+<tr><td>另存为新素材</td><td>填新 ID，点“另存为新素材：预览”。生成独立的新文件和登记 / 配方，然后可以编辑新资源。</td><td>不替换旧节点或锚点引用。最后在编辑器主动选择新模板 / 配方 / 锚点。</td></tr>
+<tr><td>登记 / 移除登记 / 删除文件</td><td>未登记 PNG 可填新 ID 后“预览登记为模板”；移除登记保留文件；删除移除文件及全部登记。</td><td>有依赖时阻止删除 / 移除登记并列出位置。物理路径本轮不可改名或迁移。</td></tr>
+</tbody></table></div>
+<div class="warning"><strong>运行占用与未保存草稿</strong><p>活动运行、断点暂停或调度持有的文档资源不能改写或改名；无关文档不受影响。有未保存的工作流 / Scene 草稿时先保存或放弃再做素材维护，避免磁盘引用与草稿不同步。提交会重新检查版本、引用及运行占用；过期预览需要重新生成。外部手工修改不在工作台保护范围内。</p></div>
+<p><b>示例：</b>challenge-entry 已被 click 使用，要换识别图时先另存为 challenge-entry-v2，再在采集页用新 ID 重采并预览；最后在编辑器将目标模板改为新 ID 并保存。旧模板确认没有引用后才删除。</p>
+<h3 id="capture-fields">2.2 截图、框选与四种采集模式</h3>
+<figure><button class="image-button" type="button" aria-label="放大素材采集截图"><img src="user-guide-images/02-capture.png" alt="素材采集表单，包含模式、模板阈值、搜索范围、点击偏移和像素选区" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 02</b> 先获得截图，再设定模板裁剪和搜索范围；坐标是原始 720 × 1280 图像中的像素值，不是网页显示尺寸。</figcaption></figure>
+<div class="table-wrap"><table><thead><tr><th>模式</th><th>用途与保存位置</th><th>什么时候选</th></tr></thead><tbody>
+<tr><td>task-template</td><td>图片与模板登记属于当前任务。</td><td>任务入口、挑战按钮、任务专用状态等。</td></tr>
+<tr><td>scene-anchor</td><td>采集 Scene 识别候选图，保存在该 Scene 的 anchors 目录及素材登记；不修改 Scene 父关系或自动绑定锚点。</td><td>判断“现在在哪个页面”，不是点击目标。</td></tr>
+<tr><td>scene-template</td><td>Scene 返回动作所需图片，登记到该 Scene 的 <code>workflows.yaml</code>。</td><td>返回、关闭等属于场景路线的按钮，不能误登记到普通任务中。</td></tr>
+<tr><td>ocr-region</td><td>OCR 区域、预处理、Regex 配方；保存到所属任务或 Scene 的 <code>ocr/</code>，不修改工作流或变量。</td><td>读取次数、等级等动态文字；不能用静态模板替代变化的数字。</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>字段 / 按钮</th><th>填写与操作</th><th>示例 / 效果</th></tr></thead><tbody>
+<tr><td>ADB 截图</td><td>直接从当前设备获取一张静态截图，不加载工作流或 Scene 识别配置。</td><td>缺少锚点的 Scene 草稿不妨碍截图和采集；采集后去编辑器明确绑定。画面变化后需再次截图，这里不是实时视频。失败会标注“截图失败”，成功重试或上传新图后清除旧提示。</td></tr>
+<tr><td>上传720×1280图片</td><td>选一张本地完整竖屏截图，后台校验尺寸。</td><td>用于离线采集；小块按钮图不能作为完整屏幕上传。</td></tr>
+<tr><td>名称/ID、中文名称</td><td>ID 必填，作为模板 / 配方标识；显示名称只属于素材，不用于新建或改名所属文档。</td><td><code>challenge-entry</code>；不要以为修改中文名称会重命名已有节点。</td></tr>
+<tr><td>相对目录</td><td>相对任务或 Scene 素材根目录，不填绝对路径或上级目录。</td><td>任务可用 <code>states</code>，Scene 操作可填 <code>actions</code>。切模式后检查值，界面不保证自动改成 actions。</td></tr>
+<tr><td>匹配/最低置信度</td><td>模板匹配阈值或 OCR 置信度门槛，范围 0–1。</td><td>模板初始 0.86、OCR 初始 0.8；不是成功率百分比。应基于正反样本验证。</td></tr>
+<tr><td>红色模板框</td><td>在截图上拖动，松开确定裁剪区域。选择稳定、独特、尽量不随数字变化的图案。</td><td>合成示例框为左上 (100,100)、右下 (180,140)，大小 80 × 40。</td></tr>
+<tr><td>坐标选区</td><td>输入左上 X/Y、右下 X/Y，再点“应用坐标选区”。</td><td>不能越界或零面积。坐标输入适合精细调整和键盘操作。</td></tr>
+<tr><td>搜索模式</td><td><code>full-screen</code> 全图；<code>padding</code> 在模板框外扩；<code>manual</code> 单独框选蓝色区域。</td><td>padding 初始 80 像素，允许 0，越出屏幕的部分会截到边界。</td></tr>
+<tr><td>框选搜索范围（蓝）</td><td>manual 模式切到该按钮，在屏幕绘制蓝色搜索范围；再切回“框选模板（红）”编辑模板。</td><td>蓝色框限制“去哪里找”，不是实际点击面积。</td></tr>
+<tr><td>offset.x / offset.y</td><td>匹配中心基础上的像素偏移；Scene 锚点不需要此项。</td><td>中心 (140,120)，偏移 (0,10)，点击点为 (140,130)。仍应确认在安全位置。</td></tr>
+<tr><td>生成差异预览</td><td>检查待写文件路径、YAML 变化和素材新旧图。</td><td>修改了表单后重新生成，不能确认旧预览并期待新字段生效。</td></tr>
+<tr><td>确认保存此预览 / 取消</td><td>确认立即落盘；取消预览不写入该采集结果。</td><td>预览后文件被其他操作改过，会因版本变化拒绝；重新读取后生成新预览。</td></tr>
+</tbody></table></div>
+<h3 id="capture-template">2.3 示例：采集“挑战入口”并验证点击目标</h3>
+<ol><li>顶部选择经验本任务，先保存已有编辑草稿。将设备停在入口页面，点击“ADB 截图”；也可上传同分辨率截图。</li><li>模式选 <code>task-template</code>，ID 填 <code>challenge-entry</code>，相对目录填 <code>states</code>。</li><li>红框只包含稳定图案；搜索模式先选 padding。不要把头像、倒计时等易变化元素一起裁入。</li><li>生成差异预览，核对所属任务和图片路径，确认保存。</li><li>到“模板识别”选择该模板，检查绿色候选与红色中心。若存在相似按钮，缩小搜索区域并用反例截图验证。</li><li>回到编辑器重新加载保存定义，再添加“点击”，目标模板选择 <code>challenge-entry</code>。用 confirm 调试核对后再确认点击。</li></ol>
+<p><b>预期结果：</b>模板识别命中正确位置，点击节点引用的是模板 ID，不是 PNG 路径。保存素材不等于自动插入点击节点。</p>
+<h3 id="capture-ocr">2.4 OCR 区域、预处理和命名组提取</h3>
+<figure><button class="image-button" type="button" aria-label="放大 OCR 采集截图"><img src="user-guide-images/03-ocr.png" alt="OCR 采集界面的灰度、缩放、二值化、反色、正则和命名组默认值字段" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 03</b> 展示 OCR 表单与合成截图选区。图中的纹理不是可读文字，因此这张界面图不作为 OCR 准确率或提取成功的证据。</figcaption></figure>
+<div class="table-wrap"><table><thead><tr><th>选项</th><th>用法</th><th>调试建议</th></tr></thead><tbody>
+<tr><td>灰度 / 反色</td><td>灰度默认开启；反色默认关闭。</td><td>用原始裁剪与预处理预览对比，不要只看最终字符串。</td></tr>
+<tr><td>缩放</td><td>采集表单初始 2 倍，允许在其输入范围内调整。</td><td>放大有助于小字，但不会改变原图坐标。节点字段的允许范围与采集表单不完全相同。</td></tr>
+<tr><td>二值化</td><td>填写 <code>none</code>、<code>otsu</code> 或 0–255 整数。</td><td>采集页初始 otsu；直接新增 OCR 节点省略预处理时不是这个采集默认，而是无二值化。</td></tr>
+<tr><td>Python 正则</td><td>用 Python 命名组语法 <code>(?P&lt;name&gt;...)</code>，不是 JavaScript 的命名组写法。</td><td>例如 <code>(?P&lt;remain&gt;\d+)/(?P&lt;total&gt;\d+)</code>。</td></tr>
+<tr><td>命名组默认值</td><td>JSON 对象，值为字符串。</td><td><code>{"remain":"0","total":"0"}</code>。成功发现命名组后可补默认项；已有值不会被无条件覆盖。</td></tr>
+<tr><td>命名组结果 / OCR 原始结果</td><td>查看提取结果；展开原始结果读取文字、置信度、匹配状态等。</td><td>选区和 OCR 参数变化后自动触发试读，存在短暂防抖等待；“生成差异预览”是保存入口，不是试读按钮。</td></tr>
+</tbody></table></div>
+<div class="example"><strong>示例：将“剩余次数：2/2”转为可判断的整数</strong><ol><li>在真实文字截图上框选次数，配方 ID 填 <code>challenge-count</code>。</li><li>正则填 <code>(?P&lt;remain&gt;\d+)/(?P&lt;total&gt;\d+)</code>，默认值填上述 JSON。</li><li>确认原文和命名组结果为 remain = "2"、total = "2"，并核对置信度。</li><li>预览并保存。到编辑器素材预览点击“插入配方”，或选中已有 OCR / 紧随 Regex 后选择配方应用。此时才复制 OCR、Regex 及变量到草稿，并记录来源；检查位置和输出名后保存。</li><li>先用 <code>accepted and matched</code> 做条件保护，再用 <code>int(remain_text)</code> 转换为整数，决定是否挑战。此处变量名请换成实际生成的名称。</li></ol><p><b>为什么要两次检查：</b>OCR 达到置信度门槛不代表正则一定匹配；正则的默认“0”也不代表真的没有次数。置信不足与无次数应分别处理。</p></div>
+</section>
+
+
+<section class="chapter" id="editor" aria-labelledby="editor-title">
+<div class="chapter-head"><span class="chapter-number">03</span><h2 id="editor-title">工作流编辑器</h2></div>
+<p class="goal">用途：在同一张画布上编辑顺序、分支和循环；定义变量、函数接口与用户可选参数；通过校验后保存执行结构。</p>
+<div class="chapter-links"><a href="#shared-header">创建与选择</a><a href="#editor-layout">界面分区</a><a href="#scene-route">Scene 设置</a><a href="#editor-insert">新增与移动</a><a href="#editor-view">折叠与配色</a><a href="#editor-properties">属性与变量</a><a href="#editor-functions">函数调用</a><a href="#editor-parameters">业务参数</a><a href="#editor-catalog">素材目录</a><a href="#node-reference">18 种节点</a></div>
+<h3 id="shared-header">3.1 类型、文档创建与保存</h3>
+<p>编辑器按“类型 → 已有文档 → 命名工作流”选择对象。创建与复制只在编辑器提供；任务和 Scene 使用同一画布，但分别保存 task.yaml 与 workflows.yaml。名称可改，ID 创建后固定。</p>
+<div class="table-wrap"><table><thead><tr><th>控件</th><th>操作与结果</th><th>注意事项 / 示例</th></tr></thead><tbody>
+<tr><td>创建文档</td><td>先选择普通任务或 Scene，再填写 ID 和中文名称。创建普通任务会初始化 main；Scene 可无截图创建草稿。</td><td>普通任务如 daily-exp；Scene 如 scene.home.daily。创建立即落盘，不支持创建后修改 ID。本轮没有新增弹窗类型。</td></tr>
+<tr><td>复制任务</td><td>给已存在任务输入新 ID / 名称，复制保存的数据。</td><td>先保存源任务。Scene 返回流程不使用这个复制入口；新任务共享逻辑更适合函数调用而不是反复复制。</td></tr>
+<tr><td>文档类型 / 当前文档</td><td>先选普通任务或 Scene，再选该类型的已创建文档。下拉显示名称、ID 和草稿标志。</td><td>有未保存草稿时选择“保存并切换”“放弃并切换”或“取消”。引用跳转同样保护草稿；当前调试会话仍属于启动时的任务。</td></tr>
+<tr><td>重新加载</td><td>从磁盘重新读入当前文档及布局。</td><td>有未保存草稿时先确认处理方式，然后重置撤销历史。适用于素材页或外部编辑器保存后刷新定义。</td></tr>
+<tr><td>撤销 / 重做</td><td>回退 / 恢复前端文档与布局编辑，历史数量有限。</td><td>不是设备动作撤销，也不是磁盘历史恢复。撤销后用“校验并保存”确认持久化；不能撤销已发送的点击。</td></tr>
+<tr><td>手动校验并保存</td><td>点击“校验并保存” → 阅读差异与校验结果 → “确认保存”，或“取消”。</td><td>错误需要先修复；版本冲突时应重新加载并合并，不要强行覆盖别处的新版本。</td></tr>
+<tr><td>自动校验并保存</td><td>普通编辑停止约 700 ms 后自动走校验和保存。</td><td>不再逐次弹出确认；校验失败仍不会保存。输入完成后检查状态提示，不能把“已修改”等同于“已保存”。</td></tr>
+<tr><td>YAML预览</td><td>打开文本区；编辑后点击“导入 YAML 草稿”应用到编辑器，再校验保存。</td><td>仅在文本区打字不会自动导入。必须保留 <code>workflows.main</code>。本次启动的调试不会随导入自动更换运行版本。</td></tr>
+</tbody></table></div>
+<div class="warning"><strong>分清各类保存按钮</strong><p>顶部最左侧按钮可收起或展开主导航，浏览器会记住选择；折叠只改变布局，不改变工作流或画布视口。加载、保存和错误提示与文档选择同处工具栏，过长时截断，点击旁边“•••”查看完整提示，Esc 可关闭。</p><p>YAML 同一层级不能包含重复键，即使两个值相同也不允许。非法文档会标记配置错误，加载或预览时显示重复键及首次、再次出现的行号，不会静默采用后一项。修正原文件后重新加载；工作台不会自动删除冲突定义。</p><p>保存确认面板的按钮位于内容滚动区外：长 YAML、差异和引用列表只在内容区滚动，确认与取消无需翻到底部。Scene 预览期间暂时隐藏设置表单，取消后恢复原草稿。</p><p>顶部“确认保存”保存工作流文档与布局；Scene 设置“确认保存 Scene 设置”保存名称、父关系、返回绑定和锚点，不需要截图；素材页“确认保存此预览”保存素材及必要登记，OCR 只保存配方；调度方案 / 弹窗定义分别有自己的确认保存按钮。离开模块前完成该模块的保存，不依赖别的保存按钮兜底。</p></div>
+<h3 id="editor-layout">3.2 先认识编辑界面</h3>
+<figure><button class="image-button" type="button" aria-label="放大工作流编辑器截图"><img src="user-guide-images/05-editor.png" alt="工作流编辑器：顶部命名流程和节点库、左侧任务与变量、中央自动布局画布、右侧节点属性" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 05</b> ① 顶部命名工作流和节点库；② 左侧任务 / 接口 / 变量 / 素材；③ 中央画布；④ 右侧所选节点属性。分隔条可以调整面板尺寸。桌面端画布使用剩余窗口高度，侧栏独立滚动；复制、移动、显示和搜索集中在画布工具栏。</figcaption></figure>
+<div class="table-wrap"><table><thead><tr><th>区域 / 操作</th><th>用途</th><th>示例与边界</th></tr></thead><tbody>
+<tr><td>命名工作流标签</td><td>在同一任务的 main 与自定义工作流之间切换。</td><td>普通任务入口是 main；创建了其他流程，并不代表它会自动执行，需要调用或单独调试。</td></tr>
+<tr><td>新增工作流</td><td>输入合法名称创建空工作流。</td><td>如 <code>read-count</code>、<code>back-home</code>。保留必需的 main。</td></tr>
+<tr><td>标签前移</td><td>调整标签的显示次序。</td><td>仅改变展示顺序，不改变运行时的调用顺序。</td></tr>
+<tr><td>调试当前工作流</td><td>进入调试页，选择当前命名流程作为入口，并开启独立工作流调试。</td><td>先保存；调试读取磁盘定义，不执行尚未保存的草稿，也不自动跑完整任务主页闭环。</td></tr>
+<tr><td>收起低频设置</td><td>Scene 设置默认折叠，摘要保留名称、锚点数量、草稿缺项和未保存状态。点击标题展开，内部独立滚动；折叠不丢弃未保存修改。</td><td>编辑返回工作流时收起设置；从素材引用定位 Scene 锚点时会自动展开设置。</td></tr><tr><td>节点库显隐</td><td>点击“节点库”标题可收起或展开；收起后仍可通过画布插入点添加节点。</td><td>搭建长流程时收起节点库，为画布增加高度。</td></tr><tr><td>节点库搜索</td><td>按中文名称、类型或分类过滤节点。</td><td>搜“视觉”找 OCR / 模板查找；搜 while 找条件循环。</td></tr>
+<tr><td>分隔条</td><td>调整节点库高度、左右侧栏宽度。</td><td>屏幕空间有限时先收起不相关的侧栏分组，再调整宽度。</td></tr>
+<tr><td>画布控件</td><td>＋ / − 缩放，Fit View 总览，交互锁切换画布交互状态。</td><td>普通参数更新不应当作总览操作；想看全文 ID 用悬停 / 聚焦或右侧属性，不靠放大到破坏总览。</td></tr>
+</tbody></table></div>
+<h3 id="editor-insert">3.3 新增、复制、删除与调整顺序</h3>
+<figure><button class="image-button" type="button" aria-label="放大新增节点选择浮层"><img src="user-guide-images/06-node-picker.png" alt="新增节点浮层：插入上下文、搜索、分类筛选、中文节点名称和用途，以及循环外禁用 break continue" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 06</b> 点连线上的插入点打开选择浮层；先核对插入上下文，再选择类型。选择 OCR 时明确提示会同时新增 Regex。</figcaption></figure>
+<ol><li><strong>精确插入：</strong>把鼠标移到节点间的小点，稍停变成加号；点击打开选择浮层。键盘聚焦可直接显示加号，触屏可直接点击。</li><li><strong>选择类型：</strong>输入关键词或选分类，点击节点项；也可用 <kbd>↑</kbd> <kbd>↓</kbd> 选择、<kbd>Enter</kbd> 添加、<kbd>Esc</kbd> 取消。取消不新增节点。</li><li><strong>完成参数：</strong>新增后节点被选中，在右侧填写必填参数。OCR 会创建后接的 Regex，请检查生成变量及映射。</li><li><strong>快速追加：</strong>点击节点库卡片会追加到当前编辑范围末尾；需要指定前后位置时用插入点，或从节点库拖到合法插入点。</li></ol>
+<div class="table-wrap"><table><thead><tr><th>动作</th><th>怎么操作</th><th>执行结构影响</th></tr></thead><tbody>
+<tr><td>选择 / 多选</td><td>点击节点；按住 Shift 多选。</td><td>选择本身不改变 YAML。右侧属性针对所选节点显示。</td></tr>
+<tr><td>拖动现有节点</td><td>拖到高亮的合法插入点，核对目标 then / else / body 与前后顺序再松手。</td><td>改变顺序 / 归属。自动布局不保存随意摆放坐标；无效区域放下恢复原位置。</td></tr>
+<tr><td>移动到结构</td><td>选节点 → 下拉选目标命名工作流或内部结构 → “移动所选”。</td><td>用于跨范围移动。移动 if / while 连同内部步骤整体处理；禁止移入自身后代。</td></tr>
+<tr><td>复制所选</td><td>选择节点或控制结构，点击复制。</td><td>会生成新的节点 ID；复制结构包含内部步骤。检查被复制的变量引用，不会自动为每份复制隔离所有变量。</td></tr>
+<tr><td>删除所选</td><td>选中后删除，控制结构包含其内部节点。</td><td>先确认子节点范围；误删可在编辑历史中撤销。保存前仍需检查其余引用。</td></tr>
+<tr><td>空分支 / 空流程</td><td>点击可见的“添加节点”加号。</td><td>为空结构增加第一步。主流程中 break / continue 不合法，循环内部才可插入。</td></tr>
+</tbody></table></div>
+<div class="example"><strong>示例：把“读取次数”移入循环</strong><p>选中 OCR 与紧随其后的 Regex → 在“移动到结构”中选择目标 while 的 body → 点击“移动所选” → 检查两个节点仍按 OCR、Regex 排列 → 把后续条件判断接在 Regex 后。仅点击加号不会移动原来选中的节点。</p></div>
+<h3 id="editor-view">3.4 阅读长工作流：详情、结构、聚焦与颜色</h3>
+<p>展开的 if / while 与普通步骤共享一张画布、同一套缩放和平移。循环边界表示作用范围，分支标签表示 then / else；它们不是每一层都必须进入的独立子画布。</p>
+<div class="table-wrap"><table><thead><tr><th>展示功能</th><th>操作与效果</th><th>是否改变执行 YAML</th></tr></thead><tbody>
+<tr><td>折叠节点详情</td><td>隐藏条件或备注摘要，保留类型、ID 与状态；不会隐藏控制结构内的子节点。</td><td>否，布局偏好。</td></tr>
+<tr><td>展开全部详情 / 折叠全部详情</td><td>作用于当前命名工作流中的所有节点，包括暂时收起的后代。不会收起分支或循环。</td><td>否；可撤销，不是所有任务一键修改。</td></tr>
+<tr><td>收起控制结构</td><td>用控制节点 / 分支标题上的收起操作隐藏其内部步骤，以摘要查看数量和状态。</td><td>否。与详情折叠互相独立。</td></tr>
+<tr><td>聚焦 then / else / body</td><td>在节点属性中主动进入指定内部范围，使用路径按钮返回总览。</td><td>否。聚焦用于局部阅读，不是编辑嵌套结构的必经步骤。</td></tr>
+<tr><td>查找画布节点</td><td>按 ID 或类型搜索并选择结果，定位目标，展开挡住它的祖先结构。</td><td>否。用于深层节点或错误定位。</td></tr>
+<tr><td>分类配色</td><td>展开面板，给分类选预设色或自定义颜色；可恢复默认。</td><td>否，任务级布局设置，覆盖该任务全部命名流程。</td></tr>
+<tr><td>节点强调色</td><td>在右侧覆盖单个节点颜色；“恢复跟随分类”取消覆盖。</td><td>否。优先级：节点覆盖 → 分类设置 → 系统默认。</td></tr>
+<tr><td>备注</td><td>记录业务解释、调试提示；完整内容在属性面板查看。</td><td>否。备注只存布局，不能拿它定义运行参数。</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>分类</th><th>默认强调色</th><th>示例</th></tr></thead><tbody>
+<tr><td>动作</td><td><span class="swatch" style="background:#6EA8FE"></span>#6EA8FE</td><td>点击、滑动</td></tr>
+<tr><td>视觉</td><td><span class="swatch" style="background:#54C7B0"></span>#54C7B0</td><td>OCR、模板查找、视觉扩展</td></tr>
+<tr><td>变量</td><td><span class="swatch" style="background:#B49AF4"></span>#B49AF4</td><td>赋值、正则提取</td></tr>
+<tr><td>控制</td><td><span class="swatch" style="background:#D8BD7A"></span>#D8BD7A</td><td>等待、延时、断言、空操作</td></tr>
+<tr><td>控制流</td><td><span class="swatch" style="background:#F0A563"></span>#F0A563</td><td>分支、循环、break、continue</td></tr>
+<tr><td>复用</td><td><span class="swatch" style="background:#8E9FF5"></span>#8E9FF5</td><td>call-workflow</td></tr>
+<tr><td>结束</td><td><span class="swatch" style="background:#CF9AA8"></span>#CF9AA8</td><td>return、fail</td></tr>
+</tbody></table></div>
+<p>连线应按执行语义阅读：普通步骤向下；if 只执行一个分支；break 去最近所属循环的出口，continue 去下一轮；return / fail 就地结束对应路径，不因为视觉上“在后面”就执行后续节点。循环条件不成立可以正常退出；达到次数或时长上限属于失败保护，不能当成相同出口。</p>
+<h3 id="editor-properties">3.5 任务设置、变量与通用节点属性</h3>
+<div class="table-wrap"><table><thead><tr><th>功能</th><th>填写方法</th><th>使用示例</th></tr></thead><tbody>
+<tr><td>任务设置</td><td>编辑名称；任务 ID 和 720 × 1280 屏幕约束不可任意改写。禁点区域填写像素矩形 JSON。</td><td><code>[{"x":0,"y":0,"width":720,"height":80}]</code> 表示屏幕顶部保护区；不要用矩形右下坐标代替 width / height。</td></tr>
+<tr><td>新增变量</td><td>创建变量，设置合法标识、类型和默认值。表达式中的变量名区分大小写。</td><td><code>remaining</code>，integer，默认 0；<code>raw_text</code>，string，默认空字符串。</td></tr>
+<tr><td>变量类型</td><td>string、integer、float、boolean，以及 point、rectangle、match、match-list。</td><td>OCR 文字用 string；置信度用 float；命中状态用 boolean。不能把正则提取的字符串直接当 integer。</td></tr>
+<tr><td>变量默认值</td><td>按变量类型填写合法值；JSON 编辑字段的字符串需要引号，布尔值为 true / false。</td><td>改变类型会重置默认值，应检查旧表达式与所有引用。</td></tr>
+<tr><td>变量引用与删除</td><td>展开变量查看使用位置；有引用时删除会被阻止。</td><td>先改掉 set / OCR / Regex 等引用再删除。对用户公开的参数也依赖此变量。</td></tr>
+<tr><td>节点 ID</td><td>右侧编辑，在失焦或 Enter 时提交；要求合法、在任务节点中唯一。</td><td><code>read-challenge-count</code>。长 ID 显示省略号，不会自动被改短。</td></tr>
+<tr><td>必填与可选参数</td><td>按字段类型填写。可选字段可恢复默认 / 省略；对象字段可展开显式配置。</td><td>省略与填空字符串不是一回事；空表达式不是“默认 false”。</td></tr>
+<tr><td>下拉引用</td><td>选择已登记模板、已声明变量或工作流。输出变量会按所需类型过滤。</td><td>若找不到变量，先检查类型是否正确，而不是随意填写未声明名字。</td></tr>
+<tr><td>表达式与 JSON</td><td>表达式使用项目安全 DSL；结构化映射按表单或 JSON 填写。</td><td><code>remaining &gt; 0</code>、<code>matches("entry")</code>、<code>int(remain_text)</code>；不是任意 Python 或 JavaScript。</td></tr>
+</tbody></table></div>
+<div class="note"><strong>视觉结果不能永远复用</strong><p>屏幕动作会使旧的视觉定位结果失效。point / match 等结果与截图状态有关；动作后应重新截图识别或等待条件确认，再继续操作。固定像素滑动也不能绕过视觉安全检查。</p></div>
+<h3 id="editor-functions">3.6 跨任务调用：把相同业务做成有参数的函数</h3>
+<figure><button class="image-button" type="button" aria-label="放大跨任务调用节点截图"><img src="user-guide-images/07-workflow-call.png" alt="call-workflow 的属性区域：目标 calculate、素材归属 shared、level 输入表达式和 answer 返回变量映射" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 07</b> 右侧向下滚动后的实际调用表单：将调用方 level 表达式传入函数，再把返回 answer 写入调用方同名变量。素材归属显示为 shared。</figcaption></figure>
+<div class="table-wrap"><table><thead><tr><th>调用方式</th><th>变量与 return 的含义</th><th>适用情况</th></tr></thead><tbody>
+<tr><td>本任务旧工作流，无 interface</td><td>兼容共享任务变量；旧 return 会结束任务，不是普通函数局部返回。</td><td>维护旧流程时需认识其语义，不能只改名称就当函数。</td></tr>
+<tr><td>声明 interface 的工作流</td><td>拥有输入、局部变量与返回字段；独立调用帧，return 返回当前函数。</td><td>本任务或跨任务复用。跨任务目标必须声明接口。</td></tr>
+<tr><td>素材归属</td><td>被调用流程使用被调用任务的素材与定义，参数值来自调用方输入。</td><td>经验本 / 坐骑本可共享公共逻辑，传入不同等级值，不必各复制一套图片。</td></tr>
+</tbody></table></div>
+<h4 id="function-declare">先定义被调用方</h4>
+<ol><li>切到公共任务，创建命名工作流如 <code>calculate</code>，保留 main。</li><li>展开“工作流函数接口”，确认需要改变旧共享变量语义后点击“显式迁移为函数”。</li><li>在“新增声明种类”选择输入 / 局部变量 / 输出，填声明名称并“添加声明”。支持四种标量类型 string、integer、float、boolean。</li><li>输入没有默认值时调用方必须提供；局部变量用于函数内部计算；输出字段声明返回值类型。默认值需勾选后填写，不是界面显示一个空框就已有默认。</li><li>用 return 的 <code>value.outputs</code> 返回字段表达式。保存后才会成为其他任务可选的函数目标；变更接口时需通过调用方兼容性校验。</li></ol>
+<h4 id="function-call">再配置调用方</h4>
+<ol><li>在调用任务声明接收变量，例如 integer 类型 <code>answer</code>。</li><li>添加 call-workflow，在“调用目标与参数”选择目标任务及工作流。目标任务为空表示当前任务。</li><li>逐项填输入表达式，例如输入 level 填 <code>purchase_exp_up_level</code>；常量整数可填 <code>2</code>，字符串常量要写为表达式中的引号字符串。</li><li>返回字段选择本任务已有的同类型变量，或选择“不接收”。切换目标会清空原映射，应重新配置。</li><li>保存后在调用节点前打断点，单步进入被调用方，查看调用帧与输出。递归调用及相互形成调用环的依赖会被拒绝。</li></ol>
+<div class="example"><strong>可运行的无设备动作示例：传入药水等级，返回等级 + 1</strong><p>以下是两份完整任务示例。可在独立测试任务中通过 YAML 草稿导入，并按任务分别保存；不要覆盖已有业务任务。先创建并保存 <code>shared-guide</code>，再创建 <code>caller-guide</code>。所有节点只有计算、返回和空操作。</p>
+<p class="code-label">公共任务 shared-guide / 完整任务 YAML</p>
+<pre><code data-example="shared-task">schema_version: 2
+id: shared-guide
+name: 公共计算示例
+screen: {width: 720, height: 1280}
+variables: {}
+templates: {}
+workflows:
+  main:
+    steps: []
+  calculate:
+    interface:
+      inputs:
+        level: {type: integer}
+      locals: {}
+      outputs:
+        answer: {type: integer}
+    steps:
+      - id: calculate-return
+        type: return
+        value:
+          outputs:
+            answer: level + 1</code></pre>
+<p class="code-label">调用任务 caller-guide / 完整任务 YAML</p>
+<pre><code data-example="caller-task">schema_version: 2
+id: caller-guide
+name: 经验药水参数示例
+screen: {width: 720, height: 1280}
+variables:
+  purchase_exp_up_level: {type: integer, default: 1}
+  answer: {type: integer, default: 0}
+templates: {}
+user_parameters:
+  purchase_exp_up_level:
+    variable: purchase_exp_up_level
+    label: 经验药水等级
+    choices: [1, 2, 3]
+    default: 1
+workflows:
+  main:
+    steps:
+      - id: call-shared
+        type: call-workflow
+        task: shared-guide
+        workflow: calculate
+        inputs:
+          level: purchase_exp_up_level
+        outputs:
+          answer: answer
+      - id: after-call
+        type: noop</code></pre>
+<p><b>验证：</b>在 caller-guide 的调试页选等级 2、勾选仅调试当前工作流、模式 dry-run，在 <code>after-call</code> 打断点。运行到该处时 answer 应为 3，说明输入和返回映射有效。图中的仿真任务 caller / shared 使用同一原理，但不是上述测试任务的文件名。</p></div>
+<h3 id="editor-parameters">3.7 把业务变量公开给最终使用者</h3><p>每个公开变量可独立展开或折叠：已有变量默认收起，新公开的变量自动展开。折叠摘要显示名称、标识、类型、必填状态及用户默认值，折叠不会清除编辑内容或改写 YAML。各项设置旁的小型圆润问号可点击查看用途、填写格式及具体示例；支持键盘 Enter 打开、Esc 关闭，也可点击浮层外部关闭。复选框与标签并排，窄侧栏正常换行；说明浮层不会被侧栏裁切。</p>
+<p>“函数输入”是流程之间的接口；“用户参数”是任务启动前给使用者看的表单。公开参数不会为每种选项另建一份工作流。</p>
+<ol><li>先在变量区声明标量变量，例如 integer 类型 <code>purchase_exp_up_level</code>。</li><li>展开“对用户公开的业务参数”，在“公开变量”选择它，点“公开为用户参数”。</li><li>中文名称填“经验药水等级”，说明填“本轮刷经验本使用的药水等级”。</li><li>勾选“提供用户默认值”并填 1；允许选项填 JSON 数组 <code>[1,2,3]</code>。如有范围限制，可设置最小 / 最大值。</li><li>需要用户明确填写时勾选“必填”，并按需求取消默认值。保存后，到调试页或调度任务项展开业务参数确认表单。</li></ol>
+<div class="table-wrap"><table><thead><tr><th>字段</th><th>行为</th></tr></thead><tbody>
+<tr><td>中文名称 / 说明</td><td>形成运行表单的标签与帮助文字，不改变量标识。</td></tr>
+<tr><td>必填 / 用户默认值</td><td>决定是否必须提供及缺省值；无默认的必填布尔值也需要明确选择“是 / 否”。</td></tr>
+<tr><td>允许选项</td><td>JSON 数组形成下拉选项，类型需一致；数字 1 与字符串 "1" 不相同。</td></tr>
+<tr><td>最小值 / 最大值</td><td>用于数值参数约束，输入不合要求会在校验 / 启动时被拒绝。</td></tr>
+<tr><td>取消公开</td><td>移除用户表单字段，不等同于删除任务变量。随后保存，并检查引用该参数的调度方案。</td></tr>
+</tbody></table></div>
+<h3 id="editor-catalog">3.8 素材只读预览、OCR 显式应用与辅助信息</h3><p>左侧素材预览只负责查看图片和选择配方；“前往素材管理”处理采集、参数、登记、删除与安全改名。点击“刷新”获取最新列表。</p><ul><li><strong>插入配方：</strong>展开 OCR 素材配方，点击对应“插入配方”，在当前命名工作流 / 聚焦结构末尾追加 OCR 与 Regex，复制必要变量并选中新 OCR 节点。</li><li><strong>应用到所选节点：</strong>选中 OCR 或紧随其后的 Regex，在属性面板“配方”下拉选择内容。确认区域、输出、置信度、正则和变量后保存。</li><li><strong>来源记录：</strong>新应用的配方在布局元数据记录来源，素材管理能定位其引用；不会自动跟随配方后续变化。已有绑定时配方识别参数不能原地修改。</li><li><strong>辅助信息：</strong>查看 Scene 名称层级、工作流调用和视觉扩展。这里不再提供素材维护入口。</li></ul>
+<h3 id="editor-first-flow">3.9 示例：建立有退出条件的挑战循环</h3>
+<p>按以下结构在同画布搭建。循环内部的图片与次数读取必须使用你自己的素材；本示例展示顺序，不提供可以盲目点击的坐标。</p>
+<pre><code>main
+└─ while：max_iterations = 20，max_duration_seconds = 600
+   ├─ OCR：读取剩余次数
+   ├─ Regex：提取 remain
+   ├─ if：accepted and matched
+   │  ├─ 成立 → if：int(remain_text) &gt; 0
+   │  │           ├─ 成立 → 点击挑战 → 等待结果页 → 返回可再次挑战的页面
+   │  │           └─ 不成立 → break
+   │  └─ 不成立 → fail："次数识别不可靠，停止"
+   └─ 下一轮重新读取次数
+循环后 → 领取奖励流程</code></pre>
+<p><b>检查：</b>必须同时填写 while 的次数与时长上限；continue 会跳过本轮后续步骤，应只放在有明确重新检查逻辑的位置。达到循环上限会失败，不会自动当作正常领取奖励条件。</p>
+<h3 id="node-reference">3.10 全部 18 种节点：用途、参数与填写示例</h3>
+<p>以下字段来自当前节点目录描述器，按当前目录顺序排列。每段 JSON 为<strong>单个节点片段</strong>，用于对应右侧属性表单，不是完整 task.yaml。示例引用的变量、模板、工作流、扩展函数需事先存在。JSON 是 YAML 可接受的表示形式，也可逐字段填入表单。</p>
+
+<ul class="node-jump"><li><a href="#node-set">变量赋值 · set</a></li><li><a href="#node-ocr">OCR识别 · ocr</a></li><li><a href="#node-regex">正则提取 · regex</a></li><li><a href="#node-match">模板查找 · match</a></li><li><a href="#node-click">点击 · click</a></li><li><a href="#node-swipe">滑动 · swipe</a></li><li><a href="#node-sleep">延时 · sleep</a></li><li><a href="#node-assert">断言 · assert</a></li><li><a href="#node-wait-until">等待条件 · wait-until</a></li><li><a href="#node-if">条件分支 · if</a></li><li><a href="#node-while">条件循环 · while</a></li><li><a href="#node-break">退出循环 · break</a></li><li><a href="#node-continue">继续循环 · continue</a></li><li><a href="#node-call-workflow">调用工作流 · call-workflow</a></li><li><a href="#node-call">视觉扩展 · call</a></li><li><a href="#node-return">返回 · return</a></li><li><a href="#node-fail">失败 · fail</a></li><li><a href="#node-noop">空操作 · noop</a></li></ul><article class="node-ref" id="node-set"><h4>1. 变量赋值 <code>set</code></h4><p>先声明接收变量，再填写返回相同类型的表达式。常用于将 Regex 的字符串数字转换为整数，或更新计数。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>variable</code><br>变量</td><td>variable · 必填</td><td>接收表达式结果的已声明变量，赋值必须与变量类型一致。</td></tr><tr><td><code>value</code><br>表达式</td><td>expression · 必填</td><td>set 使用 DSL 表达式；return 使用结构化任务结果。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-set&quot;,
+  &quot;type&quot;: &quot;set&quot;,
+  &quot;variable&quot;: &quot;remaining&quot;,
+  &quot;value&quot;: &quot;int(remaining_text)&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>remaining_text 为 "2" 时，本例将 remaining 写成整数 2。先保证字符串确实可转换；转换失败会停止当前执行。</p></article><article class="node-ref" id="node-ocr"><h4>2. OCR识别 <code>ocr</code></h4><p>依次选择文字输出 string、置信度输出 float、阈值状态 boolean；必要时显式配置区域和预处理。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>region</code><br>识别区域</td><td>region · 可选<br>省略默认：<code>null</code></td><td>省略为全图<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+  &quot;x&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 719,
+    &quot;description&quot;: &quot;横坐标（像素）&quot;
+  },
+  &quot;y&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 1279,
+    &quot;description&quot;: &quot;纵坐标（像素）&quot;
+  },
+  &quot;width&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 1,
+    &quot;maximum&quot;: 720,
+    &quot;description&quot;: &quot;搜索宽度（像素）&quot;
+  },
+  &quot;height&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 1,
+    &quot;maximum&quot;: 1280,
+    &quot;description&quot;: &quot;搜索高度（像素），整体不能越界&quot;
+  }
+}</code></pre></details></td></tr><tr><td><code>output</code><br>文字输出</td><td>variable · 必填<br>变量类型：string</td><td>输出变量必须预声明，类型需与当前节点输出一致。</td></tr><tr><td><code>confidence_output</code><br>置信度输出</td><td>variable · 必填<br>变量类型：float</td><td>保存 OCR 最低置信度，float 类型。</td></tr><tr><td><code>accepted_output</code><br>阈值状态</td><td>variable · 必填<br>变量类型：boolean</td><td>保存 OCR 是否达到 minimum_confidence，boolean 类型。</td></tr><tr><td><code>minimum_confidence</code><br>最低置信度</td><td>float · 可选<br>省略默认：<code>0.8</code><br>最小：0；最大：1</td><td>0 到 1；低于阈值仍保留 OCR 原文，由后续 if 决策。</td></tr><tr><td><code>preprocess</code><br>预处理</td><td>ocr-preprocess · 可选<br>省略默认：<code>{}</code></td><td>图像预处理，不改变原截图坐标；省略时灰度、2倍缩放、无二值化、不反色。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+  &quot;grayscale&quot;: {
+    &quot;type&quot;: &quot;boolean&quot;,
+    &quot;default&quot;: true,
+    &quot;description&quot;: &quot;转灰度&quot;
+  },
+  &quot;scale&quot;: {
+    &quot;type&quot;: &quot;float&quot;,
+    &quot;default&quot;: 2,
+    &quot;minimum&quot;: 0.01,
+    &quot;maximum&quot;: 16,
+    &quot;description&quot;: &quot;缩放倍率&quot;
+  },
+  &quot;threshold&quot;: {
+    &quot;type&quot;: &quot;ocr-threshold&quot;,
+    &quot;default&quot;: null,
+    &quot;description&quot;: &quot;留空/none、otsu 或0至255整数&quot;
+  },
+  &quot;invert&quot;: {
+    &quot;type&quot;: &quot;boolean&quot;,
+    &quot;default&quot;: false,
+    &quot;description&quot;: &quot;反色&quot;
+  }
+}</code></pre></details></td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-ocr&quot;,
+  &quot;type&quot;: &quot;ocr&quot;,
+  &quot;region&quot;: {
+    &quot;x&quot;: 250,
+    &quot;y&quot;: 800,
+    &quot;width&quot;: 160,
+    &quot;height&quot;: 32
+  },
+  &quot;output&quot;: &quot;raw_text&quot;,
+  &quot;confidence_output&quot;: &quot;confidence&quot;,
+  &quot;accepted_output&quot;: &quot;accepted&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>区域省略为全图。低置信度仍保留原文，由 accepted_output 判断是否继续。建议随后用 Regex 做格式校验，不把 OCR 原文直接传给点击。</p></article><article class="node-ref" id="node-regex"><h4>3. 正则提取 <code>regex</code></h4><p>input 填字符串表达式；pattern 用 Python 正则；matched_output 选择 boolean。每个要保存的命名组映射到 string 变量，可提供字符串默认值。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>input</code><br>输入表达式</td><td>expression · 必填</td><td>返回字符串的安全 DSL 表达式，例如 raw_text。</td></tr><tr><td><code>pattern</code><br>Python正则</td><td>regex · 必填</td><td>Python re 正则，使用 (?P&lt;name&gt;...) 声明命名组。</td></tr><tr><td><code>matched_output</code><br>匹配状态</td><td>variable · 必填<br>变量类型：boolean</td><td>保存整个正则是否匹配成功，boolean 类型。</td></tr><tr><td><code>groups</code><br>命名组映射</td><td>regex-groups · 可选<br>省略默认：<code>{}</code></td><td>捕获组名映射至 string 变量；default 是未匹配时的字符串，未提供且无匹配则失败。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+  &quot;&lt;group&gt;.output&quot;: {
+    &quot;required&quot;: true,
+    &quot;type&quot;: &quot;string-variable&quot;
+  },
+  &quot;&lt;group&gt;.default&quot;: {
+    &quot;required&quot;: false,
+    &quot;type&quot;: &quot;string&quot;
+  }
+}</code></pre></details></td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-regex&quot;,
+  &quot;type&quot;: &quot;regex&quot;,
+  &quot;input&quot;: &quot;raw_text&quot;,
+  &quot;pattern&quot;: &quot;(?P&lt;remaining&gt;\\d+)/(?P&lt;total&gt;\\d+)&quot;,
+  &quot;matched_output&quot;: &quot;matched&quot;,
+  &quot;groups&quot;: {
+    &quot;remaining&quot;: {
+      &quot;output&quot;: &quot;remaining_text&quot;,
+      &quot;default&quot;: &quot;0&quot;
+    }
+  }
+}</code></pre><p><b>使用结果与注意事项：</b>本例仅映射 remaining 组，total 组未存入变量。未匹配且没有需要的默认值可能失败；默认值只处理提取缺失，不等同于可信业务结论。</p></article><article class="node-ref" id="node-match"><h4>4. 模板查找 <code>match</code></h4><p>先登记模板；target.template 选模板 ID；output 选 match 或 match-list 变量。需要多个结果时用 match-list。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>target</code><br>目标</td><td>target · 必填</td><td>模板或 point 变量；所有嵌套参数见 schema<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+  &quot;template&quot;: {
+    &quot;type&quot;: &quot;template&quot;,
+    &quot;required&quot;: true,
+    &quot;description&quot;: &quot;任务 templates 中的模板 ID&quot;
+  },
+  &quot;selection.order&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;default&quot;: &quot;confidence-desc&quot;,
+    &quot;choices&quot;: [
+      &quot;confidence-desc&quot;,
+      &quot;top-to-bottom&quot;,
+      &quot;bottom-to-top&quot;,
+      &quot;left-to-right&quot;,
+      &quot;right-to-left&quot;
+    ],
+    &quot;description&quot;: &quot;多结果排序；match-list 返回全部排序结果&quot;
+  },
+  &quot;selection.index&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;default&quot;: 0,
+    &quot;minimum&quot;: 0,
+    &quot;description&quot;: &quot;从0开始的点击索引；match-list 不截取&quot;
+  }
+}</code></pre></details></td></tr><tr><td><code>output</code><br>结果变量</td><td>variable · 必填<br>变量类型：match / match-list</td><td>输出变量必须预声明，类型需与当前节点输出一致。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-match&quot;,
+  &quot;type&quot;: &quot;match&quot;,
+  &quot;target&quot;: {
+    &quot;template&quot;: &quot;entry&quot;
+  },
+  &quot;output&quot;: &quot;candidates&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>selection.order 决定排序，支持置信度、上下、左右；index 从 0 开始。match-list 返回排序后的全部结果，不按 index 截断。</p></article><article class="node-ref" id="node-click"><h4>5. 点击 <code>click</code></h4><p>选择模板或 point 变量作为目标，两者选一。模板可配置候选排序与 index；点击位置结合模板中心和偏移。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>target</code><br>目标</td><td>target · 必填</td><td>模板或 point 变量；所有嵌套参数见 schema<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+  &quot;template&quot;: {
+    &quot;type&quot;: &quot;template&quot;,
+    &quot;required&quot;: false,
+    &quot;description&quot;: &quot;任务 templates 中的模板 ID&quot;
+  },
+  &quot;selection.order&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;default&quot;: &quot;confidence-desc&quot;,
+    &quot;choices&quot;: [
+      &quot;confidence-desc&quot;,
+      &quot;top-to-bottom&quot;,
+      &quot;bottom-to-top&quot;,
+      &quot;left-to-right&quot;,
+      &quot;right-to-left&quot;
+    ],
+    &quot;description&quot;: &quot;多结果排序；match-list 返回全部排序结果&quot;
+  },
+  &quot;selection.index&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;default&quot;: 0,
+    &quot;minimum&quot;: 0,
+    &quot;description&quot;: &quot;从0开始的点击索引；match-list 不截取&quot;
+  },
+  &quot;variable&quot;: {
+    &quot;type&quot;: &quot;variable&quot;,
+    &quot;variable_types&quot;: [
+      &quot;point&quot;
+    ],
+    &quot;description&quot;: &quot;point 变量，与 template 二选一；截图版本过期时拒绝点击&quot;
+  }
+}</code></pre></details></td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-click&quot;,
+  &quot;type&quot;: &quot;click&quot;,
+  &quot;target&quot;: {
+    &quot;template&quot;: &quot;entry&quot;,
+    &quot;selection&quot;: {
+      &quot;index&quot;: 0
+    }
+  }
+}</code></pre><p><b>使用结果与注意事项：</b>本例点击 entry 的第一个候选。confirm 会要求批准；execute 直接执行。不存在目标、过期定位、禁点区或安全校验失败时不应继续盲点。</p></article><article class="node-ref" id="node-swipe"><h4>6. 滑动 <code>swipe</code></h4><p>起点和终点使用 x/y 像素；duration_ms 为正整数毫秒。先确认当前画面，动作后重新验证状态。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>start</code><br>起点</td><td>point · 必填</td><td>屏幕像素起点，必须在 720×1280 内。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+  &quot;x&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 719,
+    &quot;description&quot;: &quot;横坐标（像素）&quot;
+  },
+  &quot;y&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 1279,
+    &quot;description&quot;: &quot;纵坐标（像素）&quot;
+  }
+}</code></pre></details></td></tr><tr><td><code>end</code><br>终点</td><td>point · 必填</td><td>屏幕像素终点，必须在 720×1280 内。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+  &quot;x&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 719,
+    &quot;description&quot;: &quot;横坐标（像素）&quot;
+  },
+  &quot;y&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 1279,
+    &quot;description&quot;: &quot;纵坐标（像素）&quot;
+  }
+}</code></pre></details></td></tr><tr><td><code>duration_ms</code><br>持续毫秒</td><td>integer · 可选<br>省略默认：<code>500</code><br>最小：1</td><td>滑动持续时间，正整数毫秒。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-swipe&quot;,
+  &quot;type&quot;: &quot;swipe&quot;,
+  &quot;start&quot;: {
+    &quot;x&quot;: 350,
+    &quot;y&quot;: 900
+  },
+  &quot;end&quot;: {
+    &quot;x&quot;: 350,
+    &quot;y&quot;: 300
+  }
+}</code></pre><p><b>使用结果与注意事项：</b>本例从 (350,900) 向 (350,300) 滑动，默认 500 ms。固定坐标不是免识别执行的许可，轨迹和禁点区域仍需核对。</p></article><article class="node-ref" id="node-sleep"><h4>7. 延时 <code>sleep</code></h4><p>填写 seconds，允许 0。用于确实需要固定延时的地方。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>seconds</code><br>秒数</td><td>float · 可选<br>省略默认：<code>0</code><br>最小：0</td><td>可中断等待秒数，允许0。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-sleep&quot;,
+  &quot;type&quot;: &quot;sleep&quot;,
+  &quot;seconds&quot;: 1
+}</code></pre><p><b>使用结果与注意事项：</b>本例延时 1 秒。等待页面加载更适合 wait-until；sleep 不会证明目标已经出现。</p></article><article class="node-ref" id="node-assert"><h4>8. 断言 <code>assert</code></h4><p>condition 填布尔表达式；message 可写便于排查的原因。条件为假立即失败，不负责等待。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>condition</code><br>条件</td><td>expression · 必填</td><td>安全表达式 DSL</td></tr><tr><td><code>message</code><br>失败消息</td><td>string · 可选<br>省略默认：<code>&quot;断言失败: {node_id}&quot;</code></td><td>省略为包含节点 ID 的默认消息</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-assert&quot;,
+  &quot;type&quot;: &quot;assert&quot;,
+  &quot;condition&quot;: &quot;contains(\&quot;scene.home\&quot;)&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>本例检查主页识别条件，需要有效 Scene 目录与识别上下文。只想等主页出现时改用 wait-until，并设置超时。</p></article><article class="node-ref" id="node-wait-until"><h4>9. 等待条件 <code>wait-until</code></h4><p>condition 填视觉或变量条件，设置 timeout_seconds 与 poll_interval_seconds。每轮重新观察直到成立或超时。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>condition</code><br>条件</td><td>expression · 必填</td><td>安全表达式 DSL</td></tr><tr><td><code>timeout_seconds</code><br>超时秒数</td><td>float · 可选<br>省略默认：<code>10</code><br>最小：0.01</td><td>等待条件的最大秒数；超时失败，不继续后续动作。</td></tr><tr><td><code>poll_interval_seconds</code><br>轮询间隔</td><td>float · 可选<br>省略默认：<code>0.5</code><br>最小：0.01</td><td>重新截图检查的间隔秒数。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-wait-until&quot;,
+  &quot;type&quot;: &quot;wait-until&quot;,
+  &quot;condition&quot;: &quot;matches(\&quot;entry\&quot;)&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>本例等待 entry 出现；默认最多 10 秒、每 0.5 秒检查。条件超时是失败，不会自动当成 if 的不成立分支。</p></article><article class="node-ref" id="node-if"><h4>10. 条件分支 <code>if</code></h4><p>condition 填布尔表达式，在成立 then 与不成立 else 内分别插入步骤；允许空分支。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>condition</code><br>条件</td><td>expression · 必填</td><td>安全表达式 DSL</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-if&quot;,
+  &quot;type&quot;: &quot;if&quot;,
+  &quot;condition&quot;: &quot;remaining &gt; 0&quot;,
+  &quot;then&quot;: [],
+  &quot;else&quot;: []
+}</code></pre><p><b>使用结果与注意事项：</b>本例 remaining > 0 时执行 then，否则执行 else。示例为空分支占位；不能把 if 当作会反复重试的等待节点。</p></article><article class="node-ref" id="node-while"><h4>11. 条件循环 <code>while</code></h4><p>同时填写 max_iterations 和 max_duration_seconds，在 body 内放每轮操作；条件可省略，省略为 true。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>condition</code><br>条件</td><td>expression · 可选<br>省略默认：<code>&quot;true&quot;</code></td><td>省略等价于 true</td></tr><tr><td><code>max_iterations</code><br>最大迭代</td><td>integer · 必填<br>最小：1</td><td>循环最大迭代数，达到上限且未退出则失败。</td></tr><tr><td><code>max_duration_seconds</code><br>最长秒数</td><td>float · 必填<br>最小：0.01</td><td>循环最大持续秒数，必须与 max_iterations 同时配置。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-while&quot;,
+  &quot;type&quot;: &quot;while&quot;,
+  &quot;max_iterations&quot;: 60,
+  &quot;max_duration_seconds&quot;: 900,
+  &quot;body&quot;: []
+}</code></pre><p><b>使用结果与注意事项：</b>本例最多 60 次、900 秒，但 body 为空。实际业务必须提供正常退出逻辑或 break，否则会触发安全上限失败。</p></article><article class="node-ref" id="node-break"><h4>12. 退出循环 <code>break</code></h4><p>仅在 while 的 body 或其嵌套 if 内添加，无额外参数。</p><p>除通用节点 ID 与展示属性外，无专用参数。</p><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-break&quot;,
+  &quot;type&quot;: &quot;break&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>退出最近所属循环，继续执行循环之后的步骤；不会自动退出外层所有循环。</p></article><article class="node-ref" id="node-continue"><h4>13. 继续循环 <code>continue</code></h4><p>仅在循环内部添加，无额外参数。把需要重新检查的条件 / 识别安排在下一轮开头。</p><p>除通用节点 ID 与展示属性外，无专用参数。</p><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-continue&quot;,
+  &quot;type&quot;: &quot;continue&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>跳过本轮剩余节点，进入最近循环的下一轮；不能用它跳过必须执行的清理或状态校验。</p></article><article class="node-ref" id="node-call-workflow"><h4>14. 调用工作流 <code>call-workflow</code></h4><p>在专用调用表单选择目标任务与工作流，按接口填写 inputs 表达式和 outputs 接收变量。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>task</code><br>目标任务</td><td>string · 可选</td><td>省略为当前任务</td></tr><tr><td><code>workflow</code><br>工作流</td><td>workflow · 必填</td><td>目标任务中的命名工作流；跨任务必须声明接口，禁止递归调用。</td></tr><tr><td><code>inputs</code><br>输入映射</td><td>expression-map · 可选<br>省略默认：<code>{}</code></td><td>函数输入名对应 DSL 表达式。</td></tr><tr><td><code>outputs</code><br>输出映射</td><td>variable-map · 可选<br>省略默认：<code>{}</code></td><td>函数输出名对应已声明且类型兼容的任务变量。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-call-workflow&quot;,
+  &quot;type&quot;: &quot;call-workflow&quot;,
+  &quot;workflow&quot;: &quot;recover-home&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>此目录示例是本地 recover-home 调用，需先创建目标。跨任务传参与旧共享变量差异见 3.5；带接口子函数只接受成功类返回，waiting / failed 等不会作为普通结果继续。</p></article><article class="node-ref" id="node-call"><h4>15. 视觉扩展 <code>call</code></h4><p>先确认“辅助信息”中存在已注册只读视觉函数，再按其签名填输入与输出变量映射。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>function</code><br>函数</td><td>vision-function · 必填</td><td>当前任务已注册的只读视觉函数 ID，不接受模块路径或代码。</td></tr><tr><td><code>inputs</code><br>输入映射</td><td>expression-map · 可选<br>省略默认：<code>{}</code></td><td>函数输入名对应 DSL 表达式。</td></tr><tr><td><code>outputs</code><br>输出映射</td><td>variable-map · 可选<br>省略默认：<code>{}</code></td><td>函数输出名对应已声明且类型兼容的任务变量。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-call&quot;,
+  &quot;type&quot;: &quot;call&quot;,
+  &quot;function&quot;: &quot;locate-target&quot;,
+  &quot;inputs&quot;: {},
+  &quot;outputs&quot;: {
+    &quot;point&quot;: &quot;target_point&quot;
+  }
+}</code></pre><p><b>使用结果与注意事项：</b>locate-target 是示例函数名，不保证你的注册表已有该项。这里不能填写 Python 模块路径或任意代码；无可用函数时不要创建虚假调用。</p></article><article class="node-ref" id="node-return"><h4>16. 返回 <code>return</code></h4><p>使用结构化 value，选择任务状态，必要时填消息和 waiting 的重试秒数表达式。函数通过 value.outputs 返回字段。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>value</code><br>返回值</td><td>return-value · 可选<br>省略默认：<code>{&quot;status&quot;:&quot;success&quot;}</code></td><td>set 使用 DSL 表达式；return 使用结构化任务结果。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+  &quot;outputs&quot;: {
+    &quot;type&quot;: &quot;expression-map&quot;,
+    &quot;description&quot;: &quot;函数返回字段的表达式映射&quot;
+  },
+  &quot;status&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;default&quot;: &quot;success&quot;,
+    &quot;choices&quot;: [
+      &quot;success&quot;,
+      &quot;completed&quot;,
+      &quot;waiting&quot;,
+      &quot;skipped&quot;,
+      &quot;failed&quot;
+    ],
+    &quot;description&quot;: &quot;completed 标记完成；waiting 重新排队&quot;
+  },
+  &quot;retry_after_seconds&quot;: {
+    &quot;type&quot;: &quot;expression&quot;,
+    &quot;description&quot;: &quot;waiting 重试秒数的 DSL 表达式，可省略&quot;
+  },
+  &quot;message&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;default&quot;: &quot;&quot;,
+    &quot;description&quot;: &quot;结果说明&quot;
+  }
+}</code></pre></details></td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-return&quot;,
+  &quot;type&quot;: &quot;return&quot;,
+  &quot;value&quot;: {
+    &quot;status&quot;: &quot;waiting&quot;,
+    &quot;retry_after_seconds&quot;: &quot;60&quot;
+  }
+}</code></pre><p><b>使用结果与注意事项：</b>普通旧工作流中的 return 结束任务；显式接口函数中的 return 返回当前函数。success / completed、waiting、skipped、failed 的任务结果由运行 / 调度处理，不代表设备已回到主页。</p></article><article class="node-ref" id="node-fail"><h4>17. 失败 <code>fail</code></h4><p>message 填清楚失败原因，如“剩余次数识别不可靠”。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>message</code><br>失败消息</td><td>string · 可选<br>省略默认：<code>&quot;节点 {node_id} 主动失败&quot;</code></td><td>省略为包含节点 ID 的默认消息</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-fail&quot;,
+  &quot;type&quot;: &quot;fail&quot;,
+  &quot;message&quot;: &quot;任务条件不满足&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>主动失败并终止当前路径。用于安全条件不足时停下，不会自动重试当前节点；是否再次调度由方案决定。</p></article><article class="node-ref" id="node-noop"><h4>18. 空操作 <code>noop</code></h4><p>没有业务参数，用作占位、断点锚点或无动作的流程验证。</p><p>除通用节点 ID 与展示属性外，无专用参数。</p><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+  &quot;id&quot;: &quot;example-noop&quot;,
+  &quot;type&quot;: &quot;noop&quot;
+}</code></pre><p><b>使用结果与注意事项：</b>不发送动作，也不做识别。空操作执行成功不能证明页面、素材或主页恢复正确。</p></article><h3 id="scene-route">3.11 Scene 设置与返回流程</h3>
+<figure><button class="image-button" type="button" aria-label="放大 Scene 配置截图"><img src="user-guide-images/04-scene.png" alt="工作流编辑器中的 Scene 设置，包含只读 ID、名称、父 Scene、返回绑定和识别锚点" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 04</b> Scene 配置使用独立的返回流程文档。通过编辑器“类型：Scene → 已有文档 → 命名工作流”直接使用共享画布，不必手工编辑 YAML。</figcaption></figure>
+<p><strong>Scene 是可识别的页面状态，返回流程是从该状态回到父 Scene 的操作。</strong>主页使用 <code>scene.home</code>；非主页应显式填写父 Scene 和返回流程。点号命名本身不会自动建立父子关系。</p>
+<div class="table-wrap"><table><thead><tr><th>控件 / 概念</th><th>具体操作</th></tr></thead><tbody>
+<tr><td>选择 Scene</td><td>在编辑器顶部选择 Scene 类型与已存在文档；新场景使用“创建文档”表单。</td></tr>
+<tr><td>完整 Scene ID</td><td>例如 <code>scene.home.dungeon</code>；它映射到 Scene 根目录下 <code>home/dungeon</code>，不是 task 目录。</td></tr>
+<tr><td>父 Scene ID（根留空）</td><td>在下拉选择父场景，自身与后代不提供选择，后端再次检查成环。主页禁用此项。</td></tr>
+<tr><td>返回工作流（可选）</td><td>从该 Scene 已存在的命名工作流中选择。留空可暂存草稿，但非主页草稿不能用于正式自动化闭环。</td></tr>
+<tr><td>识别锚点 / Scene 设置保存</td><td>勾选该 Scene 的素材明确绑定，显示图片、阈值与区域；取消勾选移除绑定。“预览 Scene 设置 → 确认保存 Scene 设置”可独立保存名称、父节点或清空返回绑定，无须截图。移除最后一个锚点成为草稿。</td></tr>
+<tr><td>校验返回路径</td><td>静态校验整个 Scene 目录：锚点、父节点、路线引用及非空流程等。某个其他 Scene 的草稿也可能使校验失败。</td></tr>
+</tbody></table></div>
+<h4 id="scene-create">新建 Scene 的完整顺序</h4>
+<ol><li>到工作流编辑器点“创建文档”，类型选 Scene，填 scene.home.daily 和名称。立即建立不完整草稿，不需要截图。</li><li>保留 main 或新增 back-home，在 Scene 设置选父 scene.home；不确定返回名时先留空。</li><li>到任务与素材，所属类型和文档保持该 Scene。scene-anchor 采集页面标识；scene-template 采集返回按钮。分别预览保存，不自动绑定。</li><li>返回工作流编辑器，在 Scene 设置勾选识别锚点。用共享画布构建 back-home：点击所属返回模板 → 等待父 Scene 出现；顶部校验保存流程。</li><li>在 Scene 设置选择 back-home，预览并确认保存设置。名称、父关系、返回绑定与锚点可以独立调整；ID 只读。清空返回绑定会保留流程内容，但成为草稿。</li><li>校验返回路径，处理整个目录中的缺锚点、空路线或错误关系。单独调试验证动作后，再执行完整任务的主页闭环。</li></ol>
+<div class="diagram"><svg viewBox="0 0 820 190" role="img" aria-labelledby="scene-diagram-title"><title id="scene-diagram-title">Scene 返回路径示意：副本结算到副本大厅，再到主页，每次动作后重新识别父场景</title><defs><marker id="scene-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#507680"/></marker></defs><rect x="10" y="40" width="224" height="72" rx="6" fill="#edf4f3" stroke="#75a6a0"/><text x="122" y="70" text-anchor="middle">副本结算 Scene</text><text x="122" y="95" text-anchor="middle" fill="#59727c">识别当前锚点</text><path d="M234 76H297" stroke="#507680" stroke-width="2" marker-end="url(#scene-arrow)"/><rect x="307" y="40" width="200" height="72" rx="6" fill="#edf4f3" stroke="#75a6a0"/><text x="407" y="70" text-anchor="middle">父 Scene：副本大厅</text><text x="407" y="95" text-anchor="middle" fill="#59727c">返回流程后重新确认</text><path d="M507 76H570" stroke="#507680" stroke-width="2" marker-end="url(#scene-arrow)"/><rect x="580" y="40" width="224" height="72" rx="6" fill="#e1eeea" stroke="#448b7f"/><text x="692" y="70" text-anchor="middle">scene.home</text><text x="692" y="95" text-anchor="middle" fill="#59727c">识别到主页才算闭环</text><text x="410" y="154" text-anchor="middle" fill="#59727c">概念示意；每一段都需要你实际搭建并验证返回工作流</text></svg></div>
+<div class="warning"><strong>静态路径有效 ≠ 设备已经回到主页</strong><p>完整任务的返回闭环会重新识别页面并验证父关系；未知页面、错误父关系或恢复失败会阻止后续安全执行。dry-run 不会实际点击返回，因此不能把 dry-run 的流程通过当成实际归家成功。单独调试工作流也不会自动替你执行完整任务主页闭环。</p></div>
+</section>
+
+<section class="chapter" id="recognize" aria-labelledby="recognize-title">
+<div class="chapter-head"><span class="chapter-number">04</span><h2 id="recognize-title">模板识别</h2></div>
+<p class="goal">用途：在不执行点击的情况下试验模板阈值和搜索区域，观察误检、漏检与定位中心，再决定是否写回任务。</p>
+<div class="chapter-links"><a href="#recognize-controls">图片与参数</a><a href="#recognize-result">读懂结果</a><a href="#recognize-example">实验与保存</a></div>
+<figure><button class="image-button" type="button" aria-label="放大模板识别截图"><img src="user-guide-images/08-recognize.png" alt="模板识别界面：单模板 entry、临时阈值、像素搜索区域、实验按钮及匹配结果图" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 08</b> entry 是合成纹理。绿色框表示候选，红色中心表示定位点；实际游戏素材也应检查其是否落在预期目标上。</figcaption></figure>
+<h3 id="recognize-controls">4.1 输入图片与临时参数</h3>
+<div class="table-wrap"><table><thead><tr><th>控件</th><th>怎么操作</th><th>结果 / 限制</th></tr></thead><tbody>
+<tr><td>本地图片（不选则使用 ADB）</td><td>选择已有截图作离线实验；未选择时使用设备截图。</td><td>实验图不会自动变成任务模板。要采集素材应使用上一模块。</td></tr>
+<tr><td>改用当前 ADB 截图</td><td>清除已选本地图片。</td><td>后续识别重新用当前设备画面，不是继续试验旧本地图。</td></tr>
+<tr><td>模板：全部</td><td>对当前任务全部模板使用其已保存参数。</td><td>适合总览；不会把某一模板的临时阈值统一套给所有模板。</td></tr>
+<tr><td>模板：单个 ID</td><td>选择如 entry，显示该模板的阈值 / 区域实验字段。</td><td>是任务已登记模板，不是任意路径输入。</td></tr>
+<tr><td>临时 threshold</td><td>输入 0–1 数值，逐次试验。</td><td>更低可能增加误检；不能只追求“有匹配”。</td></tr>
+<tr><td>临时 region</td><td>JSON 像素矩形 <code>{"x":90,"y":90,"width":110,"height":70}</code>；<code>null</code> 表示全图。</td><td>width / height 为尺寸，整体不能越过屏幕边界。</td></tr>
+<tr><td>执行模板识别</td><td>对所选图和参数执行匹配，显示图像与 JSON。</td><td>只读识别，不发送点击或保存实验参数。</td></tr>
+<tr><td>识别场景路径</td><td>使用 Scene 目录识别当前图中的场景信息。</td><td>不是运行 Scene 返回流程，也不是确认已经完成回主页动作。</td></tr>
+</tbody></table></div>
+<div class="note"><strong>当前使用范围</strong><p>这个页面以普通任务模板为入口；Scene 返回流程有自己的文档与素材归属，不要把 Scene 文档 ID 当作普通任务 ID 在此试验。Scene 的状态识别用“识别场景路径”，路线动作通过 Scene 编辑与单独调试验证。</p></div>
+<h3 id="recognize-result">4.2 读懂识别图与 JSON</h3>
+<div class="table-wrap"><table><thead><tr><th>显示内容</th><th>含义</th><th>怎么用</th></tr></thead><tbody>
+<tr><td>蓝色区域</td><td>搜索范围。</td><td>目标不在范围内时，降低阈值也解决不了漏检。</td></tr>
+<tr><td>绿色候选 / 红色中心</td><td>匹配到的矩形和中心位置。</td><td>确认没有把相邻按钮、相似装饰当成目标。点击偏移另需核对。</td></tr>
+<tr><td>matches → 模板 ID</td><td>候选列表，含 confidence、center、rectangle、index。</td><td>有多个结果时，明确选择排序与索引；不能默认第 0 个永远是你想点的。</td></tr>
+<tr><td>diagnostics</td><td>数量、最佳置信度、实际阈值、搜索区域。</td><td>区分未命中、低置信度、区域不对等原因。</td></tr>
+</tbody></table></div>
+<h3 id="recognize-example">4.3 示例：缩小搜索范围后保存</h3>
+<ol><li>选择任务模板 entry，使用一张目标可见截图。先用其保存参数匹配，记录候选数量。</li><li>修改 region 为只含目标所在区域的矩形；再次识别，确认目标仍被命中。</li><li>换一张目标不在的截图，确保没有误命中。不要仅凭一张正样本确定阈值。</li><li>点击“应用到任务：预览差异”，检查只修改了预期模板的 threshold / region。</li><li>点击“确认写入实验参数”，或“取消”。确认后需要在编辑器重新加载保存的定义；修改不自动进入已启动的调试快照。</li></ol>
+<p><b>预期结果：</b>任务模板定义更新，原 PNG 不被识别实验替换；实验截图也不会被登记成素材。版本冲突时重新加载后再预览，避免覆盖其他编辑。</p>
+</section>
+
+<section class="chapter" id="debug" aria-labelledby="debug-title">
+<div class="chapter-head"><span class="chapter-number">05</span><h2 id="debug-title">运行与调试</h2></div>
+<p class="goal">用途：运行保存的流程，在节点前设置断点，检查变量、调用栈、截图和动作确认；定位函数与嵌套弹窗中的问题。</p>
+<div class="chapter-links"><a href="#debug-start">启动配置</a><a href="#debug-control">断点与控制</a><a href="#debug-view">画布与快照</a><a href="#debug-background">切换模块</a><a href="#debug-example">完整示例</a></div>
+<figure><button class="image-button" type="button" aria-label="放大运行与调试截图"><img src="user-guide-images/09-debug.png" alt="运行与调试界面：dry-run、业务参数、断点输入、运行版本切换和共享画布" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 09</b> caller 调用 shared 的计算流程。运行后 answer 从 0 变为 2；图中没有真实设备动作。断点和状态通过独立徽标显示。</figcaption></figure>
+<h3 id="debug-start">5.1 选择运行范围、参数与模式</h3>
+<div class="table-wrap"><table><thead><tr><th>模式</th><th>会做什么</th><th>适合什么时候</th></tr></thead><tbody>
+<tr><td>dry-run</td><td>不实际发送点击 / 滑动；仍可读取截图、执行识别、条件、等待和计算，因此可能失败。</td><td>检查结构、表达式、传参和当前画面条件。不能证明动作正确，也不能证明完成主页恢复。</td></tr>
+<tr><td>confirm</td><td>真实动作前要求人工确认；应阅读提示及截图 / 轨迹后批准或拒绝。</td><td>首次调试点击、滑动、购买等高风险步骤。</td></tr>
+<tr><td>execute</td><td>批准启动后自动执行真实设备动作。</td><td>仅在流程已验证后使用。任务与设备授权信息自动带入并只读显示，但仍需主动点击“启动”。</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>启动项</th><th>怎么选</th><th>注意</th></tr></thead><tbody>
+<tr><td>当前任务与命名工作流</td><td>顶部选择任务；从编辑器“调试当前工作流”可以直接带入指定流程。</td><td>启动读取保存版本；先保存编辑器草稿。</td></tr>
+<tr><td>仅调试当前工作流</td><td>勾选后只调入口工作流，不跑完整任务主页闭环。</td><td>验证完整任务要选 main 并取消勾选。非 main 入口本身就是直接调试，不能靠取消勾选将它当作完整任务。</td></tr>
+<tr><td>函数输入</td><td>直接调试有接口的工作流时，按声明提供输入值。</td><td>无默认的输入必须填写，类型需匹配；这是被调用函数入参，不是调用方表达式。</td></tr>
+<tr><td>本次业务参数</td><td>按任务公开字段选择值，如经验药水等级 1 / 2 / 3。</td><td>只用于本次启动，不修改任务变量定义默认值。</td></tr>
+<tr><td>本次启用弹窗</td><td>勾选已保存、希望这次监测的弹窗类型。</td><td>不是所有已定义弹窗都自动启用；首次测试只选与当前场景相关的项。</td></tr>
+<tr><td>execute 只读授权信息</td><td>核对当前任务与设备，阅读警告。</td><td>设备信息未取得时不能启动；后端仍验证任务 / 序列号一致性，选模式本身不会运行。</td></tr>
+</tbody></table></div>
+<h3 id="debug-control">5.2 断点、单步、暂停和安全停止</h3>
+<div class="table-wrap"><table><thead><tr><th>控件</th><th>行为</th><th>典型操作</th></tr></thead><tbody>
+<tr><td>断点节点ID</td><td>填写节点 ID，多个用逗号分隔；也可点击画布节点设置 / 取消。</td><td><code>read-count,call-shared</code>。断点在节点执行前暂停，不是已经执行完才停。</td></tr>
+<tr><td>启动</td><td>校验保存定义、输入和设备占用，创建新运行会话。</td><td>暂停时不要点启动来“继续”；用继续或单步。同一设备不允许再开另一个执行作业。</td></tr>
+<tr><td>单步</td><td>释放当前暂停，执行到下一节点检查点再次暂停。</td><td>遇到函数或控制结构时观察当前调用帧，不保证一次按钮就完成整个子工作流。</td></tr>
+<tr><td>继续</td><td>恢复执行，直到新断点、人工确认、失败或结束。</td><td>需要看某个结果时，提前在其后续节点设置断点。</td></tr>
+<tr><td>请求暂停</td><td>请求在下一个节点检查点暂停。</td><td>不承诺立即打断正在执行的点击或等待节点；等待页面到达检查点后再操作。</td></tr>
+<tr><td>安全停止</td><td>发出停止信号，解除暂停 / 未决确认并结束会话。</td><td>不是“回主页”按钮，也不会为收尾盲目点击。停止后不能从失败点或停止点直接复活执行。</td></tr>
+</tbody></table></div>
+<h4 id="debug-confirm">人工确认与场景选择</h4>
+<p>confirm 模式的确认面板显示拟执行动作或待选择的 Scene。检查目标、坐标、轨迹与禁点区域后再“确认执行”；不确定时“拒绝”。多候选场景要结合实际截图选择，不要只看最高分。确认存在超时取消机制（当前默认 120 秒），离开页面不会自动替你同意。</p>
+<h3 id="debug-view">5.3 阅读共享画布、调用栈与运行现场</h3>
+<div class="table-wrap"><table><thead><tr><th>区域</th><th>用法与实际含义</th></tr></thead><tbody>
+<tr><td>调试画布</td><td>复用编辑器的节点形状、字体、分类色、结构投影和连线。只读：没有新增 / 删除 / 拖动改流程，点击节点用于断点；收起结构、折叠详情、聚焦仍可用于阅读。</td></tr>
+<tr><td>命名工作流与聚焦调试结构</td><td>切换所查看的保存流程或内部 then / else / body；只是改变视图，不能更换正在运行的执行位置。</td></tr>
+<tr><td>定位当前节点</td><td>定位最新执行位置并展开祖先结构。普通状态刷新不主动重新 fit 整图。</td></tr>
+<tr><td>展开 / 折叠全部详情</td><td>调整当前命名工作流详情显示，不会更改 YAML，也不等于收起控制结构。</td></tr>
+<tr><td>运行快照与调用栈按钮</td><td>切换任务的“启动版本”，或点击帧按钮跳到调用中的工作流。跨任务函数与弹窗处理流程按实际归属展示。</td></tr>
+<tr><td>最近运行截图</td><td>显示最近事件截图及定位框 / 点 / 滑动线 / 禁点区域，不是实时视频。</td></tr>
+<tr><td>处理栈</td><td>查看当前任务和嵌套弹窗 ID 的层次，如 task → A → B。</td></tr>
+<tr><td>调用栈 / 变量 / 等待与循环</td><td>读取 JSON 中 call_stack、variables、waiting、loop、ocr、error、result。被调函数帧变量与调用任务变量要分开判断。</td></tr>
+<tr><td>最近100条事件</td><td>展开查看当前页面接收的近期事件；截图事件简化为版本信息，图像看上方最近截图。</td></tr>
+</tbody></table></div>
+<div class="note"><strong>运行版本固定在启动时</strong><p>调试期间保存任务不意味着运行画布应该改成新流程。启动版本用于保证“看到的执行图”与本次运行一致；需要测试新流程、新模板定义或新阈值时，结束旧会话后重新启动。</p></div>
+<h3 id="debug-background">5.4 中途去素材页，再回来</h3>
+<ol><li>若正在执行，先“请求暂停”，等待状态真正变为 paused；此时变量与执行位置保留。</li><li>切换到“任务与素材”截图或采集。工作台内模块切换保留连接，运行不会因为离开调试页面而自动停止；已暂停的任务保持暂停。</li><li>其他模块中的全局调试状态条提供“返回调试”。当前状态条不是全功能控制台，暂停 / 停止仍到调试页操作。</li><li>回到调试，检查当前会话、调用栈与变量。若仅查看素材而没有更改本次依赖，可继续原会话。</li><li>当前会话持有的资源即使暂停也受保护：不能原地重采、改阈值、改名或删除。无关素材及纯显示名称不受运行占用影响；替换本次资源需要安全停止后维护，再重启验证。当前没有可用的“重新加载模板”操作，不能保证中途读入这些新定义。</li></ol>
+<div class="warning"><strong>保留范围与当前限制</strong><p>此能力只覆盖同一工作台会话内部导航。浏览器刷新 / 关闭、真正断连、后端重启不承诺恢复；最近 100 条事件也不是离页期间的完整可靠审计记录。换选任务不会把活动会话改成那个新任务；不要混淆顶部当前文档与状态条中的运行所属任务。模块自身未保存的素材 / 调度表单草稿也不因此获得自动保存。</p></div>
+<h3 id="debug-example">5.5 示例：验证函数参数，查看返回值</h3>
+<ol><li>按 <a href="#editor-functions">3.5</a> 保存 shared-guide 与 caller-guide。</li><li>在 caller-guide 调试页选择 main，勾选仅调试当前工作流，模式 dry-run，经验药水等级选 2。</li><li>断点填写 <code>call-shared,after-call</code>，点击启动。到 call-shared 时检查 purchase_exp_up_level 为 2。</li><li>点击单步，通过帧按钮查看 shared-guide / calculate，检查输入 level 为 2。</li><li>继续到 after-call，查看调用方 answer 为 3。切一次模块再返回，确认仍是原会话位置。</li><li>继续到结束，或安全停止。这个示例验证函数语义，没有验证任何实际设备动作。</li></ol>
+<p>真实动作流程建议按“识别实验 → dry-run → confirm → execute”逐步验证。遇到错误先看 node ID 与 error，再去日志与失败现场，不要反复点启动掩盖问题。</p>
+</section>
+
+<section class="chapter" id="scheduler" aria-labelledby="scheduler-title">
+<div class="chapter-head"><span class="chapter-number">06</span><h2 id="scheduler-title">调度中心</h2></div>
+<p class="goal">用途：勾选本轮需要的任务、排列顺序、设定每个任务的业务参数与弹窗权限，再启动整套自动化方案。</p>
+<div class="chapter-links"><a href="#profile-editor">执行方案</a><a href="#profile-run">启动与暂停</a><a href="#profile-example">编排示例</a><a href="#popup-setup">弹窗配置</a><a href="#popup-nesting">嵌套与恢复</a></div>
+<figure><button class="image-button" type="button" aria-label="放大调度中心截图"><img src="user-guide-images/10-scheduler.png" alt="调度中心的执行方案选择、任务勾选、上下移动、参数分组与方案白名单" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 10</b> 任务是否执行由方案勾选决定，不由顶部当前编辑任务决定。各任务展开“业务参数与弹窗”后分别配置。</figcaption></figure>
+<h3 id="profile-editor">6.1 创建并保存执行方案</h3><p>操作顺序：选择或新建方案 → 勾选任务、调整顺序与参数 → 预览并确认保存 → 在下方“运行已保存方案”启动。每个配置字段旁的小圆问号可点击查看用途与填写示例；Esc 或点击外部关闭，不会修改配置。</p><p>任务清单逐项加载：某个任务 YAML 非法或版本不受支持时，该任务显示 ID 与具体错误，其他正常任务仍可勾选和保存。已有方案引用的异常任务不会被静默移除，可以取消勾选，修复后重新进入调度中心读取。整个目录读取失败时会显示“重试读取任务”，而不会假装是空任务清单。</p>
+<div class="table-wrap"><table><thead><tr><th>控件</th><th>怎么用</th><th>结果 / 注意</th></tr></thead><tbody>
+<tr><td>编辑执行方案</td><td>选择现有 profile。</td><td>编辑的是任务列表组合，顶部任务选择器不是方案切换器。</td></tr>
+<tr><td>新方案 ID / 新增单轮方案</td><td>输入如 <code>daily-morning</code>，点击创建。</td><td>得到 once 模式草稿，尚未保存到磁盘。</td></tr>
+<tr><td>方案执行模式</td><td>选择“顺序执行一轮”或“持续轮次（失败冷却）”。</td><td>once 完成一轮；显式 continuous 可持续开始新轮次。旧省略 mode 的配置有兼容行为，不宜直接等同于新持续轮次方案。</td></tr>
+<tr><td>任务复选框</td><td>只勾选本次需要的任务。</td><td>公共函数任务通常只作为调用依赖，不必同时勾成独立业务任务。</td></tr>
+<tr><td>上移 / 下移</td><td>调整所选任务在列表中的先后顺序。</td><td>保存 order 决定执行顺序；显示在列表里但未勾选的任务不因此执行。</td></tr>
+<tr><td>业务参数与弹窗</td><td>展开任务项，填写任务公开的参数，如药水等级。</td><td>这些值保存到该方案。当前没有额外的一套“仅本次启动覆盖参数”表单。</td></tr>
+<tr><td>允许弹窗</td><td>逗号分隔填该任务允许处理的弹窗 ID。</td><td>必须在方案白名单范围内；空列表表示不启用，不是自动启用所有。</td></tr>
+<tr><td>方案弹窗白名单</td><td>填整个方案允许的弹窗 ID。</td><td>如 <code>network-retry,close-notice</code>；定义必须已经保存且有效。</td></tr>
+<tr><td>校验并预览执行方案</td><td>检查生成的方案 YAML。</td><td>同时检查任务、参数、依赖与权限错误；编辑后重新预览。</td></tr>
+<tr><td>确认保存执行方案</td><td>提交已校验版本。</td><td>与顶部任务保存无关。未点该按钮，下面“启动 / 恢复”读取的仍是旧方案。</td></tr>
+</tbody></table></div>
+<h4 id="scheduled-file">已有定时任务如何处理？</h4>
+<p><strong>配置文件操作：</strong>后端支持 scheduled 时间窗口，但当前图形界面没有“新增时间窗口 / 星期”编辑器。需要在实际 automation 配置文件中维护，再重新读取和校验；不要把“持续轮次”当成每天某时启动。窗口使用 HH:MM，星期 1–7 对应周一到周日，当前不使用跨午夜窗口；同一窗口不会因轮询反复执行。错过窗口、绝对任务截止时间等行为需要结合运行诊断判断，不能承诺任意时刻暂停后都能补跑。</p>
+<h3 id="profile-run">6.2 启动、恢复、安全暂停与停止</h3>
+<div class="table-wrap"><table><thead><tr><th>控件 / 状态</th><th>行为</th><th>使用要点</th></tr></thead><tbody>
+<tr><td>运行方案 ID</td><td>下方运行控制选择要启动的已保存方案 ID。</td><td>上方选方案会同步此字段；仍应在启动前核对。</td></tr>
+<tr><td>执行模式</td><td>dry-run / confirm / execute。</td><td>含义与调试一致，但 execute 授权界面不同。</td></tr>
+<tr><td>调度配置授权 / 设备授权</td><td>execute 下仍需手动输入当前 profile 与设备序列号。</td><td>本模块没有改为调试页那样自动只读带入；启动请求仍做一致性校验。</td></tr>
+<tr><td>启动 / 恢复</td><td>检查定义、Scene 返回路径、参数、依赖和设备占用后启动方案。</td><td>同一设备已有交互调试时先结束或停止它。非法路线草稿可能阻止启动。</td></tr>
+<tr><td>安全暂停</td><td>停止当前调度执行并进入 paused 状态。</td><td>不是调试器的节点暂停；不保留可原地继续的调用栈，恢复不能承诺从某节点接着跑。</td></tr>
+<tr><td>停止</td><td>结束调度运行。</td><td>不是自动回主页动作。再次启动是按保存方案重新运行，而非失败节点复活。</td></tr>
+<tr><td>调度操作确认</td><td>confirm 模式批准 / 拒绝拟执行动作，或选择 Scene 候选。</td><td>拒绝、超时会影响当前执行，不会自动同意；必要时返回该页面处理。</td></tr>
+<tr><td>任务状态表</td><td>查看任务状态与最近错误。</td><td>没看到行不代表任务都成功，可能尚未启动或未进入任务。</td></tr>
+<tr><td>运行诊断</td><td>展开完整调度状态、计划与确认等诊断信息。</td><td>看 profile、任务、错误及轮次，不只看一个总状态字符串。</td></tr>
+</tbody></table></div>
+<div class="warning"><strong>两种“暂停”不能混用</strong><p>运行与调试的暂停保留节点调用位置；调度中心的安全暂停会停止活动任务。想在某节点检查变量，用交互调试；想暂时停止整套自动任务，用调度安全暂停。</p></div>
+<h3 id="profile-example">6.3 示例：经验本 → 坐骑本 → 金币本</h3>
+<ol><li>先分别完成三个任务的 main 调试与主页返回校验，给经验本公开药水等级变量。</li><li>新建 <code>daily-morning</code>，模式“顺序执行一轮”。</li><li>只勾选经验本、坐骑本、金币本，用上移 / 下移排列顺序。不要额外勾选只负责公共函数的任务。</li><li>展开经验本的业务参数，选药水等级 2；为其他任务填各自参数。</li><li>如需要弹窗处理，先完成下一节的定义保存，再填方案白名单与各任务允许项。</li><li>校验并预览 → 核对顺序、参数、模式 → 确认保存。</li><li>下方核对 profile，先用 dry-run 检查，再用 confirm 逐步验证真实动作与主页闭环；确认稳定后才用 execute。</li></ol>
+<p><b>预期结果：</b>按勾选顺序执行，每个任务使用自己的参数；任务间需要确认主页闭环。单轮失败会记录并按恢复规则处理，不能保证失败后无条件执行下一个任务；主页无法安全恢复时应停下排查。</p>
+<h3 id="popup-setup">6.4 为每类异常弹窗配置唯一检测入口</h3>
+<figure><button class="image-button" type="button" aria-label="放大嵌套弹窗配置截图"><img src="user-guide-images/11-popup.png" alt="嵌套弹窗定义表单：处理任务与工作流、稳定命中、冷却、单类和整链超时、深度、优先级" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真草稿</span><b>图 11</b> e2e-popup 为临时仿真定义，展示入口素材、共享处理流程与各项保护参数。每个字段的问号均提供说明和示例；保存定义后仍需加入方案与任务白名单才会启用。</figcaption></figure>
+<p>系统采用“后台检测、当前执行线程处理动作”。检测线程不同时抢设备点击；在安全检查点进入处理流程，处理完成后恢复被中断的位置。</p>
+<div class="table-wrap"><table><thead><tr><th>字段 / 操作</th><th>怎么填</th><th>默认 / 范围与意义</th></tr></thead><tbody>
+<tr><td>现有弹窗</td><td>选择已保存定义进行编辑。</td><td>修改后需重新预览确认保存。</td></tr>
+<tr><td>新弹窗 ID / 创建定义草稿</td><td>如 <code>network-retry</code>，小写字母、数字、连字符。</td><td>创建草稿不等于立即启用监测。</td></tr>
+<tr><td>上传入口模板</td><td>上传能够唯一识别此类弹窗的 PNG / JPEG 小图。</td><td>不超过 720 × 1280，转换为弹窗目录内 PNG。上传图片本身会写素材文件，不等待定义确认。</td></tr>
+<tr><td>入口检测素材</td><td>弹窗目录内 PNG 的相对路径，上传后会带入。</td><td>是弹窗识别入口，不是处理任务的点击模板；不得越出定义目录。</td></tr>
+<tr><td>检测阈值</td><td>0–1，初始 0.9。</td><td>用弹窗出现 / 消失、相似弹窗截图测试，避免错误中断正常流程。</td></tr>
+<tr><td>检测区域</td><td>像素矩形 JSON，留空 / null 为全图。</td><td>例如 <code>{"x":80,"y":300,"width":560,"height":600}</code>。</td></tr>
+<tr><td>处理任务 / 处理工作流</td><td>选择已经保存的解除流程。</td><td>素材和变量属于处理任务；此表单当前没有额外的 handler 输入映射，带接口处理函数的必需输入需有默认值。</td></tr>
+<tr><td>稳定命中次数</td><td>默认 2，整数 1–100。</td><td>连续稳定观察后才作为候选，抑制闪帧误触发。</td></tr>
+<tr><td>重触发冷却秒数</td><td>默认 1，可为 0。</td><td>同类型刚处理完不要马上因残留画面重复进入。</td></tr>
+<tr><td>单类处理上限秒数</td><td>默认 60，必须大于 0。</td><td>限制一次处理流程，不能用无界等待卡住整套自动化。</td></tr>
+<tr><td>整链上限秒数</td><td>默认 180，必须大于 0。</td><td>限制包含嵌套处理的整条链，防止一直出现新弹窗而永远不回主任务。</td></tr>
+<tr><td>最大嵌套深度</td><td>默认 8，整数 1–16。</td><td>不是无限递归。超过约束会停止并报错，而不是无条件继续压栈。</td></tr>
+<tr><td>同批优先级</td><td>默认 1000，数值越高同批越先处理。</td><td>不能把优先级理解为任意时刻强行打断设备动作；仍遵循事件批次与安全检查点。</td></tr>
+<tr><td>校验并预览 / 确认保存弹窗定义</td><td>检查完整定义及 handler 依赖，然后提交。</td><td>与顶部任务保存不同。先保存处理流程，才能让定义引用它。</td></tr>
+<tr><td>进入处理流程调试</td><td>跳到所选任务 / 工作流的独立调试入口。</td><td>用于验证解除步骤，不自动证明检测阈值或弹窗白名单已正确配置。</td></tr>
+</tbody></table></div>
+<h4 id="popup-example">示例：网络重试弹窗</h4>
+<ol><li>在普通处理任务中建立 <code>retry-network</code> 工作流：确认网络弹窗出现 → 点击它自己的重试按钮模板 → 等待弹窗消失。避免只 click 一下就返回。</li><li>保存并单独 confirm 调试该处理流程。若使用显式接口，确保没有缺少默认值的必填输入。</li><li>在“嵌套弹窗处理配置”新建 <code>network-retry</code>，上传该弹窗独有标题 / 图标作为入口模板。</li><li>选择处理任务与 <code>retry-network</code>，设置区域、阈值及超时，预览并保存。</li><li>交互调试时勾选“本次启用弹窗”中的 network-retry；调度时把它加入方案白名单，并加入相应任务的允许弹窗列表。</li><li>观察处理栈、handler 节点及恢复位置。错误弹窗或同类残留应不引发失控重复点击。</li></ol>
+<h3 id="popup-nesting">6.5 弹窗中再出现弹窗：如何恢复</h3>
+<div class="diagram"><svg viewBox="0 0 820 310" role="img" aria-labelledby="popup-diagram-title"><title id="popup-diagram-title">嵌套弹窗示意：主任务暂停，执行 A1，进入 B4 B5 B6，再恢复 A2 A3，最后恢复主任务</title><defs><marker id="popup-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#517582"/></marker></defs><text x="15" y="35" fill="#486671">主任务</text><text x="15" y="135" fill="#486671">弹窗 A</text><text x="15" y="235" fill="#486671">弹窗 B</text><path d="M110 50H210V150H300V250H490V150H640V50H785" fill="none" stroke="#517582" stroke-width="2" marker-end="url(#popup-arrow)"/><g fill="#e4eeeb" stroke="#7ca69e"><rect x="110" y="29" width="90" height="42" rx="5"/><rect x="215" y="129" width="76" height="42" rx="5"/><rect x="314" y="229" width="163" height="42" rx="5"/><rect x="507" y="129" width="115" height="42" rx="5"/><rect x="662" y="29" width="114" height="42" rx="5"/></g><g text-anchor="middle" fill="#253e49"><text x="155" y="56">执行中</text><text x="253" y="156">1</text><text x="395" y="256">4 → 5 → 6</text><text x="564" y="156">2 → 3</text><text x="719" y="56">恢复原位置</text></g><text x="222" y="96" fill="#a66823">发现 A</text><text x="310" y="195" fill="#a66823">发现 B</text><text x="499" y="205" fill="#486671">B 完成</text><text x="650" y="104" fill="#486671">A 完成</text></svg></div>
+<p>上图为概念示意，不是另一套编辑器：主任务在安全检查点让出执行，A 的步骤 1 完成后检测到 B；先处理 B 的 4、5、6，成功后回 A 继续 2、3，最后回主任务。保留变量、调用与循环进度，不需要从 A 的第 1 步重跑。</p>
+<div class="note"><strong>嵌套不是无限打断</strong><p>活动栈中同一弹窗类型不会再次压入自己；新候选仍需稳定识别、白名单允许并在检查点被处理。单类超时、整链超时、深度超限、处理失败或监测异常会停止并报告，不能假定任何错误都能自动恢复。</p></div>
+<p>当前表单没有删除弹窗定义按钮，也没有检测轮询间隔编辑项；后者属于配置文件字段（默认约 1 秒）。不要把计划中可能增加的管理按钮写成现有操作。</p>
+</section>
+
+<section class="chapter" id="logs" aria-labelledby="logs-title">
+<div class="chapter-head"><span class="chapter-number">07</span><h2 id="logs-title">日志与失败现场</h2></div>
+<p class="goal">用途：从文件日志和失败截图定位出错任务、节点及设备页面，与调试 JSON 互相核对。</p>
+<div class="chapter-links"><a href="#logs-controls">查看文件</a><a href="#logs-troubleshooting">常见问题</a><a href="#logs-report">反馈问题</a></div>
+<figure><button class="image-button" type="button" aria-label="放大日志与失败现场截图"><img src="user-guide-images/12-logs.png" alt="日志与失败现场页面的刷新列表和失败截图区域，仿真数据尚无失败文件" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真空状态</span><b>图 12</b> 此时没有文件可列出，所以界面为空。空列表不等于所有任务都运行成功。</figcaption></figure>
+<h3 id="logs-controls">7.1 刷新列表、查看日志和失败截图</h3>
+<div class="table-wrap"><table><thead><tr><th>功能</th><th>怎么用</th><th>实际范围</th></tr></thead><tbody>
+<tr><td>刷新列表</td><td>任务失败或新日志产生后点击。</td><td>手动刷新，不是实时持续滚动的日志终端。</td></tr>
+<tr><td>日志文件按钮</td><td>按文件名、时间线索和字节大小选相关日志。</td><td>列表来自配置日志目录的 .log 文件，按修改时间新到旧。</td></tr>
+<tr><td>日志正文</td><td>阅读末尾错误、任务 ID、节点 ID 与原因。</td><td>当前最多显示文件末尾约 200,000 个字符，不保证展示整个大日志。</td></tr>
+<tr><td>失败截图</td><td>选择失败图片文件名查看设备现场。</td><td>来自配置失败截图目录的 PNG；不是当前设备实时画面。</td></tr>
+<tr><td>目录排查</td><td>回“环境与设备”核对日志与失败目录。</td><td>无文件可能是路径不同、尚未落盘或此类错误没有截图，不应解释为任务成功。</td></tr>
+</tbody></table></div>
+<p>当前页面没有独立的日志搜索、导出、删除或实时订阅工具栏。需要检索完整大文件时，在本地使用文本编辑器打开实际日志；不要寻找不存在的“下载全部”按钮。</p>
+<h3 id="logs-troubleshooting">7.2 常见问题与处理顺序</h3>
+<div class="table-wrap"><table><thead><tr><th>现象</th><th>先检查</th><th>处理方法</th></tr></thead><tbody>
+<tr><td>找不到模板 / 目标任务</td><td>素材是否登记、相对路径、调用方与被调用方归属。</td><td>到所属任务 / Scene 登记并保存；跨任务函数使用被调任务素材，不从调用方凭名字借用。</td></tr>
+<tr><td>有图却总是不匹配</td><td>实际分辨率、搜索区域、截图版本、模板阈值、页面是否变化。</td><td>在模板识别使用正反样本实验，再预览写回；不要一味降低阈值。</td></tr>
+<tr><td>OCR 数字不能参与比较</td><td>原文、accepted、matched、捕获组默认值与变量类型。</td><td>先做可靠性判断，再 int 转换；区分“没读到”和“真的为 0”。</td></tr>
+<tr><td>点击或滑动被安全校验拒绝</td><td>过期 point / match、禁点区、动作后未重新确认页面。</td><td>增加新的识别或等待；修正目标与偏移，不绕过安全检查。</td></tr>
+<tr><td>循环反复到上限</td><td>是否每轮更新条件变量，break 是否放在正确所属循环。</td><td>补正常退出条件；不要只把次数 / 时长上限无限调大。</td></tr>
+<tr><td>函数调用缺参数 / 类型不符</td><td>接口输入默认值、表达式结果类型、返回字段是否完整。</td><td>先保存被调函数，再更新调用映射；字符串 "2" 与整数 2 不同。</td></tr>
+<tr><td>return 后主任务提前结束</td><td>目标工作流是否没有 interface，仍为旧共享变量语义。</td><td>按函数接口显式迁移并调整调用者；不是更改连线就能改变返回语义。</td></tr>
+<tr><td>Scene 返回校验失败</td><td>整个目录的父关系、锚点、返回名、空路线草稿。</td><td>通过 Scene 入口编辑并绑定实际返回流程；不能只给场景取一个层级名字。</td></tr>
+<tr><td>确认超时 / 无人处理</td><td>调试或调度确认面板，是否离开过久。</td><td>返回处理，或拒绝并停止。需要无人值守前先完成 confirm 验证再谨慎使用 execute。</td></tr>
+<tr><td>设备被占用</td><td>是否有 paused 调试会话或运行中的调度。</td><td>停止原作业再启动另一作业；断点暂停不会释放设备所有权。</td></tr>
+<tr><td>保存版本冲突</td><td>是否素材页、其他标签页、外部编辑器同时修改。</td><td>保留自己的改动记录，重新加载最新版本后合并并预览。不要覆盖别人的新素材。</td></tr>
+<tr><td>保存后调试仍是旧图</td><td>调试是否展示“启动版本”。</td><td>正常：结束后重启测试新版本；当前不支持暂停时重新加载模板定义。</td></tr>
+<tr><td>弹窗没有触发</td><td>入口图、区域、稳定命中、是否已保存、调试勾选 / 方案及任务白名单。</td><td>先单独验证检测与 handler，再联合调试；定义存在不等于已启用。</td></tr>
+<tr><td>弹窗嵌套后停止</td><td>handler 错误、单类 / 整链超时、嵌套深度、监测错误。</td><td>看处理栈确定是哪一层失败，修复该层，不从任意失败节点强行恢复。</td></tr>
+<tr><td>调度暂停恢复不是原位置</td><td>是否把调度暂停当成调试断点。</td><td>需要逐节点续跑应使用交互调试；调度安全暂停是停止当前任务执行。</td></tr>
+</tbody></table></div>
+<h3 id="logs-report">7.3 示例：整理一份可复现的问题记录</h3>
+<ol><li>记录发生时间、设备序列号、运行模式、task / workflow / node ID。</li><li>复制调试结果中的错误说明，以及相关日志末尾上下文；记录使用的是哪个启动版本。</li><li>附上对应失败截图，说明预期页面与实际页面。如果涉及弹窗，补充处理栈与启用的弹窗 ID。</li><li>写出最短复现步骤，例如“等级选 2，在 read-count 后单步，Regex 未匹配却进入购买分支”。</li><li>反馈前遮盖账号、个人信息、访问令牌和敏感路径；不要上传带 token 的工作台访问链接。</li></ol>
+<div class="example"><strong>问题记录模板</strong><pre><code>时间：
+任务 / 工作流 / 节点：
+运行模式与业务参数：
+预期行为：
+实际行为与错误：
+最短复现步骤：
+启动后是否修改过任务 / 素材：
+相关调用帧 / 弹窗栈：
+日志文件名与失败截图名：</code></pre></div>
+</section>
+
+
+<footer class="footer" id="sources">
+<h3>实现依据与维护说明</h3>
+<p>核对日期：2026-08-31。本文依据当前工作区前后端代码、节点目录描述器及本地 FakeDevice 界面编写；不以旧版手册或实施计划替代已实现行为。图片是本次实际仿真页面截图，Scene 与弹窗路线图为解释性示意。阅读不依赖联网；HTML 与 <code>user-guide-images/</code> 应一同保留。</p>
+<p>主要实现入口（相对于本手册文件的位置；浏览器中能否直接打开源码取决于本地查看方式）：</p>
+<ul>
+<li><a href="../../web/src/App.tsx">App.tsx：导航、保存、编辑器</a></li>
+<li><a href="../../web/src/CapturePanel.tsx">CapturePanel.tsx：素材采集</a></li>
+<li><a href="../../web/src/AssetManager.tsx">AssetManager.tsx：素材管理与引用定位</a></li><li><a href="../../web/src/DocumentControls.tsx">DocumentControls.tsx：统一创建与 Scene 设置</a></li><li><a href="../../src/shengshu_bot/workbench/assets.py">assets.py：引用分析、安全变更与回滚</a></li><li><a href="../../web/src/CatalogPanel.tsx">CatalogPanel.tsx：素材目录</a></li>
+<li><a href="../../web/src/WorkflowInterface.tsx">WorkflowInterface.tsx：函数接口与调用</a></li>
+<li><a href="../../web/src/ParameterForm.tsx">ParameterForm.tsx：用户参数与方案</a></li>
+<li><a href="../../web/src/Modules.tsx">Modules.tsx：环境、识别、调试、调度、日志</a></li>
+<li><a href="../../web/src/InterruptEditor.tsx">InterruptEditor.tsx：弹窗表单</a></li>
+<li><a href="../../src/shengshu_bot/workbench/server.py">server.py：工作台服务与验证</a></li>
+<li><a href="../../src/shengshu_bot/workflow/descriptors.py">descriptors.py：18 种节点字段</a></li>
+<li><a href="../../src/shengshu_bot/workflow/executor.py">executor.py：执行与函数语义</a></li>
+<li><a href="../../src/shengshu_bot/orchestration/task_runner.py">task_runner.py：主页闭环</a></li>
+<li><a href="../../src/shengshu_bot/orchestration/popup_handler.py">popup_handler.py：嵌套处理</a></li>
+</ul>
+<p>文档呈现参考 <a href="https://code.visualstudio.com/docs/editing/userinterface">VS Code 的界面导览</a>与 <a href="https://docs.github.com/en/get-started/start-your-journey/what-is-github">GitHub Docs 的分层帮助导航</a>：按操作组织章节、截图配说明、前提与注意事项就近展示。它们仅是文档设计参考，不作为本项目功能依据。</p>
+<p><a href="#reading">回到阅读说明 ↑</a></p>
+</footer>
+</main>
+<dialog class="lightbox" id="image-dialog" aria-labelledby="image-dialog-title">
+<header><b id="image-dialog-title">界面图片</b><button type="button" id="close-image">关闭 ×</button></header>
+<img id="large-image" alt=""><p id="large-caption"></p>
+</dialog>
+<script>
+(() => {
+  const input = document.querySelector('#manual-search');
+  document.querySelectorAll('.table-wrap').forEach(table => {
+    table.tabIndex = 0;
+    table.setAttribute('aria-label', '功能说明表格，可横向滚动');
+  });
+  const results = document.querySelector('#search-results');
+  const headings = [...document.querySelectorAll('main h2[id], main h3[id], main h4[id], main article[id] h4')];
+  const index = headings.map((heading, i) => {
+    const range = document.createRange();
+    range.setStartAfter(heading);
+    if (headings[i + 1]) range.setEndBefore(headings[i + 1]);
+    else range.setEndAfter(heading.parentElement);
+    return {title:heading.textContent, id:heading.id || heading.parentElement.id,
+      text:(heading.textContent + ' ' + range.cloneContents().textContent).toLowerCase()};
+  });
+  input.addEventListener('input', () => {
+    results.replaceChildren();
+    const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return;
+    const found = index.filter(item => words.every(word => item.text.includes(word)));
+    const message = document.createElement('p');
+    message.textContent = found.length ? '找到 ' + found.length + ' 项，显示前 20 项' : '没有找到；试试按钮名称、节点类型或更短的关键词。';
+    results.append(message);
+    found.slice(0,20).forEach(item => {
+      const a = document.createElement('a');
+      a.href = '#' + item.id; a.textContent = item.title; results.append(a);
+    });
+  });
+  const dialog = document.querySelector('#image-dialog');
+  let imageTrigger;
+  document.querySelectorAll('.image-button').forEach(button => button.addEventListener('click', () => {
+    imageTrigger = button;
+    const source = button.querySelector('img');
+    document.querySelector('#large-image').src = source.getAttribute('src');
+    document.querySelector('#large-image').alt = source.alt;
+    document.querySelector('#large-caption').textContent = button.closest('figure').querySelector('figcaption').textContent;
+    dialog.showModal();
+  }));
+  document.querySelector('#close-image').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => { if(event.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => imageTrigger?.focus());
+  document.querySelectorAll('pre').forEach(pre => {
+    const tools = document.createElement('div'); tools.className = 'code-tools';
+    const status = document.createElement('span'); status.setAttribute('aria-live','polite');
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = '复制示例';
+    button.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(pre.textContent); status.textContent = '已复制'; }
+      catch { const range=document.createRange(); range.selectNodeContents(pre); const selection=window.getSelection(); selection.removeAllRanges(); selection.addRange(range); status.textContent='已选中，请按 Ctrl+C / ⌘C 复制'; }
+    });
+    tools.append(status,button); pre.after(tools);
+  });
+  document.querySelector('#print-guide').addEventListener('click', () => window.print());
+  let printOpened = [];
+  window.addEventListener('beforeprint', () => {
+    printOpened = [...document.querySelectorAll('details:not([open])')];
+    printOpened.forEach(el => el.open = true);
+  });
+  window.addEventListener('afterprint', () => { printOpened.forEach(el => el.open = false); });
+  const links = [...document.querySelectorAll('.sidebar nav a')];
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) {
+        links.forEach(a => {
+          const active = a.hash === '#' + entry.target.id;
+          a.classList.toggle('active',active);
+          if(active) a.setAttribute('aria-current','location'); else a.removeAttribute('aria-current');
+        });
+      }
+    },{rootMargin:'-10% 0px -60% 0px'});
+    document.querySelectorAll('.chapter').forEach(section => observer.observe(section));
+  }
+})();
+</script>
+</body>
+</html>
