@@ -1,0 +1,60 @@
+schema_version: 2
+id: stamina-draw-popup
+name: 体力领取处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  noon-stamina:
+    file: actions/noon-stamina.png
+    threshold: 0.94
+    region:
+      x: 152
+      y: 884
+      width: 131
+      height: 62
+  noon-stamina-get:
+    file: states/noon-stamina-get.png
+    threshold: 0.98
+    region:
+      x: 154
+      y: 891
+      width: 127
+      height: 54
+  close-btn:
+    file: actions/close-btn.png
+    threshold: 0.94
+    region:
+      x: 628
+      y: 192
+      width: 64
+      height: 61
+workflows:
+  main:
+    steps:
+    - id: if-noon
+      type: if
+      condition: matches("noon-stamina")
+      then:
+      - id: call-noon
+        type: call-workflow
+        workflow: noon-stamina-draw
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: click-close
+      type: click
+      target:
+        template: close-btn
+  noon-stamina-draw:
+    steps:
+    - id: click-noon-stamina
+      type: click
+      target:
+        template: noon-stamina
+    - id: wait-geted-state
+      type: wait-until
+      condition: matches("noon-stamina-get")
+    interface:
+      locals: {}

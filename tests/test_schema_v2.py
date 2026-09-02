@@ -46,6 +46,13 @@ def test_variables_and_safe_expression():
         evaluator.evaluate("__import__('os').system('dir')")
 
 
+@pytest.mark.parametrize('name', ['if-smelt', 'if', 'true', '2count'])
+def test_loader_rejects_variable_names_that_expressions_cannot_reference(tmp_path, name):
+    raw={'schema_version':2,'id':'bad-var','name':'非法变量','screen':{'width':720,'height':1280},'variables':{name:{'type':'boolean','default':False}},'templates':{},'workflows':{'main':{'steps':[]}}}
+    with pytest.raises(TaskValidationError,match='变量名无效'):
+        TaskDefinitionLoader().load_raw(raw,tmp_path)
+
+
 def test_static_scalar_can_start_uninitialized_and_persist_between_runs(tmp_path):
     from datetime import datetime
     from shengshu_bot.orchestration.state import RuntimeStateStore
@@ -222,3 +229,24 @@ def test_task_runner_uses_scene_owned_return_workflow(tmp_path):
     ctx.scene_matcher = SequenceMatcher()
     ctx.mode = RunMode.EXECUTE  # FakeDevice: verify actual route traversal, not a dry-run claim.
     assert TaskRunner(ctx).run(task).status == TaskStatus.SUCCESS
+
+
+def test_task_runner_preserves_home_recovery_failure_causes(tmp_path):
+    task=TaskDefinitionLoader().load(write_task(tmp_path/'home-errors','      - {id: fail, type: assert, condition: false, message: 原始工作流错误}\n'))
+    class Recovery:
+        def __init__(self,results):self.results=iter(results);self.calls=0
+        def ensure_home(self,_context):self.calls+=1;return next(self.results)
+    before=Recovery([False]);runner=TaskRunner(context());runner._recovery=lambda:before
+    result=runner.run(task)
+    assert result.message=='任务开始前未验证主页闭环' and before.calls==1
+    after=Recovery([True,False]);runner=TaskRunner(context());runner._recovery=lambda:after
+    result=runner.run(task)
+    assert '原始工作流错误' in result.message and '无法根据场景路由恢复主页' in result.message and after.calls==2
+
+
+def test_task_runner_retries_the_whole_scene_scan():
+    class Recovery:
+        def __init__(self):self.calls=0
+        def ensure_home(self,_context):self.calls+=1;return self.calls==2
+    recovery=Recovery();runner=TaskRunner(context(),recovery_attempts=2)
+    assert runner._home(recovery,'unused') and recovery.calls==2

@@ -1,0 +1,12 @@
+{
+  "anchors/outside-close-global.png": {
+    "kind": "popup-anchor",
+    "name": "空白关闭全局",
+    "threshold": 0.93
+  },
+  "actions/outside-close-global.png": {
+    "kind": "popup-template",
+    "name": "空白关闭按钮全局",
+    "threshold": 0.93
+  }
+}

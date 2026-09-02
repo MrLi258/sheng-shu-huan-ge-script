@@ -6,7 +6,7 @@ from shengshu_bot.orchestration.arbiter import RuntimeArbiter
 from shengshu_bot.runtime import PreemptionToken,TaskResult,TaskStatus
 
 def test_once_priority_disabled_failure_and_home_gate():
-    profile=parse_automation_config({'schema_version':2,'profiles':{'default':{'name':'日常','mode':'once','routine':[{'task':'a','priority':10},{'task':'b','priority':20},{'task':'off','enabled':False}]}}}).profiles['default']
+    profile=parse_automation_config({'schema_version':2,'profiles':{'default':{'name':'日常','mode':'once','routine':[{'task':'a'},{'task':'b'},{'task':'off','enabled':False}],'round_sequence':[{'tasks':['b','a','off'],'repeat':1}]}}}).profiles['default']
     seen=[]
     def run(task,deadline):
         seen.append(task)
@@ -37,9 +37,11 @@ def test_schema_v2_rejects_order_and_old_version():
         parse_automation_config({'schema_version':2,'profiles':{'default':{'routine':[{'task':'a','order':0}]}}})
     with pytest.raises(AutomationConfigError,match='order'):
         parse_automation_config({'schema_version':2,'profiles':{'default':{'scheduled':[{'id':'slot','task':'a','order':0,'windows':[{'start':'01:00','end':'02:00'}]}]}}})
+    with pytest.raises(AutomationConfigError,match='round_sequence'):
+        parse_automation_config({'schema_version':2,'profiles':{'default':{'routine':[{'task':'a','priority':1}]}}})
 
 def test_completed_and_complete_when_silence_only_current_plan_run():
-    raw={'schema_version':2,'profiles':{'default':{'mode':'continuous','routine':[{'task':'a','priority':2,'complete_when':'done'},{'task':'b','priority':1}]}}}
+    raw={'schema_version':2,'profiles':{'default':{'mode':'continuous','routine':[{'task':'a','complete_when':'done'},{'task':'b'}],'round_sequence':[{'tasks':['a','b'],'repeat':1}]}}}
     profile=parse_automation_config(raw).profiles['default'];done=False;seen=[]
     def run(task,_):
         nonlocal done
@@ -52,6 +54,8 @@ def test_completed_and_complete_when_silence_only_current_plan_run():
     states={item.task_id:item for item in scheduler.state.snapshot().tasks}
     assert states['a'].silent and states['a'].completion_reason=='complete_when 已满足'
     assert states['b'].silent and states['b'].completion_reason=='return completed'
+    assert states['a'].completion_source=='condition'
+    assert states['b'].completion_source=='workflow-return'
 
 def test_scheduled_window_missed_at_boundary_without_preemption():
     from shengshu_bot.orchestration.clock import FakeRuntimeClock
@@ -85,11 +89,29 @@ def test_scheduled_completion_resets_each_local_day():
     scheduler=Scheduler(parse_automation_config(raw).profiles['default'],lambda task,_:(seen.append((task,clock.now().date())) or TaskResult(TaskStatus.SUCCESS,'',home_verified=True)),RuntimeArbiter(PreemptionToken()),clock=clock,complete=lambda _:True)
     clock.advance(60);assert scheduler.run_once()
     clock.advance(3*60*60);assert scheduler.run_once();assert len(seen)==1
-    clock.advance(21*60*60);assert scheduler.run_once();assert len(seen)==2
+    clock.advance(20*60*60);assert not scheduler.run_once();assert scheduler.state.get('boss').completion_source is None
+    clock.advance(60*60);assert scheduler.run_once();assert len(seen)==2
 
 def test_schedule_config_recovery_defaults_and_exclusive_task():
     profile=parse_automation_config({'schema_version':2,'profiles':{'default':{'mode':'continuous','routine':[{'task':'normal'}],'scheduled':[{'id':'boss','task':'boss','enabled':False,'complete_when':'done','windows':[{'start':'11:00','end':'11:20'}]}]}}}).profiles['default']
     assert profile.routine[0].ensure_home_before and profile.routine[0].ensure_home_after and profile.routine[0].ensure_home_on_preempt
     assert profile.scheduled[0].ensure_home_before and profile.scheduled[0].ensure_home_after and profile.scheduled[0].ensure_home_on_timeout
+    assert profile.scene_recovery_attempts==1
     with pytest.raises(AutomationConfigError,match='不能同时'):
         parse_automation_config({'schema_version':2,'profiles':{'default':{'mode':'continuous','routine':[{'task':'same'}],'scheduled':[{'id':'same','task':'same','windows':[{'start':'11:00','end':'11:20'}]}]}}})
+
+def test_explicit_sequence_random_once_per_round_and_post_delay():
+    from shengshu_bot.orchestration.clock import FakeRuntimeClock
+    raw={'schema_version':2,'profiles':{'default':{'mode':'continuous','default_retry_seconds':5,
+        'routine':[{'task':'a','post_delay_seconds':2},{'task':'b'},{'task':'c'},{'task':'d'},{'task':'e'}],
+        'round_sequence':[{'tasks':['a'],'repeat':4},{'tasks':['b','c'],'repeat':2},{'tasks':['c','d','e'],'repeat':1}],
+        'random':[{'task':'event','anchor_template':'entry','priority':200}]}}}
+    profile=parse_automation_config(raw).profiles['default'];clock=FakeRuntimeClock(datetime(2026,8,31,7));seen=[]
+    scheduler=Scheduler(profile,lambda task,_:(seen.append(task) or TaskResult(TaskStatus.SUCCESS,'')),RuntimeArbiter(PreemptionToken()),clock=clock,detect_random=lambda skipped:next((item for item in profile.random if item.task not in skipped),None))
+    assert scheduler.run_once() and seen==['event']
+    assert scheduler.run_once() and seen[-1]=='a'
+    assert not scheduler.run_once();clock.advance(2)
+    while len(seen)<12:assert scheduler.run_once() or scheduler._post_delay_until is not None;clock.advance(2)
+    assert seen==['event','a','a','a','a','b','c','b','c','c','d','e']
+    assert not scheduler.run_once();clock.advance(5)
+    assert scheduler.run_once() and seen[-1]=='event'

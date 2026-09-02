@@ -9,8 +9,8 @@ from ..workflow import TaskDefinition,WorkflowExecutor
 
 
 class TaskRunner:
-    def __init__(self,context:TaskContext,*,recover_before:bool=True,recover_after:bool=True):
-        self.context=context;self.recover_before=recover_before;self.recover_after=recover_after
+    def __init__(self,context:TaskContext,*,recover_before:bool=True,recover_after:bool=True,recovery_attempts:int=1):
+        self.context=context;self.recover_before=recover_before;self.recover_after=recover_after;self.recovery_attempts=recovery_attempts
 
     def _recovery(self):
         if self.context.scene_matcher is None:return None
@@ -21,7 +21,8 @@ class TaskRunner:
         return SceneRecoveryManager(self.context.scene_matcher,route)
 
     def _home(self,recovery,name):
-        if recovery and recovery.ensure_home(self.context):return True
+        for _ in range(self.recovery_attempts):
+            if recovery and recovery.ensure_home(self.context):return True
         if self.context.last_screen is not None:self.context.save_failure(self.context.last_screen,name)
         return False
 
@@ -46,7 +47,7 @@ class TaskRunner:
         try:
             if recovery is not None and before and not self._home(recovery,'home-before-unverified'):
                 timed_out=deadline is not None and datetime.now(deadline.tzinfo)>=deadline
-                result=TaskResult(TaskStatus.TIMEOUT if timed_out else (TaskStatus.DRY_RUN if self.context.mode==RunMode.DRY_RUN else TaskStatus.FAILED),'任务开始前未验证主页闭环',home_verified=False)
+                return TaskResult(TaskStatus.TIMEOUT if timed_out else (TaskStatus.DRY_RUN if self.context.mode==RunMode.DRY_RUN else TaskStatus.FAILED),'任务开始前未验证主页闭环',home_verified=False)
             else:result=WorkflowExecutor().run(task,self.context,'main',inputs,variable_values=variable_values,on_variable_set=on_variable_set)
             if self.context.automation_blocked:return replace(result,home_verified=False)
             if result.status==TaskStatus.PREEMPTED:
@@ -58,7 +59,10 @@ class TaskRunner:
             if result.status!=TaskStatus.TIMEOUT and recovery is not None and after:
                 if not self._home(recovery,'home-after-unverified'):
                     if deadline is not None and datetime.now(deadline.tzinfo)>=deadline:result=replace(result,status=TaskStatus.TIMEOUT,message='定时任务结束前未能返回主页')
-                    else:return replace(result,status=TaskStatus.FAILED,message=f'{result.status.value} 后无法根据场景路由恢复主页',home_verified=False)
+                    else:
+                        recovery_error=f'{result.status.value} 后无法根据场景路由恢复主页'
+                        message=recovery_error if result.status in {TaskStatus.SUCCESS,TaskStatus.COMPLETED,TaskStatus.DRY_RUN} else f'{result.message}；{recovery_error}'
+                        return replace(result,status=TaskStatus.FAILED,message=message,home_verified=False)
                 else:return replace(result,home_verified=True)
             if result.status!=TaskStatus.TIMEOUT:return replace(result,home_verified=None)
         finally:self.context.execution_deadline=None

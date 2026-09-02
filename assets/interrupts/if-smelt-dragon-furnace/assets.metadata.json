@@ -1,0 +1,35 @@
+{
+  "anchors/smelt-dragon-furnace-popup.png": {
+    "kind": "popup-anchor",
+    "name": "熔炼龙图弹窗",
+    "threshold": 0.86,
+    "region": {
+      "x": 86,
+      "y": 412,
+      "width": 551,
+      "height": 348
+    }
+  },
+  "actions/ensure.png": {
+    "kind": "popup-template",
+    "name": "确定熔炼",
+    "threshold": 0.86,
+    "region": {
+      "x": 408,
+      "y": 681,
+      "width": 182,
+      "height": 56
+    }
+  },
+  "actions/close-btn.png": {
+    "kind": "popup-template",
+    "name": "关闭按钮",
+    "threshold": 0.86,
+    "region": {
+      "x": 606,
+      "y": 384,
+      "width": 60,
+      "height": 59
+    }
+  }
+}

@@ -1,9 +1,14 @@
 """Shared scalar contract validation for workflow calls and user-facing inputs."""
 import math
+import keyword
 import re
 from .values import ValueType, VariableDefinition, VariableStore
 
 SCALARS = {'string':'','integer':0,'float':0.0,'boolean':False}
+_VARIABLE_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
+
+def valid_variable_name(name):
+    return isinstance(name,str) and _VARIABLE_NAME.fullmatch(name) is not None and not keyword.iskeyword(name) and name.lower() not in {'true','false','none','null'}
 
 def scalar(value, kind, label):
     if kind not in SCALARS: raise ValueError(f'{label}: 仅支持标量类型')
@@ -16,7 +21,7 @@ def declarations(raw, label, *, local=False):
     if not isinstance(raw,dict): raise ValueError(f'{label}: 必须为映射')
     result={}
     for name,spec in raw.items():
-        if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',name) or not isinstance(spec,dict): raise ValueError(f'{label}: 参数声明无效')
+        if not valid_variable_name(name) or not isinstance(spec,dict): raise ValueError(f'{label}: 参数声明无效')
         if 'static' in spec:raise ValueError(f'{label}.{name}: static 仅支持 Task 根变量')
         kind=spec.get('type')
         if local and kind not in SCALARS:

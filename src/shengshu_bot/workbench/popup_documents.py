@@ -37,12 +37,14 @@ class PopupDocumentService(TaskDocumentService):
                 legacy='task' in raw or 'detection' in raw
                 if raw.get('id')!=popup_id:raise ValueError('弹窗 ID 与目录不一致')
                 reason='旧式 task + workflow 弹窗已停止支持，请手动重建' if legacy else ('缺少识别锚点' if not raw.get('anchors') else ('缺少处理工作流' if not raw.get('workflow') else None))
-                workflows=[]
+                workflows=[];public_parameters={}
                 if reason is None:
                     current=self.properties(popup_id)
                     self.preview_properties(popup_id,current['revision'],current['raw'])
-                if (path.parent/self.filename).is_file():workflows=list(self.load(popup_id).raw.get('workflows',{}))
-                result.append({'id':popup_id,'name':raw.get('name') or popup_id,'workflow':raw.get('workflow'),'workflows':workflows,'runnable':reason is None,'reason':reason,'draft':reason is not None,'legacy':legacy,'error':reason})
+                if (path.parent/self.filename).is_file():
+                    task_raw=self.load(popup_id).raw;workflows=list(task_raw.get('workflows',{}));public_parameters=task_raw.get('user_parameters') or {}
+                    public_parameters={k:{**v,'type':(task_raw.get('variables',{}).get(v.get('variable',k),{}).get('type','string'))} for k,v in public_parameters.items()}
+                result.append({'id':popup_id,'name':raw.get('name') or popup_id,'workflow':raw.get('workflow'),'workflows':workflows,'public_parameters':public_parameters,'runnable':reason is None,'reason':reason,'draft':reason is not None,'legacy':legacy,'error':reason})
             except Exception as exc:
                 reason=str(exc) or type(exc).__name__
                 result.append({'id':path.parent.name,'name':path.parent.name,'workflows':[],'runnable':False,'reason':reason,'draft':True,'legacy':False,'error':reason})

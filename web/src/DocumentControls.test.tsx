@@ -16,6 +16,19 @@ test('创建定时任务不要求或写入执行方案',async()=>{
   expect(api).toHaveBeenCalledTimes(1);expect(api).toHaveBeenCalledWith('/tasks',expect.anything());
 });
 
+test('创建随机任务仍写入普通 Task 且不绑定方案',async()=>{
+  const api=vi.fn().mockResolvedValue({}),created=vi.fn();
+  HTMLDialogElement.prototype.showModal=vi.fn();
+  render(<CreateDocument api={api as any} onClose={()=>{}} onCreated={created}/>);
+  fireEvent.change(screen.getByLabelText('文档类型'),{target:{value:'random'}});
+  expect(screen.getByText(/到调度中心选择入口模板和方案/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('ID（创建后不可修改）'),{target:{value:'random-event'}});
+  fireEvent.change(screen.getByLabelText('中文名称'),{target:{value:'随机事件'}});
+  fireEvent.click(screen.getByText('创建',{selector:'button'}));
+  await waitFor(()=>expect(created).toHaveBeenCalledWith('task','random-event'));
+  expect(api).toHaveBeenCalledWith('/tasks',expect.anything());
+});
+
 test('Scene 独立保存并清空返回绑定，父选项排除自身后代',async()=>{
   const raw={id:'scene.daily',name:'日常',parent:'scene.home',return_workflow:'back',anchors:[]};
   const api=vi.fn(async(path:string,init?:RequestInit)=>{

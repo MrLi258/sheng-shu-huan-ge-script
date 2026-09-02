@@ -106,8 +106,7 @@ def test_swipe_asset_copy_rename_references_and_rollback(tmp_path,monkeypatch):
     context=TaskContext(fake,VisionEngine(),RunMode.EXECUTE,720,1280,.01,[],tmp_path/'failures')
     result=WorkflowExecutor().run(TaskDefinitionLoader().load(tmp_path/'tasks/demo'),context)
     assert fake.actions==[('swipe',350,1000,350,300,200)]
-    # This one-node fixture deliberately omits the required post-action visual check.
-    assert result.status==TaskStatus.FAILED and '视觉验证' in result.message
+    assert result.status==TaskStatus.SUCCESS
     assert change(client,{'file':'swipes/copy.yaml','operation':'parameters','parameters':{**VALUES,'duration_ms':500}}).status_code==200
     assert change(client,{'file':'swipes/copy.yaml','operation':'delete'}).status_code==200
     assert not (tmp_path/'tasks/demo/swipes/copy.png').exists()

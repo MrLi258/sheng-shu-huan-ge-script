@@ -1,0 +1,48 @@
+{
+  "anchors/stamina-popup.png": {
+    "kind": "popup-anchor",
+    "name": "体力弹窗",
+    "threshold": 0.86,
+    "region": {
+      "x": 349,
+      "y": 281,
+      "width": 321,
+      "height": 160
+    }
+  },
+  "actions/noon-stamina.png": {
+    "kind": "popup-template",
+    "name": "中午体力可领取",
+    "threshold": 0.86,
+    "region": {
+      "x": 152,
+      "y": 884,
+      "width": 131,
+      "height": 62
+    },
+    "description": ""
+  },
+  "states/noon-stamina-get.png": {
+    "kind": "popup-template",
+    "name": "体力已领取",
+    "threshold": 0.86,
+    "region": {
+      "x": 154,
+      "y": 891,
+      "width": 127,
+      "height": 54
+    },
+    "description": ""
+  },
+  "actions/close-btn.png": {
+    "kind": "popup-template",
+    "name": "关闭",
+    "threshold": 0.86,
+    "region": {
+      "x": 628,
+      "y": 192,
+      "width": 64,
+      "height": 61
+    }
+  }
+}

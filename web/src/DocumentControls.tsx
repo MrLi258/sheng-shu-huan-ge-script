@@ -4,13 +4,13 @@ import type {Api} from './Modules';
 export type DocumentKind='task'|'scene'|'popup';
 export const documentPath=(id:string,kind:DocumentKind='task')=>kind==='scene'?'/scenes/'+id+'/document':kind==='popup'?'/popups/'+id+'/document':'/tasks/'+id;
 export function CreateDocument({api,duplicate,onClose,onCreated}:{api:Api,duplicate?:string,onClose:()=>void,onCreated:(kind:DocumentKind,id:string)=>void}){
-  const [kind,setKind]=useState<DocumentKind>('task'),[scheduled,setScheduled]=useState(false),[id,setId]=useState(''),[name,setName]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [kind,setKind]=useState<DocumentKind|'random'>('task'),[scheduled,setScheduled]=useState(false),[id,setId]=useState(''),[name,setName]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal()},[]);
-  return <dialog ref={dialog} onCancel={onClose} className="document-dialog"><form onSubmit={async e=>{e.preventDefault();setBusy(true);try{await api(kind==='scene'?'/scenes/'+id+'/document':kind==='popup'?'/popups/'+id+'/document':duplicate?'/tasks/'+duplicate+'/duplicate':'/tasks',{method:'POST',body:JSON.stringify({id,name})});onCreated(kind,id)}catch(e:any){setError(e.message)}finally{setBusy(false)}}}>
-    <h2>{duplicate?'复制普通任务':'创建工作流文档'}</h2><label>文档类型<select disabled={!!duplicate} value={scheduled?'scheduled':kind} onChange={e=>{const value=e.target.value;setScheduled(value==='scheduled');setKind(value==='scheduled'?'task':value as DocumentKind)}}><option value="task">普通任务</option><option value="scheduled">定时任务</option><option value="scene">Scene</option><option value="popup">Popup 弹窗</option></select></label>
+  return <dialog ref={dialog} onCancel={onClose} className="document-dialog"><form onSubmit={async e=>{e.preventDefault();setBusy(true);try{const actual=kind==='random'?'task':kind;await api(actual==='scene'?'/scenes/'+id+'/document':actual==='popup'?'/popups/'+id+'/document':duplicate?'/tasks/'+duplicate+'/duplicate':'/tasks',{method:'POST',body:JSON.stringify({id,name})});onCreated(actual as DocumentKind,id)}catch(e:any){setError(e.message)}finally{setBusy(false)}}}>
+    <h2>{duplicate?'复制普通任务':'创建工作流文档'}</h2><label>文档类型<select disabled={!!duplicate} value={scheduled?'scheduled':kind} onChange={e=>{const value=e.target.value;setScheduled(value==='scheduled');setKind(value==='scheduled'?'task':value as DocumentKind)}}><option value="task">普通任务</option><option value="scheduled">定时任务</option><option value="random">随机任务</option><option value="scene">Scene</option><option value="popup">Popup 弹窗</option></select></label>
     <label>ID（创建后不可修改）<input autoFocus required value={id} pattern={kind==='scene'?'scene(\\.[a-z0-9][a-z0-9-]*)+':'[a-z0-9][a-z0-9-]*'} placeholder={kind==='scene'?'scene.home.daily':kind==='popup'?'network-retry':'daily-experience'} onChange={e=>setId(e.target.value)}/></label><label>中文名称<input required maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></label>
-    {scheduled&&<p>创建后与普通 Task 一样采集素材并编辑工作流；需要运行时，再到调度中心选择方案并配置时间和优先级。</p>}{kind==='scene'&&<p>可先创建草稿，再采集并绑定锚点、选择父场景及返回流程；完整性校验通过后才用于正式自动化。</p>}{kind==='popup'&&<p>创建后采集并绑定锚点、编辑处理工作流；完整性校验通过后才能加入弹窗白名单。</p>}<p role="alert">{error}</p><div className="actions"><button className="primary" disabled={busy}>创建</button><button type="button" onClick={onClose}>取消</button></div>
+    {scheduled&&<p>创建后与普通 Task 一样采集素材并编辑工作流；需要运行时，再到调度中心选择方案并配置时间和优先级。</p>}{kind==='random'&&<p>创建后与普通 Task 一样采集素材并编辑工作流；需要运行时，再到调度中心选择入口模板和方案。</p>}{kind==='scene'&&<p>可先创建草稿，再采集并绑定锚点、选择父场景及返回流程；完整性校验通过后才用于正式自动化。</p>}{kind==='popup'&&<p>创建后采集并绑定锚点、编辑处理工作流；完整性校验通过后才能加入弹窗白名单。</p>}<p role="alert">{error}</p><div className="actions"><button className="primary" disabled={busy}>创建</button><button type="button" onClick={onClose}>取消</button></div>
   </form></dialog>
 }
 export function SceneSettings({api,id,workflows,onDirty,onSaved,saveRef,active=true,focusRequest=0}:{api:Api,id:string,workflows:string[],onDirty:(dirty:boolean)=>void,onSaved:()=>void,saveRef:React.MutableRefObject<(()=>Promise<void>)|undefined>,active?:boolean,focusRequest?:number}){
@@ -35,7 +35,6 @@ export function SceneSettings({api,id,workflows,onDirty,onSaved,saveRef,active=t
     {preview&&<ConfirmationPanel label="Scene 设置保存预览" actions={<><button onClick={()=>save(preview).catch(e=>setError(e.message))}>确认保存 Scene 设置</button><button onClick={()=>setPreview(undefined)}>取消</button></>}> <pre>{JSON.stringify({before:current.raw,after:preview.raw},null,2)}</pre></ConfirmationPanel>}
   </details>
 }
-
 export function PopupSettings({api,id,workflows,onDirty,onSaved,saveRef,active=true}:{api:Api,id:string,workflows:string[],onDirty:(dirty:boolean)=>void,onSaved:()=>void,saveRef:React.MutableRefObject<(()=>Promise<void>)|undefined>,active?:boolean}){
   const [current,setCurrent]=useState<any>(),[raw,setRaw]=useState<any>(),[assets,setAssets]=useState<any[]>([]),[preview,setPreview]=useState<any>(),[error,setError]=useState('');
   const dirty=!!current&&JSON.stringify(current.raw)!==JSON.stringify(raw);

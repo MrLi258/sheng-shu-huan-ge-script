@@ -3,13 +3,15 @@ import threading
 import uuid
 from dataclasses import asdict,replace
 from ..orchestration import RuntimeArbiter,RuntimeStateStore,Scheduler,SystemRuntimeClock,TaskRunner,load_automation_config
+from ..orchestration.config import RandomDefinition
+from ..workflow.executor import _template_spec
 from .security import DeviceLease
 from .runs import ConfirmationBroker
 from .debug import RuntimeEventSink
 from ..orchestration.interrupts import load_interrupts,PopupRecognizer
 from ..orchestration.popup_monitor import PopupMonitor
 from ..orchestration.popup_handler import NestedPopupHandler
-from ..runtime import TaskStatus,RunMode
+from ..runtime import TaskStatus,TaskResult,RunMode
 
 class DaemonManager:
     def __init__(self,config,context_factory,lease=None,sink=None,confirm=None)->None:
@@ -34,16 +36,16 @@ class DaemonManager:
             if profile_id not in automation.profiles:raise ValueError(f"未知 profile: {profile_id}")
             profile=automation.profiles[profile_id];cache={}
             overrides={} if inputs is None else inputs
-            known={entry.task for entry in (*profile.routine,*profile.scheduled)}
+            known={entry.task for entry in (*profile.routine,*profile.scheduled,*profile.random)}
             if not isinstance(overrides,dict) or set(overrides)-known or any(not isinstance(v,dict) for v in overrides.values()):raise ValueError('临时任务参数必须按方案中的任务 ID 映射')
             def override(entry):return replace(entry,inputs={**entry.inputs,**overrides.get(entry.task,{})})
-            profile=replace(profile,routine=tuple(map(override,profile.routine)),scheduled=tuple(map(override,profile.scheduled)))
+            profile=replace(profile,routine=tuple(map(override,profile.routine)),scheduled=tuple(map(override,profile.scheduled)),random=tuple(map(override,profile.random)))
             SceneDocumentService(self.config.scenes_path,self.config.tasks_path).validate_routes()
             scenes=SceneLoader().load(self.config.scenes_path)
             library=WorkflowLibrary(self.config.tasks_path)
             for scene in scenes.scenes.values():
                 if scene.route_task and scene.return_workflow:library.validate(scene.route_task,scene.return_workflow)
-            for entry in (*profile.routine,*profile.scheduled):
+            for entry in (*profile.routine,*profile.scheduled,*profile.random):
                 if hasattr(entry,'enabled') and not entry.enabled:continue
                 task=library.resolve(entry.task);library.validate(task);main_arguments(task,entry.inputs)
                 cache[entry.task]=task
@@ -52,6 +54,7 @@ class DaemonManager:
             unknown=set(profile.enabled_interrupts)-set(definitions)
             if unknown:raise ValueError(f"弹窗白名单引用不存在的定义: {', '.join(sorted(unknown))}")
             self._run_snapshot={'profile':profile,'cache':cache,'library':library,'scenes':scenes,'definitions':definitions}
+        runner.recovery_attempts=profile.scene_recovery_attempts
         context.scene_matcher=SceneRecognizer(context.vision,scenes)
         context.workflow_library=library
         self._context=context;context.confirm=self._confirm or self.confirmation.request;context.event_sink=self.sink
@@ -61,7 +64,7 @@ class DaemonManager:
         def active_entry(task_id,scheduled=False):
             schedule=self._scheduler._running_schedule if self._scheduler else None
             if schedule:return next(item for item in profile.scheduled if item.id==schedule[0])
-            return next((item for item in (profile.scheduled if scheduled else profile.routine) if item.task==task_id),None)
+            return next((item for item in (profile.scheduled if scheduled else (*profile.routine,*profile.random)) if item.task==task_id),None)
         def enabled():
             current=self._state.snapshot().current_task if self._state else None
             entry=active_entry(current)
@@ -69,11 +72,21 @@ class DaemonManager:
         self._state=self._state if previous else RuntimeStateStore()
         clock=SystemRuntimeClock();now=clock.now()
         for task in cache.values():self._state.initialize_variables(task.id,task.variables,now)
+        if not previous:
+            for entry in (*profile.routine,*profile.scheduled,*profile.random):
+                if not entry.enabled:continue
+                task=cache[entry.task]
+                kind='scheduled' if hasattr(entry,'windows') else 'random' if hasattr(entry,'anchor_template') else 'routine'
+                self._state.update(entry.task,at=now,task_name=task.name,kind=kind,priority=getattr(entry,'priority',0),complete_when=entry.complete_when,condition_state='waiting' if entry.complete_when else 'not-configured',schedule_id=entry.id if hasattr(entry,'windows') else None)
         if not previous:self.run_id=uuid.uuid4().hex;self.started_at=now.isoformat()
         self.profile_name=profile.name
         def run_task(task_id,deadline):
             entry=active_entry(task_id,deadline is not None)
             task=cache[task_id]
+            try:nested.drain(context)
+            except Exception as exc:
+                context.automation_blocked=True
+                return TaskResult(TaskStatus.FAILED,str(exc),home_verified=False)
             def changed(name,value):
                 if task.variables[name].static:self._state.set_variable(task_id,name,value,clock.now())
             result=runner.run(task,deadline,entry.inputs,self._state.variable_values(task_id),changed,
@@ -84,14 +97,41 @@ class DaemonManager:
         def complete(entry):
             from ..workflow import ExpressionEvaluator,VariableError,VariableStore
             task=cache[entry.task];definitions={name:value for name,value in task.variables.items() if value.static}
-            try:return bool(ExpressionEvaluator(VariableStore(definitions,self._state.variable_values(entry.task))).evaluate(entry.complete_when))
-            except VariableError:return None
-        self._scheduler=Scheduler(profile,run_task,arbiter,self._state,clock,complete=complete)
+            error=''
+            try:outcome=bool(ExpressionEvaluator(VariableStore(definitions,self._state.variable_values(entry.task))).evaluate(entry.complete_when));condition='met' if outcome else 'unmet'
+            except VariableError:outcome=None;condition='waiting'
+            except Exception as exc:outcome=False;condition='error';error=str(exc)
+            current=self._state.get(entry.task)
+            if current is None or current.condition_checked_at is None or (current.condition_state,current.condition_error)!=(condition,error):self._state.update(entry.task,at=clock.now(),condition_state=condition,condition_error=error,condition_checked_at=clock.now())
+            return outcome
+        def detect_random(seen):
+            screen=context.screenshot();matches=[]
+            for item in profile.random:
+                if item.enabled and item.task not in seen:
+                    task=cache[item.task]
+                    if item.anchor_template not in task.templates:continue
+                    match=context.vision.match(screen,_template_spec(task,item.anchor_template))
+                    if match is not None:matches.append((item,match))
+            if not matches:return None
+            item,match=min(matches,key=lambda pair:(-pair[0].priority,pair[0].task))
+            self._state.update(item.task,at=clock.now(),event='random-match',message=f'{item.anchor_template}: {getattr(match,"score",0):.3f}',random_match_score=float(getattr(match,'score',0)),random_triggered_at=clock.now())
+            return item
+        self._scheduler=Scheduler(profile,run_task,arbiter,self._state,clock,complete=complete,detect_random=detect_random)
+        if not previous:
+            for entry in (*profile.routine,*profile.scheduled,*profile.random):
+                if entry.enabled and entry.complete_when:complete(entry)
         if previous:
             self._scheduler._completed_scheduled=set(previous._completed_scheduled)
             self._scheduler._daily_completed=dict(previous._daily_completed)
+            self._scheduler._sequence_pos=previous._sequence_pos
+            self._scheduler._random_seen=set(previous._random_seen)
+            self._scheduler._post_delay_until=previous._post_delay_until
         active_definitions={k:v for k,v in definitions.items() if k in profile.enabled_interrupts}
-        nested=NestedPopupHandler(active_definitions,library,recognizer,enabled);self._nested=nested
+        def popup_inputs(popup_id):
+            entry=active_entry(self._state.snapshot().current_task if self._state else None)
+            if entry and hasattr(entry,'interrupt_inputs') and popup_id in entry.interrupt_inputs:return entry.interrupt_inputs[popup_id]
+            return profile.interrupt_inputs.get(popup_id,{})
+        nested=NestedPopupHandler(active_definitions,library,recognizer,enabled,inputs=popup_inputs);self._nested=nested
         self.lease.acquire("daemon")
         self.profile=profile_id;self.status="running";self.mode=mode.value;self.error=None
         context.interrupt_checkpoint=nested.checkpoint
@@ -103,6 +143,7 @@ class DaemonManager:
         def work():
             try:
                 if self._monitor:self._monitor.start()
+                nested.drain(context)
                 self._scheduler.run_forever()
             except Exception as exc:self.error=str(exc)
             finally:
@@ -126,6 +167,9 @@ class DaemonManager:
     def pause(self)->None:self.stop("paused")
     def snapshot(self):
         snapshot=self._state.snapshot() if self._state else None
+        expanded=[task for item in self._scheduler.profile.round_sequence for _ in range(item['repeat']) for task in item['tasks']] if self._scheduler else []
+        position=self._scheduler._sequence_pos if self._scheduler else 0
         return {"status":self.status,"profile":self.profile,"profile_name":self.profile_name,"run_id":self.run_id,"started_at":self.started_at,"mode":self.mode,"error":self.error,"state":asdict(snapshot) if snapshot else None,"confirmation":self.confirmation.pending,
+                "round":{"position":position,"total":len(expanded),"next":expanded[position] if position<len(expanded) else None,"random_seen":sorted(self._scheduler._random_seen),"post_delay_until":self._scheduler._post_delay_until.isoformat() if self._scheduler._post_delay_until else None} if self._scheduler else None,
                 "interrupts":[{"id":r.id,"source":r.source.value,"priority":r.priority} for r in self._arbiter.pending()] if self._arbiter else [],
                 "events":{k:v for k,v in self.sink.snapshot()["latest"].items() if k!="screenshot"}}

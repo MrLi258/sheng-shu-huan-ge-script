@@ -41,7 +41,6 @@ def _intersects(start: Point, end: Point, region: PixelRegion) -> bool:
 @dataclass
 class _ExpressionFrame:
     screen: np.ndarray | None = None
-    observed: bool = False
 
 
 class WorkflowExecutor:
@@ -65,7 +64,9 @@ class WorkflowExecutor:
             before=self.context.interrupt_seconds
             self._checkpoint()
             deadline+=self.context.interrupt_seconds-before
-            chunk = min(.1, deadline-self._now())
+            remaining = deadline-self._now()
+            if remaining <= 0: break
+            chunk = min(.1, remaining)
             if self.clock is not None: self.clock.sleep(chunk)
             else: time.sleep(chunk)
 
@@ -105,19 +106,17 @@ class WorkflowExecutor:
         if order not in keys: raise WorkflowError(f"未知匹配排序: {order}")
         return sorted(matches, key=keys[order])
 
-    def _evaluate(self, source: Any) -> tuple[Any, bool]:
+    def _evaluate(self, source: Any) -> Any:
         frame = _ExpressionFrame()
         def screen():
             if frame.screen is None: frame.screen = self._screen()
-            frame.observed = True; return frame.screen
+            return frame.screen
         visual = {
             "matches": lambda template: bool(self._matches(screen(), str(template))),
             "count": lambda template: len(self._matches(screen(), str(template))),
             "contains": lambda scene: bool(self.context.scene_matcher and self.context.scene_matcher.contains(screen(), str(scene))),
         }
-        value = ExpressionEvaluator(self.context.variables, visual).evaluate(source)
-        if frame.observed: self.context.mark_visual_verification()
-        return value, frame.observed
+        return ExpressionEvaluator(self.context.variables, visual).evaluate(source)
 
     def _forbidden(self) -> list[PixelRegion]:
         output = list(self.task.forbidden_regions)
@@ -148,21 +147,19 @@ class WorkflowExecutor:
 
     def _action_allowed(self) -> None:
         self._checkpoint()
-        if self.context.visual_debt: raise WorkflowError("上一个设备动作尚未通过新截图完成视觉验证")
-        self.context.preemption.checkpoint()
 
     def _execute_node(self, node: NodeDefinition, loop_depth: int) -> None:
         self._checkpoint(); kind = node.type
         if kind == "noop": return
         if kind == "set":
-            value, _ = self._evaluate(node.data.get("value")); self.context.variables.set(str(node.data["variable"]), value); return
+            value = self._evaluate(node.data.get("value")); self.context.variables.set(str(node.data["variable"]), value); return
         if kind == "sleep": self._sleep(float(node.data.get("seconds", 0))); return
         if kind == "assert":
-            value, _ = self._evaluate(node.data.get("condition"))
+            value = self._evaluate(node.data.get("condition"))
             if not value: raise WorkflowError(str(node.data.get("message", f"断言失败: {node.id}")))
             return
         if kind == "if":
-            value, _ = self._evaluate(node.data.get("condition"))
+            value = self._evaluate(node.data.get("condition"))
             if self.context.event_sink:
                 for skipped in node.children["else" if value else "then"]:self.context.event_sink.publish("node-skipped",node_id=skipped.id)
             self._execute_nodes(node.children["then" if value else "else"], loop_depth); return
@@ -172,7 +169,7 @@ class WorkflowExecutor:
                 if self.context.event_sink:self.context.event_sink.publish("loop-progress",node_id=node.id,iteration=iteration+1,max_iterations=maximum,remaining_seconds=max(0,duration-(self._now()-started)))
                 if self._now()-started >= duration: break
                 if "condition" in node.data:
-                    value, _ = self._evaluate(node.data["condition"])
+                    value = self._evaluate(node.data["condition"])
                     if not value: return
                 try: self._execute_nodes(node.children["body"], loop_depth + 1)
                 except _Continue: continue
@@ -183,7 +180,7 @@ class WorkflowExecutor:
         if kind == "call-workflow":
             target=self.context.workflow_library.resolve(node.data['task']) if node.data.get('task') else self.task
             name=str(node.data['workflow'])
-            inputs={k:self._evaluate(v)[0] for k,v in (node.data.get('inputs') or {}).items()}
+            inputs={k:self._evaluate(v) for k,v in (node.data.get('inputs') or {}).items()}
             values=self.invoke(target,name,inputs)
             for key,variable in (node.data.get('outputs') or {}).items():self.context.variables.set(variable,values[key])
             return
@@ -196,9 +193,9 @@ class WorkflowExecutor:
             self.context.variables.set(str(node.data["output"]), result.text)
             self.context.variables.set(str(node.data["confidence_output"]), float(result.confidence))
             self.context.variables.set(str(node.data["accepted_output"]), result.confidence >= float(node.data.get("minimum_confidence", .8)))
-            self.context.mark_visual_verification(); return
+            return
         if kind == "regex":
-            source, _ = self._evaluate(node.data.get("input")); match = re.search(str(node.data.get("pattern", "")), str(source))
+            source = self._evaluate(node.data.get("input")); match = re.search(str(node.data.get("pattern", "")), str(source))
             self.context.variables.set(str(node.data["matched_output"]), match is not None)
             for group, spec in (node.data.get("groups") or {}).items():
                 spec = spec or {}; value = match.group(group) if match is not None else None
@@ -217,11 +214,11 @@ class WorkflowExecutor:
             elif not 0<=index<len(matches):raise WorkflowError(f"节点 {node.id} 匹配索引越界: {index}/{len(matches)}")
             else:value=matches[index]
             self.context.variables.set(name,value)
-            self.context.mark_visual_verification(); return
+            return
         if kind == "call":
             if self.context.extension_registry is None: raise WorkflowError("未配置视觉扩展注册表")
             screen = self._screen(); registration = self.context.extension_registry.get(self.task.id, str(node.data["function"]))
-            inputs = {key: self._evaluate(value)[0] for key, value in (node.data.get("inputs") or {}).items()}
+            inputs = {key: self._evaluate(value) for key, value in (node.data.get("inputs") or {}).items()}
             fn_context = VisionFunctionContext(screen, self.context.screen_revision, self.task.root, self.context.variables.snapshot(), self.context.failure_directory)
             result = self.context.extension_registry.call(self.task.id, str(node.data["function"]), fn_context, inputs)
             if not result.success: raise WorkflowError(result.message or f"视觉函数 {node.data['function']} 失败")
@@ -230,7 +227,7 @@ class WorkflowExecutor:
                 if self.context.variables.definitions[str(variable)].type.value != registration.outputs[returned]: raise WorkflowError(f"视觉函数输出类型不兼容: {returned}")
                 self.context.variables.set(str(variable), result.outputs[returned])
                 if isinstance(result.outputs[returned],ScreenPoint):self._visual_producers[str(variable)]=node
-            self.context.mark_visual_verification(); return
+            return
         if kind == "click":
             self._action_allowed(); point = self._point(node)
             if any(item.contains(Point(point.x, point.y)) for item in self._forbidden()): raise WorkflowError(f"点击 ({point.x},{point.y}) 位于禁区")
@@ -245,16 +242,16 @@ class WorkflowExecutor:
                 point = self._point(node)
                 if any(item.contains(Point(point.x, point.y)) for item in self._forbidden()):
                     raise WorkflowError("重新定位的点击坐标位于禁区")
-            self.context.preemption.checkpoint(); self.context.device.tap(point.x, point.y); self.context.mark_device_action(); return
+            self.context.preemption.checkpoint(); self.context.device.tap(point.x, point.y); self.context.invalidate_visual_state(); return
         if kind == "input-text":
             from ..device import validate_input_text
-            self._action_allowed();value,_=self._evaluate(node.data["value"])
+            self._action_allowed();value=self._evaluate(node.data["value"])
             clear=node.data.get("clear_existing",True);submit=str(node.data.get("submit","none"))
             validate_input_text(value,submit)
             if self.context.mode == RunMode.DRY_RUN:return
             if self.context.event_sink:self.context.event_sink.publish("action-proposed",node_id=node.id,kind="input-text",text=value,length=len(value),clear_existing=clear,submit=submit)
             if self.context.mode == RunMode.CONFIRM and not self.context.confirm(f"任务 {self.task.id} 节点 {node.id} 输入 {value!r}，是否执行？[y/N] "):raise TaskCancelled("用户取消")
-            self.context.preemption.checkpoint();self.context.device.input_text(value,clear,submit);self.context.mark_device_action();return
+            self.context.preemption.checkpoint();self.context.device.input_text(value,clear,submit);self.context.invalidate_visual_state();return
         if kind == "swipe":
             self._action_allowed(); start_raw, end_raw = node.data.get("start") or {}, node.data.get("end") or {}
             start, end = Point(int(start_raw["x"]), int(start_raw["y"])), Point(int(end_raw["x"]), int(end_raw["y"]))
@@ -269,7 +266,7 @@ class WorkflowExecutor:
             extra = (f'，随后重新按住终点 {hold} 毫秒再松开（可能触发长按）' if hold else '，随后额外点击终点（可能误触）') if node.data.get('tap_at_end') else ''
             if release:extra=f'，随后从终点拖至 ({release["x"]},{release["y"]}) 释放，持续 {node.data.get("release_duration_ms",500)} 毫秒'
             if self.context.mode == RunMode.CONFIRM and not self.context.confirm(f"任务 {self.task.id} 节点 {node.id} 滑动{extra}，是否执行？[y/N] "): raise TaskCancelled("用户取消")
-            self.context.preemption.checkpoint(); self.context.device.swipe(start.x,start.y,end.x,end.y,int(node.data.get("duration_ms",500))); self.context.mark_device_action()
+            self.context.preemption.checkpoint(); self.context.device.swipe(start.x,start.y,end.x,end.y,int(node.data.get("duration_ms",500))); self.context.invalidate_visual_state()
             if node.data.get('tap_at_end') or release:
                 self.context.preemption.checkpoint()
                 if release:
@@ -278,7 +275,7 @@ class WorkflowExecutor:
                     self.context.device.swipe(end.x,end.y,end.x,end.y,hold)
                 else:
                     self.context.device.tap(end.x,end.y)
-                self.context.mark_device_action()
+                self.context.invalidate_visual_state()
             return
         if kind == "wait-until":
             deadline = self._now()+float(node.data.get("timeout_seconds",10)); interval=float(node.data.get("poll_interval_seconds",.5))
@@ -291,16 +288,14 @@ class WorkflowExecutor:
                 if self._now() > deadline:break
                 iteration+=1
                 if self.context.event_sink:self.context.event_sink.publish("wait-progress",node_id=node.id,iteration=iteration,remaining_seconds=max(0,deadline-self._now()))
-                value, observed = self._evaluate(node.data.get("condition"))
+                value = self._evaluate(node.data.get("condition"))
                 if value:
-                    if observed: self.context.mark_visual_verification()
                     return
             raise WorkflowError(f"节点 {node.id} 等待条件超时")
         if kind == "return":
-            if self.context.visual_debt: raise WorkflowError("设备动作后尚未视觉验证，不能返回")
             value = node.data.get("value") or {}; status = str(value.get("status", "success"))
-            retry = self._evaluate(value["retry_after_seconds"])[0] if "retry_after_seconds" in value else None
-            raise _Returned(WorkflowReturn(status, float(retry) if retry is not None else None, str(value.get("message", "")),{k:self._evaluate(v)[0] for k,v in (value.get('outputs') or {}).items()}))
+            retry = self._evaluate(value["retry_after_seconds"]) if "retry_after_seconds" in value else None
+            raise _Returned(WorkflowReturn(status, float(retry) if retry is not None else None, str(value.get("message", "")),{k:self._evaluate(v) for k,v in (value.get('outputs') or {}).items()}))
         if kind == "fail": raise WorkflowError(str(node.data.get("message", f"节点 {node.id} 主动失败")))
         raise WorkflowError(f"未实现节点类型: {kind}")
 
@@ -346,7 +341,6 @@ class WorkflowExecutor:
             try:self._call_workflow(name);returned=WorkflowReturn('success')
             except _Returned as exc:returned=exc.value
             if returned.status not in {'success','completed'}:raise WorkflowError(returned.message or f'子工作流返回 {returned.status}')
-            if self.context.visual_debt:raise WorkflowError('子工作流设备动作尚未视觉验证')
             outputs=(signature or {}).get('outputs',{})
             if set(returned.outputs)!=set(outputs):raise WorkflowError('子工作流返回字段与声明不一致')
             return {k:scalar(returned.outputs[k],v['type'],k) for k,v in outputs.items()}
@@ -363,14 +357,13 @@ class WorkflowExecutor:
         context.workflow_library.validate(task,workflow)
         self._task, self._context, self._steps, self._call_depth = task, context, [], 0
         self._visual_producers={}
-        context.variables = VariableStore(workflow_variables(task.variables,workflow,task.workflows[workflow].interface),variable_values,on_variable_set); context.visual_debt = False; context.screen_revision = 0; context.last_screen = None
+        context.variables = VariableStore(workflow_variables(task.variables,workflow,task.workflows[workflow].interface),variable_values,on_variable_set); context.screen_revision = 0; context.last_screen = None
         for key,value in injected.items():context.variables.set(key,value)
         try:
             signature=task.workflows[workflow].interface or {}
             arguments=main_arguments(task,inputs) if workflow=='main' and function_inputs is None else bind_inputs(signature.get('inputs',{}),function_inputs or {})
             for key,value in arguments.items():context.variables.set(key,value)
             self._call_workflow(workflow)
-            if context.visual_debt: raise WorkflowError("设备动作后尚未视觉验证")
             returned = WorkflowReturn("success")
         except _Returned as exc: returned = exc.value
         except TaskCancelled as exc:return TaskResult(TaskStatus.CANCELLED,str(exc),workflow,len(self._steps),tuple(self._steps))

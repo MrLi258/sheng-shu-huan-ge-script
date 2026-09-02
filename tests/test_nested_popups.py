@@ -20,7 +20,7 @@ def setup(tmp_path,depth=8):
     active={'a'}
     class Recognizer:
         def detect(self,screen,definitions,enabled):return [(definitions[k],None) for k in enabled if k in active]
-    handler=NestedPopupHandler(definitions,library,Recognizer(),lambda:tuple(definitions))
+    handler=NestedPopupHandler(definitions,library,Recognizer(),lambda:tuple(definitions),sleep=lambda _:None)
     context=TaskContext(FakeDevice([np.zeros((1280,720,3),np.uint8)]),VisionEngine(),RunMode.EXECUTE,720,1280,.01,[],tmp_path,workflow_library=library,interrupt_checkpoint=handler.checkpoint)
     return library,definitions,active,handler,context
 
@@ -42,6 +42,53 @@ def test_three_level_popups_resume_exact_node_without_replay(tmp_path):
     assert seen==['a1','b4','c7','b5','b6','a2','a3','task']
     assert context.device.actions==[]
     assert not handler.stack
+
+def test_preflight_waits_for_stability_and_drains_popup_revealed_after_close(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.definitions['b']=replace(definitions['b'],stable_hits=2)
+    seen=[]
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            seen.append(id)
+            if id=='a3':active.remove('a');active.add('b')
+            if id=='b6':active.remove('b')
+    context.debug_controller=Debug()
+    handler.drain(context)
+    assert seen==['a1','a2','a3','b4','b5','b6']
+    assert not active and not handler.stack
+
+def test_preflight_uses_popup_priority_and_stops_after_one_clean_scan(tmp_path):
+    _,definitions,active,handler,context=setup(tmp_path)
+    active.add('b');handler.definitions['a']=replace(definitions['a'],priority=1);handler.definitions['b']=replace(definitions['b'],priority=10)
+    seen=[]
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            seen.append(id)
+            if id=='b6':active.remove('b')
+            if id=='a3':active.remove('a')
+    context.debug_controller=Debug();handler.drain(context)
+    assert seen==['b4','b5','b6','a1','a2','a3']
+
+def test_same_popup_definition_can_clear_multiple_stacked_instances(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    layers=[2];handler.definitions['a']=replace(definitions['a'],cooldown_seconds=0)
+    class Recognizer:
+        def detect(self,screen,definitions,enabled):return [(definitions['a'],None)] if 'a' in enabled and layers[0] else []
+    handler.recognizer=Recognizer();seen=[]
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            seen.append(id)
+            if id=='a3':layers[0]-=1
+    context.debug_controller=Debug();handler.drain(context)
+    assert layers==[0]
+    assert seen==['a1','a2','a3','a1','a2','a3']
+    assert not handler.stack and not context.automation_blocked
 
 def test_stale_candidate_is_discarded_and_depth_failure_stops_chain(tmp_path):
     library,definitions,active,handler,context=setup(tmp_path,depth=1)
@@ -155,7 +202,7 @@ def test_wait_budget_freezes_during_popup(tmp_path):
         def _evaluate(self,source):
             if source=='ready':
                 self.evaluations.append(clock.value)
-                return clock.value>=30.5,False
+                return clock.value>=30.5
             return super()._evaluate(source)
     path=tmp_path/'main'/'task.yaml';raw=yaml.safe_load(path.read_text())
     raw['variables']={'ready':{'type':'boolean','default':False}}
@@ -182,6 +229,19 @@ def test_chain_timeout_and_monitor_failure_fail_closed(tmp_path):
     result=WorkflowExecutor().run(library.resolve('main'),context)
     assert result.status==TaskStatus.FAILED and '检测失败' in result.message
     assert not context.device.actions
+
+
+def test_sleep_stops_when_checkpoint_uses_remaining_time(tmp_path):
+    _,_,_,_,context=setup(tmp_path)
+    class Clock:
+        value=0.0
+        sleeps=[]
+        def monotonic(self): return self.value
+        def sleep(self,seconds): self.sleeps.append(seconds);self.value+=seconds
+    clock=Clock();executor=WorkflowExecutor(clock);executor._context=context
+    context.interrupt_checkpoint=lambda _:setattr(clock,'value',1.0)
+    executor._sleep(0.5)
+    assert clock.sleeps==[]
 
 
 def test_self_contained_popup_any_all_anchors_and_legacy_rejection(tmp_path):

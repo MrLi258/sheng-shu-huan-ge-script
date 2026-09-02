@@ -75,7 +75,7 @@ def main():
     assert cases >= 50 and constraint_text.count('class="good"') == cases and constraint_text.count('class="bad"') == cases
     assert constraint_text.count('class="nav-group"') >= 4 and constraint_text.count('class="nav-sub"') >= 20
     assert {'cases-document','cases-variables','cases-expressions','cases-control','cases-vision','cases-runtime'} <= set(contract_parser.ids)
-    for required in ('上一个设备动作尚未通过新截图完成视觉验证','sleep/set/Regex/noop 不是视觉验证','string(int(remain) - 1)','各节点正确示例与错误示例','先等待 poll_interval_seconds（首次不立即检测）'):
+    for required in ('设备动作后允许继续执行或直接返回','sleep/set/Regex/noop 不会观察画面','string(int(remain) - 1)','各节点正确示例与错误示例','先等待 poll_interval_seconds（首次不立即检测）'):
         assert required in constraint_text, f'Missing workflow constraint example: {required}'
     for link in contract_parser.links+contract_parser.images:
         target=urlsplit(link)

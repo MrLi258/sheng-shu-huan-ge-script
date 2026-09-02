@@ -24,11 +24,24 @@ def context(tmp_path,mode=RunMode.EXECUTE):
     return TaskContext(FakeDevice([np.zeros((1280,720,3),np.uint8)]),VisionEngine(),mode,720,1280,.01,[],tmp_path/'failures',ocr_service=FixedOcrService(OcrResult('login',1)))
 
 
-def test_input_text_executes_expression_and_requires_fresh_visual_check(tmp_path):
+def test_input_text_executes_expression(tmp_path):
     loaded=TaskDefinitionLoader().load(task(tmp_path,clear_existing=False,submit='tab'))
     ctx=context(tmp_path);result=WorkflowExecutor().run(loaded,ctx)
     assert result.status==TaskStatus.SUCCESS
     assert ctx.device.actions==[("input-text","demo@example.com",False,"tab")]
+
+
+def test_consecutive_device_actions_and_direct_return_are_allowed(tmp_path):
+    root=task(tmp_path)
+    raw=yaml.safe_load((root/'task.yaml').read_text(encoding='utf-8'))
+    raw['workflows']['main']['steps']=[
+        {'id':'account','type':'input-text','value':'account','submit':'tab'},
+        {'id':'password','type':'input-text','value':'"secret"'},
+        {'id':'done','type':'return','value':{'status':'success'}},
+    ]
+    result=WorkflowExecutor().run(TaskDefinitionLoader().load_raw(raw,root),ctx:=context(tmp_path))
+    assert result.status==TaskStatus.SUCCESS
+    assert ctx.device.actions==[("input-text","demo@example.com",True,"tab"),("input-text","secret",True,"none")]
 
 
 def test_input_text_dry_run_validates_without_device_action(tmp_path):

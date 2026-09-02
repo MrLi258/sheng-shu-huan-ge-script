@@ -1,0 +1,24 @@
+{
+  "anchors/usable-item-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "可使用道具的指定关闭按钮",
+    "threshold": 0.86,
+    "region": {
+      "x": 637,
+      "y": 790,
+      "width": 29,
+      "height": 26
+    }
+  },
+  "actions/close-btn.png": {
+    "kind": "popup-template",
+    "name": "关闭按钮",
+    "threshold": 0.86,
+    "region": {
+      "x": 638,
+      "y": 789,
+      "width": 26,
+      "height": 29
+    }
+  }
+}

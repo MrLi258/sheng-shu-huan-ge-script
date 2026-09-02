@@ -88,7 +88,7 @@ test('Scene入口复用编辑器、保存到返回流程文件',async({page,requ
   await expect(page.locator('.react-flow__node[data-id="noop"]')).toBeVisible();
 });
 
-test('方案勾选排序、保存参数且不改变任务默认值',async({page,request})=>{
+test('方案显式序列、保存参数且不改变任务默认值',async({page,request})=>{
   await page.goto('/?token=e2e-secret&task=caller&section=daemon');
   await expect(page.locator('.scheduler-task').filter({hasText:'zz-invalid-yaml'}).getByRole('checkbox')).toBeDisabled();
   await page.getByRole('button',{name:'编辑执行方案使用说明',exact:true}).click();
@@ -100,11 +100,14 @@ test('方案勾选排序、保存参数且不改变任务默认值',async({page,
   await page.getByLabel('方案执行模式',{exact:true}).selectOption('once');
   const caller=page.locator('fieldset').filter({has:page.getByRole('checkbox',{name:'用户参数演示',exact:true})});
   await caller.getByRole('checkbox',{name:'用户参数演示',exact:true}).check();
-  await caller.getByLabel('caller 优先级').fill('20');await caller.getByLabel('caller 优先级').press('Enter');
   await caller.getByText('业务参数、完成条件与弹窗',{exact:true}).click();
   await caller.getByLabel('经验药水等级',{exact:true}).selectOption('2');
   const other=page.locator('.scheduler-task').filter({hasText:'shared'}).first();
   await other.getByRole('checkbox').check();
+  await page.getByRole('button',{name:'增加序列组合'}).click();
+  const sequence=page.locator('.round-sequence fieldset').first();
+  await sequence.getByLabel('添加成员').selectOption('shared');
+  await sequence.getByLabel('重复次数').fill('2');
   await page.getByRole('button',{name:'经验药水等级使用说明',exact:true}).click();
   await expect(page.getByRole('note',{name:'经验药水等级说明',exact:true})).toContainText('例如');
   await page.keyboard.press('Escape');
@@ -115,7 +118,8 @@ test('方案勾选排序、保存参数且不改变任务默认值',async({page,
   expect(config.raw.profiles['e2e-priority'].name).toBe('E2E 优先级方案');
   const entry=config.raw.profiles['e2e-priority'].routine.find((x:any)=>x.task==='caller');
   expect(entry.enabled).toBe(true);expect(entry.inputs.purchase_exp_up_level).toBe(2);
-  expect(entry.priority).toBe(20);expect(entry).not.toHaveProperty('order');expect(config.raw.profiles['e2e-priority'].routine.filter((x:any)=>x.enabled).length).toBe(2);
+  expect(entry).not.toHaveProperty('priority');expect(entry).not.toHaveProperty('order');expect(config.raw.profiles['e2e-priority'].routine.filter((x:any)=>x.enabled).length).toBe(2);
+  expect(config.raw.profiles['e2e-priority'].round_sequence).toEqual([{tasks:['caller','shared'],repeat:2}]);
   await expect(page.getByLabel('profile')).toHaveJSProperty('tagName','SELECT');
   await page.getByLabel('执行模式',{exact:true}).selectOption('execute');
   await expect(page.getByLabel('调度配置授权',{exact:true})).toHaveJSProperty('tagName','SELECT');

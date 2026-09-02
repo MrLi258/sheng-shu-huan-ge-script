@@ -112,7 +112,6 @@ class TaskContext:
     report_progress: Callable[[str, int | None, int | None, int | None, str], None] = field(default=lambda *_: None)
     last_reader_text: str = ""
     screen_revision: int = 0
-    visual_debt: bool = False
     last_screen: np.ndarray | None = None
 
     def screenshot(self) -> np.ndarray:
@@ -125,14 +124,6 @@ class TaskContext:
             if ok:self.event_sink.publish("screenshot", revision=self.screen_revision,
                 image="data:image/png;base64,"+base64.b64encode(encoded).decode())
         return screen
-
-    def mark_device_action(self) -> None:
-        self.screen_revision += 1
-        self.last_screen = None
-        self.visual_debt = True
-
-    def mark_visual_verification(self) -> None:
-        self.visual_debt = False
 
     def invalidate_visual_state(self) -> None:
         self.screen_revision += 1

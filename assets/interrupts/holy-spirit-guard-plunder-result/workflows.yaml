@@ -1,0 +1,23 @@
+schema_version: 2
+id: holy-spirit-guard-plunder-result-popup
+name: 圣灵守护抢夺结果处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  close-btn:
+    file: actions/close-btn.png
+    threshold: 0.86
+    region:
+      x: 635
+      y: 204
+      width: 41
+      height: 37
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: close-btn

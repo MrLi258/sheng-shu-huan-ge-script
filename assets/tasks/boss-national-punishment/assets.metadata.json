@@ -1,0 +1,34 @@
+{
+  "actions/boss-entry.png": {
+    "kind": "task-template",
+    "name": "魔王入口"
+  },
+  "states/boss-entered.png": {
+    "kind": "task-template",
+    "name": "魔王进入"
+  },
+  "actions/boss-national.png": {
+    "kind": "task-template",
+    "name": "本国魔王"
+  },
+  "states/boss-national-selected.png": {
+    "kind": "task-template",
+    "name": "选中本国魔王"
+  },
+  "actions/purchase-entry.png": {
+    "kind": "task-template",
+    "name": "购买入口"
+  },
+  "actions/punishment-btn.png": {
+    "kind": "task-template",
+    "name": "天罚按钮"
+  },
+  "states/punishment-selected.png": {
+    "kind": "task-template",
+    "name": "选中天罚魔王"
+  },
+  "states/punishment-boss-localtion.png": {
+    "kind": "task-template",
+    "name": "体力识别"
+  }
+}

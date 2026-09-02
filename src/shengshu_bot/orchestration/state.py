@@ -41,6 +41,7 @@ class TaskProgress:
 @dataclass(frozen=True)
 class RuntimeTaskState:
     task_id: str
+    task_name: str = ""
     kind: str = "routine"
     priority: int = 0
     status: RuntimeTaskStatus = RuntimeTaskStatus.QUEUED
@@ -54,6 +55,13 @@ class RuntimeTaskState:
     schedule_id: str | None = None
     deadline: datetime | None = None
     last_started_at: datetime | None = None
+    updated_at: datetime | None = None
+    condition_state: str = "not-configured"
+    condition_checked_at: datetime | None = None
+    condition_error: str = ""
+    completion_source: str | None = None
+    random_match_score: float | None = None
+    random_triggered_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -95,7 +103,7 @@ class RuntimeStateStore:
 
     def update(self, task_id: str, *, at: datetime, event: str = "state", message: str = "", **changes) -> RuntimeTaskState:
         with self._lock:
-            state = replace(self._tasks.get(task_id, RuntimeTaskState(task_id)), **changes)
+            state = replace(self._tasks.get(task_id, RuntimeTaskState(task_id)), updated_at=at, **changes)
             self._tasks[task_id] = state
             self._sequence += 1
             item = RuntimeEvent(self._sequence, event, task_id, at, message)

@@ -1,0 +1,71 @@
+schema_version: 2
+id: if-smelt-dragon-furnace-popup
+name: 是否熔炼龙炉处理流程
+screen:
+  width: 720
+  height: 1280
+variables:
+  if_smelt:
+    type: boolean
+    default: false
+templates:
+  ensure:
+    file: actions/ensure.png
+    threshold: 0.86
+    region:
+      x: 408
+      y: 681
+      width: 182
+      height: 56
+  close-btn:
+    file: actions/close-btn.png
+    threshold: 0.86
+    region:
+      x: 606
+      y: 384
+      width: 60
+      height: 59
+workflows:
+  main:
+    steps:
+    - id: if-smelt
+      type: if
+      condition: if_smelt
+      then:
+      - id: call-workflow-ensure
+        type: call-workflow
+        workflow: ensure-smelt
+        inputs: {}
+        outputs: {}
+      else:
+      - id: call-workflow-close
+        type: call-workflow
+        workflow: close-popup
+        inputs: {}
+        outputs: {}
+  close-popup:
+    steps:
+    - id: click-close-btn
+      type: click
+      target:
+        template: ensure
+    interface:
+      locals: {}
+  ensure-smelt:
+    steps:
+    - id: click-ensure
+      type: click
+      target:
+        template: ensure
+    interface:
+      locals: {}
+user_parameters:
+  if_smelt:
+    variable: if_smelt
+    label: if_smelt
+    default: true
+    required: false
+    choices:
+    - true
+    - false
+    description: 是否熔炼龙炉

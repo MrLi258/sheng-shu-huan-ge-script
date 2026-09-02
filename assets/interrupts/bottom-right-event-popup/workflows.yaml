@@ -1,0 +1,23 @@
+schema_version: 2
+id: bottom-right-event-popup-popup
+name: 右下角活动弹窗处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  bot-rig-event-popup-close-btn:
+    file: actions/bot-rig-event-popup-close-btn.png
+    threshold: 0.93
+    region:
+      x: 628
+      y: 782
+      width: 39
+      height: 41
+workflows:
+  main:
+    steps:
+    - id: click-close-btn
+      type: click
+      target:
+        template: bot-rig-event-popup-close-btn

@@ -30,10 +30,19 @@ class AutomationDocumentService:
             for popup_id in profile.enabled_interrupts:
                 if popup_id not in popups:raise ValueError(f'执行方案引用未知弹窗: {popup_id}')
                 if not popups[popup_id].get('runnable'):raise ValueError(f'执行方案引用不可运行弹窗 {popup_id}: {popups[popup_id].get("reason") or "配置无效"}')
-            for entry in (*profile.routine,*profile.scheduled):
+                values=profile.interrupt_inputs.get(popup_id,{})
+                if values:
+                    popup_task=PopupDocumentService(self.config.interrupts_path,self.config.tasks_path).load(popup_id)
+                    main_arguments(popup_task,values)
+            routine={entry.task:entry for entry in profile.routine}
+            for group in profile.round_sequence:
+                for task_id in group['tasks']:
+                    if task_id not in routine:raise ValueError(f'轮次序列只能引用普通任务: {task_id}')
+            for entry in (*profile.routine,*profile.scheduled,*profile.random):
                 if hasattr(entry,'enabled') and not entry.enabled:continue
                 task=library.resolve(entry.task);library.validate(task);main_arguments(task,entry.inputs)
                 if hasattr(entry,'complete_when'):validate_complete_when(task,entry.complete_when)
+                if hasattr(entry,'anchor_template') and entry.anchor_template not in task.templates:raise ValueError(f'随机任务 {entry.task} 引用未知入口模板: {entry.anchor_template}')
         return {'revision':source,'yaml_text':proposed,'raw':strict_load(proposed)}
     def commit(self,source,text):
         with self.lock:

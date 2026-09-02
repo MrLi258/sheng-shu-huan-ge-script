@@ -1,0 +1,24 @@
+{
+  "anchors/holy-spirit-guard-plunder-result-popup.png": {
+    "kind": "popup-anchor",
+    "name": "holy-spirit-guard-plunder-result",
+    "threshold": 0.93,
+    "region": {
+      "x": 65,
+      "y": 217,
+      "width": 556,
+      "height": 93
+    }
+  },
+  "actions/close-btn.png": {
+    "kind": "popup-template",
+    "name": "关闭按钮",
+    "threshold": 0.86,
+    "region": {
+      "x": 635,
+      "y": 204,
+      "width": 41,
+      "height": 37
+    }
+  }
+}

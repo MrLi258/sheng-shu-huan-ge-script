@@ -279,7 +279,7 @@ groups:
 <p>函数放在 src/shengshu_bot/extensions/tasks/。装饰器声明 task、name 和任意 outputs；不存在通用必填 checked_count。outputs 左侧是 Python 函数返回字段，右侧是 task.yaml variables 中已经声明且类型兼容的变量。函数只能做视觉计算，不能访问 ADB。</p></section>
 <section id="actions"><h2>动作与安全：逐行追踪</h2><pre>- {id: ensure-home, type: assert, condition: 'contains("scene.home")'}
 - {id: tap-entry, type: click, target: {template: entry}}
-- {id: verify-page, type: wait-until, condition: 'contains("scene.boss")', timeout_seconds: 10}</pre><p>click 和 swipe 不含前后页面。动作后必须用新截图执行视觉节点，否则视觉债务会阻止下一动作或返回。</p>
+- {id: verify-page, type: wait-until, condition: 'contains("scene.boss")', timeout_seconds: 10}</pre><p>click 和 swipe 不含前后页面。允许连续动作和动作后直接返回；页面变化不确定或结果影响后续逻辑时，建议主动添加视觉节点验证。</p>
 <h3>第一行：assert 当前必须在主页</h3>
 <p>scene.home 对应 assets/scenes/home/scene.yaml 中的 id：</p>
 <pre>schema_version: 2
@@ -416,7 +416,7 @@ uv run shengshu-bot run open-boss --mode confirm</pre>
 <tr><td>引用未知模板</td><td>target.template 或 matches/count 的名字是否存在于当前 task.yaml 的 templates。</td></tr>
 <tr><td>contains 永远 false</td><td>paths.scenes、scene.yaml 的 id、全部 anchors、threshold 和 region。</td></tr>
 <tr><td>任务开始前无法恢复主页</td><td>当前场景是否命中、相邻 workflows.yaml 是否存在，以及 return_workflow 是否引用其中的工作流。</td></tr>
-<tr><td>点击后提示视觉验证债务</td><td>动作后是否有读取新截图的视觉节点；sleep 和纯变量 assert 不够。</td></tr>
+
 <tr><td>匹配索引越界</td><td>实际匹配数量、selection.order 和从 0 开始的 index。</td></tr>
 <tr><td>变量类型错误</td><td>OCR/regex 输出是否先存字符串，再通过 set 显式转换。</td></tr>
 </tbody></table>
@@ -621,7 +621,7 @@ workflows:
 <ul>
 <li>例子中 national-tab、heavenly-close 和 boss-close 也必须在 templates 中声明；为突出路由逻辑，上方省略了它们的重复定义。</li>
 <li>同一个 condition 内多次调用 matches/count/contains 时，执行器共享同一张截图。</li>
-<li>click 后使用 contains 的 wait-until 会重新截图，因此可以偿还视觉验证债务。</li>
+<li>click 后使用 contains 的 wait-until 会重新截图，可用于确认页面是否到达预期状态。</li>
 <li>contains 检查的是识别结果路径，而 matches 只检查任务中的单个模板。</li>
 </ul>
 
@@ -690,7 +690,7 @@ context.scene_matcher = SceneRecognizer(
 <p>TaskRunner 会在 main 执行前和执行后识别当前场景。若不在 scene.home，它读取当前叶子场景的 return_workflow，并执行该场景自有 route TaskDefinition 中的同名工作流，最多恢复三轮。</p>
 <p class="warn">若场景设置了 return_workflow，但没有相邻 workflows.yaml，或其中没有同名工作流，恢复会安全失败，不会转而搜索普通任务，也不会盲按返回键。</p>
 </section>
-<section id="schedule"><h2>调度与弹窗</h2><p>daemon 始终运行任务 main。return 可返回 completed、waiting、skipped、success 或 failed。定时任务与普通任务引用同一个 assets/tasks/&lt;task-id&gt;/task.yaml。定时条目使用 windows.start 触发、windows.end 作为绝对 deadline；不同条目可同点触发并按 priority 数字降序排队。定时任务只抢占普通任务，排队任务超过自己的 end 后记为错过。ensure_home_before、ensure_home_after、普通任务 ensure_home_on_preempt 与定时任务 ensure_home_on_timeout 均默认 true，可在调度中心关闭。complete_when 对定时任务按本地自然日静默，次日首个触发重新运行。弹窗后台线程只识别并提交中断，唯一执行线程运行弹窗对应的 schema v2 任务。</p></section>
+<section id="schedule"><h2>调度与弹窗</h2><p>daemon 始终运行任务 main。return 可返回 completed、waiting、skipped、success 或 failed；success 只表示本轮成功，completed 表示工作流主动声明业务完成。定时任务与普通任务引用同一个 assets/tasks/&lt;task-id&gt;/task.yaml。定时条目使用 windows.start 触发、windows.end 作为绝对 deadline；不同条目可同点触发并按 priority 数字降序排队。定时任务只抢占普通任务，排队任务超过自己的 end 后记为错过。ensure_home_before、ensure_home_after、普通任务 ensure_home_on_preempt 与定时任务 ensure_home_on_timeout 均默认 true，可在调度中心关闭。complete_when 可由 static 变量多选器生成后继续编辑；对定时任务按本地自然日静默，次日首个触发重新运行。运行快照记录条件未配置、等待初始化、未满足、已满足或错误，以及条件完成或工作流主动完成的来源。弹窗后台线程只识别并提交证据，唯一执行线程在方案启动、任务前置和节点安全边界处理 Popup。每个处理工作流成功结束后直接按当前允许列表重新全量扫描并遵守 stable_hits；同一位置连续出现同类 Popup 时会再次执行同一定义，直到无任意 Anchor 才恢复外层流程。无法关闭的 Popup 最终由单类超时或整链超时停止自动化。</p></section>
 <section id="node-examples">
 <h2>8. 全部原子节点：结合当前代码的完整示例</h2>
 <p>本节对应 <code>workflow/loader.py</code> 和 <code>workflow/executor.py</code>。每个节点必须有 <code>id</code> 和 <code>type</code>；ID 只能使用小写字母、数字和连字符，并且在整个 YAML（包括所有工作流和嵌套节点）中唯一。</p>
@@ -753,26 +753,26 @@ context.scene_matcher = SceneRecognizer(
   type: click
   target: {variable: signin_point}</pre>
 <p>模板方式重新截图、匹配、排序并选择 index；index 从 0 开始，默认 0，越界失败。变量方式仅接受带当前截图版本的 point，设备动作或中断后旧 point 失效。点击前检查任务级和全局禁区。</p>
-<p>dry-run 只定位；confirm 显示坐标并询问；execute 调用 AndroidDevice.tap()。当前 confirm 在确认前定位，输入 y 后不会再次定位，因此确认期间不要改变页面。真实点击后产生视觉验证债务。</p>
+<p>dry-run 只定位；confirm 显示坐标并询问；execute 调用 AndroidDevice.tap()。当前 confirm 在确认前定位，输入 y 后不会再次定位，因此确认期间不要改变页面。真实点击后旧截图和视觉坐标失效。</p>
 <h3>8.6 swipe：执行一次滑动</h3>
 <pre>- id: scroll-boss-list
   type: swipe
   start: {x: 360, y: 980}
   end: {x: 360, y: 420}
   duration_ms: 600</pre>
-<p>坐标为 720×1280 像素坐标；duration_ms 默认 500。整条轨迹穿过任一禁区都会失败。confirm 会询问，execute 调用 AndroidDevice.swipe()。真实滑动后产生视觉验证债务。</p>
+<p>坐标为 720×1280 像素坐标；duration_ms 默认 500。整条轨迹穿过任一禁区都会失败。confirm 会询问，execute 调用 AndroidDevice.swipe()。真实滑动后旧截图和视觉坐标失效。</p>
 <h3>8.7 sleep：可中断延时</h3>
 <pre>- id: wait-animation
   type: sleep
   seconds: 1.5</pre>
-<p>执行器把等待拆成最多 0.1 秒的小段，每段检查抢占令牌。sleep 不截图、不判断页面，也不能偿还视觉验证债务，只用于给动画或网络响应留时间。</p>
+<p>执行器把等待拆成最多 0.1 秒的小段，每段检查抢占令牌。sleep 不截图、不判断页面，只用于给动画或网络响应留时间。</p>
 
 <h3>8.8 assert：立即检查一次条件</h3>
 <pre>- id: require-home-and-stamina
   type: assert
   condition: 'contains("scene.home") and stamina &gt;= 50'
   message: 当前不在主页或体力不足</pre>
-<p>condition 只计算一次，false 时以 message 失败。contains("scene.home") 会取得新截图并调用场景识别器，检查识别路径是否包含 <code>assets/scenes/home/scene.yaml</code> 的 ID。含 matches/contains 的 assert 能偿还视觉债务；只读取普通变量的 assert 不会观察截图，不能偿还视觉债务。</p>
+<p>condition 只计算一次，false 时以 message 失败。contains("scene.home") 会取得新截图并调用场景识别器，检查识别路径是否包含 <code>assets/scenes/home/scene.yaml</code> 的 ID。含 matches/contains 的 assert 会读取新截图；只读取普通变量的 assert 不会观察画面。</p>
 
 <h3>8.9 wait-until：反复检查到成功或超时</h3>
 <pre>- id: wait-boss-page
@@ -866,7 +866,7 @@ def locate_current_signin_cell(context, inputs):
     return VisionFunctionResult.ok(
         target_point=ScreenPoint(x, y, context.screen_revision)
     )</pre>
-<p>inputs 的值先由 DSL 求值。outputs 左侧必须是注册并实际返回的字段，右侧必须是 task.yaml 中类型一致的变量。函数可读取截图、截图版本、任务根目录、变量快照和诊断目录，但不能访问 ADB、点击或滑动。call 获取新截图，可以偿还视觉债务。</p>
+<p>inputs 的值先由 DSL 求值。outputs 左侧必须是注册并实际返回的字段，右侧必须是 task.yaml 中类型一致的变量。函数可读取截图、截图版本、任务根目录、变量快照和诊断目录，但不能访问 ADB、点击或滑动。call 会获取新截图。</p>
 
 <h3>8.16 return：结束整次 WorkflowExecutor.run</h3>
 <pre>- id: report-cooldown
@@ -875,7 +875,7 @@ def locate_current_signin_cell(context, inputs):
     status: waiting
     retry_after_seconds: '600'
     message: 魔王尚未刷新</pre>
-<p>字段位于 value 下。status 支持 success、completed、waiting、skipped、failed，未知状态按 failed。retry_after_seconds 作为 DSL 表达式求值后转成 float；message 成为任务结果消息。带 interface 的 return 只结束当前调用帧；旧无签名调用保留原有 return 语义。存在未偿还视觉债务时禁止 return。</p>
+<p>字段位于 value 下。status 支持 success、completed、waiting、skipped、failed，未知状态按 failed。retry_after_seconds 作为 DSL 表达式求值后转成 float；message 成为任务结果消息。带 interface 的 return 只结束当前调用帧；旧无签名调用保留原有 return 语义。设备动作后允许直接 return。</p>
 
 <h3>8.17 fail：主动失败</h3>
 <pre>- id: reject-bad-stamina
@@ -886,7 +886,7 @@ def locate_current_signin_cell(context, inputs):
 <h3>8.18 noop：成功但不做处理</h3>
 <pre>- id: already-defeated-placeholder
   type: noop</pre>
-<p>不改变量、不截图、不操作设备。适合空分支占位。noop 不能偿还视觉债务，因此真实 click/swipe 后不能只接 noop 再执行动作或 return。</p>
+<p>不改变量、不截图、不操作设备。适合空分支占位。noop 不会观察画面；真实 click/swipe 后可以继续动作或 return，但 noop 不能证明前一动作成功。</p>
 <h3>8.19 条件表达式实际支持范围</h3>
 <table><thead><tr><th>写法</th><th>当前代码中的含义</th></tr></thead><tbody>
 <tr><td>matches("boss-defeated")</td><td>在本次表达式共享的截图中匹配当前 YAML 的 templates.boss-defeated，返回是否至少有一个结果。</td></tr>
@@ -1036,6 +1036,20 @@ profiles:
     routine:
       - {task: daily-exp, enabled: true, priority: 100, complete_when: remaining_attempts &lt;= 0, inputs: {purchase_exp_up_level: 2}}</pre><p>priority 数值越大越先执行，相同值按任务 ID 升序；order 不再接受。static 仅用于普通 Task 的 main 标量，省略 default 时首次赋值前为未初始化；<code>complete_when</code> 只能读取当前任务的 static 标量并返回 boolean。运行输入覆盖方案输入，方案输入覆盖声明默认值，但 static 不能公开为用户参数。方案与任务的 Popup 权限由可折叠复选框选择；草稿和错误 Popup 不可勾选。</p></section></section><section id="swipe-assets"><p><strong>可选 <code>tap_at_end: true</code></strong>：保存在 swipes 预设及应用后的 swipe 节点内，默认 false / 省略。滑动成功后立即追加一次终点点击，以尝试打断惯性；不会创建独立 click 节点，也不保证零延迟。只在确认不会误触终点按钮时启用。切换此参数使素材测试确认失效；关闭选项时保留旧预设的参数版本兼容性。</p><p><strong>终点按住时长（毫秒） <code>end_hold_ms</code></strong>：范围 0～10000，默认 0（普通点击）。仅开启 <code>tap_at_end</code> 时生效；例如填 200，表示滑动松手后重新按住终点 200 毫秒再松开。它不是保持第一次触摸不断开，可能触发游戏长按，也不保证消除惯性。该参数保存在滑动素材及同一个 swipe 节点中；修改后须重新测试确认，应用旧素材时恢复为 0。已有节点需重新应用素材才更新。</p><p><strong>滑动后动作：</strong>可选“无”“终点点击／按住”“拖至安全位置释放”，三者互斥。旧 <code>tap_at_end: true</code> 仍表示点击／按住；新模式配置 <code>release_point: {x: 40, y: 500}</code> 和 <code>release_duration_ms: 300</code>，并关闭或省略 tap_at_end。主滑动结束后重新在其终点按下，拖至 release_point 再松开，不额外生成节点。<code>release_point.x</code> 与 <code>release_point.y</code> 为整数像素坐标。第二段时长范围 1～10000 毫秒，省略默认 500；释放点须在 720×1280 范围内且与主终点不同。它是用户选定的安全位置，不保证任意游戏都不触发点击或惯性。</p><p>采集页可拖动橙色释放点或微调 X/Y，初始 (0,0) 须用户核对；第二段起点跟随主滑动终点。所有后续参数保存于同一素材并填入同一 swipe 节点，改参数使测试确认失效；有关联素材仍需另存。测试回放的第二段执行记录显示释放拖动指令，工作流执行也检查第二段是否穿过禁区。</p><h2>滑动动作素材与节点参数（spec05 增补）</h2>
 <p>动作素材只辅助编辑器填参，不改变工作流执行格式。普通任务保存到所属任务根目录的 swipes/；Scene 保存到所属场景根目录的 swipes/。背景图片与 YAML 独立保存，名称和说明使用 assets.metadata.json。</p>
+<section id="sequence-random-yaml"><h2>显式轮次与随机任务</h2><pre>routine:
+  - task: experience
+    post_delay_seconds: 0
+  - task: equipment
+round_sequence:
+  - {tasks: [experience], repeat: 4}
+  - {tasks: [equipment, mount], repeat: 2}
+random:
+  - task: surprise-event
+    anchor_template: event-entry
+    priority: 200
+    post_delay_seconds: 0
+    ensure_home_before: true
+    ensure_home_after: true</pre><p>普通任务顺序只由 <code>round_sequence</code> 决定；repeat 必须为 1～100，一个 Task 可在不同组合中重复引用。随机任务使用自身 Task 已登记的单个 template 作为入口，同一轮最多启动一次。一个 Task 不能同时出现在普通、定时和随机分类。三类任务的 <code>post_delay_seconds</code> 都接受有限非负秒数并默认 0。</p></section>
 <h3>动作素材文件示例：swipes/scroll-up.yaml</h3><pre>schema_version: 1
 kind: swipe
 id: scroll-up

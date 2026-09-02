@@ -22,7 +22,6 @@ class TaskValidationError(ValueError):
 
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-_VAR = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _TYPES = NODE_TYPES
 _VISUAL = {ValueType.POINT, ValueType.RECTANGLE, ValueType.MATCH, ValueType.MATCH_LIST}
 
@@ -72,7 +71,8 @@ class TaskDefinitionLoader:
         variables: dict[str, VariableDefinition] = {}
         for var_name, item in variables_raw.items():
             item = mapping(item,f"变量 {var_name}"); var_name = str(var_name)
-            if not _VAR.fullmatch(var_name): errors.append(f"变量名无效: {var_name}"); continue
+            from .parameters import valid_variable_name
+            if not valid_variable_name(var_name): errors.append(f"变量名无效: {var_name}；请使用英文字母、数字和下划线，且不要使用表达式保留字"); continue
             try: kind = ValueType(str(item.get("type")))
             except ValueError: errors.append(f"变量 {var_name}.type 无效"); continue
             static=item.get("static",False)
@@ -248,9 +248,9 @@ class TaskDefinitionLoader:
         if errors: raise TaskValidationError(errors)
         user_parameters=mapping(raw.get('user_parameters'),'user_parameters')
         bindings=set()
-        from .parameters import SCALARS, user_values
+        from .parameters import SCALARS, user_values, valid_variable_name
         for key,spec in user_parameters.items():
-            if not _VAR.fullmatch(str(key)) or not isinstance(spec,dict): raise TaskValidationError(['用户参数声明无效'])
+            if not valid_variable_name(key) or not isinstance(spec,dict): raise TaskValidationError(['用户参数声明无效'])
             variable=spec.get('variable',key)
             if variable not in variables or variables[variable].type.value not in SCALARS: raise TaskValidationError([f'{key}: 用户参数须绑定已声明标量变量'])
             if variables[variable].static:raise TaskValidationError([f'{key}: static 变量不能作为公开用户参数'])

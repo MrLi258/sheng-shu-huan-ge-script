@@ -88,7 +88,7 @@ def test_daemon_static_state_completes_and_is_exposed_in_snapshot(tmp_path):
     scene=tmp_path/'scenes'/'home';scene.mkdir(parents=True)
     image=np.random.default_rng(124).integers(0,255,(1280,720,3),np.uint8);cv2.imwrite(str(scene/'anchor.png'),image[20:50,20:50])
     (scene/'scene.yaml').write_text(yaml.safe_dump({'schema_version':2,'id':'scene.home','name':'主页','anchors':[{'file':'anchor.png','threshold':.99}]}),encoding='utf-8')
-    plan=tmp_path/'automation.yaml';plan.write_text(yaml.safe_dump({'schema_version':2,'profiles':{'default':{'name':'日常','mode':'continuous','default_retry_seconds':.01,'routine':[{'task':'counter','priority':10,'complete_when':'count >= 2'}]}}}),encoding='utf-8')
+    plan=tmp_path/'automation.yaml';plan.write_text(yaml.safe_dump({'schema_version':2,'profiles':{'default':{'name':'日常','mode':'continuous','default_retry_seconds':.01,'routine':[{'task':'counter','complete_when':'count >= 2'}],'round_sequence':[{'tasks':['counter'],'repeat':1}]}}}),encoding='utf-8')
     config=AppConfig('fake','unused',720,1280,'fake.game',None,RunMode.DRY_RUN,.1,.9,tmp_path/'tasks',tmp_path/'logs',tmp_path/'failures',[],automation_path=plan,scenes_path=tmp_path/'scenes',interrupts_path=tmp_path/'interrupts')
     manager=DaemonManager(config,lambda mode:TaskContext(FakeDevice([image]),VisionEngine(),mode,720,1280,.01,[],tmp_path/'failures'))
     manager.start('default',RunMode.DRY_RUN)
@@ -100,7 +100,9 @@ def test_daemon_static_state_completes_and_is_exposed_in_snapshot(tmp_path):
     manager.stop();snapshot=manager.snapshot();variable=snapshot['state']['variables'][0]
     assert snapshot['run_id'] and snapshot['started_at'] and snapshot['profile_name']=='日常'
     assert variable['task_id']=='counter' and variable['value']==2 and variable['initialized']
-    assert snapshot['state']['tasks'][0]['silent'] and snapshot['state']['tasks'][0]['completion_reason']=='complete_when 已满足'
+    task_state=snapshot['state']['tasks'][0]
+    assert task_state['task_name']=='counter' and task_state['silent'] and task_state['completion_reason']=='complete_when 已满足'
+    assert task_state['condition_state']=='met' and task_state['condition_checked_at'] and task_state['completion_source']=='condition'
 
 def test_paused_run_resumes_its_startup_snapshot(tmp_path):
     from shengshu_bot.workbench.daemon import DaemonManager
@@ -112,7 +114,7 @@ def test_paused_run_resumes_its_startup_snapshot(tmp_path):
     scene=tmp_path/'scenes'/'home';scene.mkdir(parents=True)
     image=np.random.default_rng(125).integers(0,255,(1280,720,3),np.uint8);cv2.imwrite(str(scene/'anchor.png'),image[20:50,20:50])
     (scene/'scene.yaml').write_text(yaml.safe_dump({'schema_version':2,'id':'scene.home','name':'主页','anchors':[{'file':'anchor.png','threshold':.99}]}),encoding='utf-8')
-    plan=tmp_path/'automation.yaml';plan.write_text(yaml.safe_dump({'schema_version':2,'profiles':{'default':{'mode':'continuous','routine':[{'task':'slow','priority':1}]}}}),encoding='utf-8')
+    plan=tmp_path/'automation.yaml';plan.write_text(yaml.safe_dump({'schema_version':2,'profiles':{'default':{'mode':'continuous','routine':[{'task':'slow'}],'round_sequence':[{'tasks':['slow'],'repeat':1}]}}}),encoding='utf-8')
     config=AppConfig('fake','unused',720,1280,'fake.game',None,RunMode.DRY_RUN,.1,.9,tmp_path/'tasks',tmp_path/'logs',tmp_path/'failures',[],automation_path=plan,scenes_path=tmp_path/'scenes',interrupts_path=tmp_path/'interrupts')
     manager=DaemonManager(config,lambda mode:TaskContext(FakeDevice([image]),VisionEngine(),mode,720,1280,.01,[],tmp_path/'failures'))
     manager.start('default',RunMode.DRY_RUN);manager.pause();run_id=manager.run_id
