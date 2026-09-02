@@ -91,3 +91,5 @@ YAML 的 outputs 左侧是函数返回字段，右侧是任务变量：
 默认模式是 confirm。dry-run 不执行设备动作，execute 才会自动操作。全局和任务级 forbidden_regions 都可省略；省略表示没有该层禁区。未知页面不得盲点，点击或滑动后必须通过新截图完成视觉验证。
 
 游戏自动化可能违反游戏规则。请勿用于批量账号、验证码规避、付费操作或风控绕过。
+
+工作流画布的快捷键配置、跨任务节点复制与撤销规则见 [快捷键与节点复用指南](specs/005-workflow-reuse-orchestration/editor-shortcuts.md)。

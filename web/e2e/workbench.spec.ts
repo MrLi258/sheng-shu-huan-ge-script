@@ -15,7 +15,7 @@ test('创建任务、编辑参数、差异保存、重新导入及布局撤销',
  const doc=await (await request.get('/api/v1/tasks/editor-test',{headers})).json();
  expect(doc.raw.workflows.main.steps[0].seconds).toBe(.1);
  await page.getByText('sleep',{exact:true}).first().click();
- await page.getByRole('button',{name:'复制所选'}).click();
+ await page.getByRole('button',{name:'创建副本'}).click();
  await expect(page.locator('.react-flow__node[data-id="sleep-copy"] > .node-label > b')).toBeVisible();
  await page.getByRole('button',{name:'撤销',exact:true}).click();
  await expect(page.locator('.react-flow__node[data-id="sleep-copy"] > .node-label > b')).toHaveCount(0);
@@ -166,7 +166,7 @@ test('采集拖动支持反向、边界和取消，OCR仅在松开后请求',asy
 test('编辑器只显示一套节点库，画布和两侧栏保持独立',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/?token=e2e-secret&task=demo');
- await expect(page.getByRole('heading',{name:'节点库'})).toHaveCount(1);
+ await expect(page.locator('.node-library>summary').filter({hasText:'节点库'})).toHaveCount(1);
  await expect(page.locator('.pane-resizer')).toHaveCount(2);
  const [palette,flow,properties]=await Promise.all(['.palette','.flow','.properties'].map(x=>page.locator(x).boundingBox()));
  expect(palette!.width).toBeGreaterThan(170);
@@ -184,8 +184,8 @@ test('OCR 配方只在 OCR 或 Regex 节点显示，并补齐命名组变量',as
  await page.locator('.react-flow__node[data-id="read-count"]').click();
  await expect(page.getByLabel('OCR 素材配方')).toBeVisible();
  await page.getByLabel('OCR 素材配方').selectOption('count-recipe');
- await expect(page.getByText('count_recipe_remain_text · string')).toBeVisible();
- await expect(page.getByText('count_recipe_total_text · string')).toBeVisible();
+ await expect(page.getByText('count_recipe_remain_text · main · string')).toBeVisible();
+ await expect(page.getByText('count_recipe_total_text · main · string')).toBeVisible();
  await page.locator('.react-flow__node[data-id="extract-count"]').click();
  await expect(page.getByLabel('OCR 素材配方')).toBeVisible();
  await page.goto('/?token=e2e-secret&task=demo');

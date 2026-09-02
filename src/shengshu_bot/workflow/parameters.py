@@ -12,14 +12,33 @@ def scalar(value, kind, label):
         raise ValueError(f'{label}: 需要 {kind}')
     return value
 
-def declarations(raw, label):
+def declarations(raw, label, *, local=False):
     if not isinstance(raw,dict): raise ValueError(f'{label}: 必须为映射')
     result={}
     for name,spec in raw.items():
         if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',name) or not isinstance(spec,dict): raise ValueError(f'{label}: 参数声明无效')
-        kind=spec.get('type');default=scalar(spec.get('default',SCALARS.get(kind)),kind,f'{label}.{name}')
+        if 'static' in spec:raise ValueError(f'{label}.{name}: static 仅支持 Task 根变量')
+        kind=spec.get('type')
+        if local and kind not in SCALARS:
+            default=spec.get('default',SCALARS.get(kind))
+            VariableStore({name:VariableDefinition(name,ValueType(kind),default)})
+        else:
+            default=scalar(spec.get('default',SCALARS.get(kind)),kind,f'{label}.{name}')
         if 'required' in spec and type(spec['required']) is not bool:raise ValueError(f'{label}.{name}: required 必须为布尔值')
         result[name]=VariableDefinition(name,ValueType(kind),default)
+    return result
+
+
+def workflow_variables(task_variables, name, signature):
+    """One lexical scope; outputs are a contract, not storage declarations."""
+    signature=signature or {}
+    result=dict(task_variables) if name=='main' else {}
+    for group in ('inputs','locals'):
+        entries=declarations(signature.get(group,{}),group,local=group=='locals')
+        overlap=set(result)&set(entries)
+        if overlap:raise ValueError(f'{name}: 同一作用域重复声明: {", ".join(sorted(overlap))}')
+        result.update(entries)
+    declarations(signature.get('outputs',{}),'outputs')
     return result
 
 def bind_inputs(signature, supplied):

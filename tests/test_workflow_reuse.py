@@ -55,11 +55,14 @@ def test_reference_protection_type_check_and_fixed_dependency_version(tmp_path):
     ctx=context(tmp_path);ctx.workflow_library=library
     assert WorkflowExecutor().run(caller,ctx).status==TaskStatus.SUCCESS
 
-def test_unsigned_local_return_preserves_legacy_semantics(tmp_path):
-    task=write_task(tmp_path,'legacy',[],variables={'value':{'type':'integer','default':0}},workflows={'main':{'steps':[{'id':'call','type':'call-workflow','workflow':'part'},{'id':'must-not-run','type':'fail'}]},'part':{'steps':[{'id':'set','type':'set','variable':'value','value':2},{'id':'finish','type':'return'}]}})
+def test_unsigned_local_return_is_isolated_and_cross_scope_access_rejected(tmp_path):
+    with pytest.raises(ValueError,match='value'):
+        write_task(tmp_path,'legacy',[],variables={'value':{'type':'integer','default':0}},workflows={'main':{'steps':[]},'part':{'steps':[{'id':'set','type':'set','variable':'value','value':2}]}})
+    task=write_task(tmp_path,'isolated',[{'id':'call','type':'call-workflow','workflow':'part'},{'id':'after','type':'set','variable':'value','value':3}],variables={'value':{'type':'integer','default':0}},workflows={'main':{'steps':[{'id':'call','type':'call-workflow','workflow':'part'},{'id':'after','type':'set','variable':'value','value':3}]},'part':{'steps':[{'id':'finish','type':'return'}]}})
     ctx=context(tmp_path)
     assert WorkflowExecutor().run(task,ctx).status==TaskStatus.SUCCESS
-    assert ctx.variables.get('value')==2
+    assert ctx.variables.get('value')==3
+
 
 def test_same_template_name_resolves_in_callee_directory(tmp_path):
     import cv2
@@ -75,7 +78,26 @@ def test_same_template_name_resolves_in_callee_directory(tmp_path):
     assert result.status==TaskStatus.SUCCESS,result.message
     assert {entry['task_id'] for entry in sink.snapshot()['qualified_nodes'].values()}=={'caller','shared'}
 
+def test_variable_frame_tracks_ocr_regex_and_set_outputs(tmp_path):
+    from shengshu_bot.ocr import FixedOcrService,OcrResult
+    from shengshu_bot.workbench.debug import DebugController,RuntimeEventSink
+    variables={'raw':{'type':'string','default':''},'confidence':{'type':'float','default':0},'accepted':{'type':'boolean','default':False},'matched':{'type':'boolean','default':False},'remain':{'type':'string','default':''},'count':{'type':'integer','default':0}}
+    steps=[{'id':'read','type':'ocr','output':'raw','confidence_output':'confidence','accepted_output':'accepted'},{'id':'extract','type':'regex','input':'raw','pattern':r'(?P<remain>\d+)','matched_output':'matched','groups':{'remain':{'output':'remain'}}},{'id':'convert','type':'set','variable':'count','value':'int(remain)'}]
+    task=write_task(tmp_path,'variables',steps,variables=variables)
+    ctx=context(tmp_path);ctx.ocr_service=FixedOcrService(OcrResult('剩余 2',.95));sink=RuntimeEventSink();ctx.event_sink=sink;ctx.debug_controller=DebugController(sink)
+    assert WorkflowExecutor().run(task,ctx).status==TaskStatus.SUCCESS
+    frame=sink.snapshot()['variable_frames'][0]
+    assert frame['variables']=={'raw':'剩余 2','confidence':.95,'accepted':True,'matched':True,'remain':'2','count':2}
+    assert not frame['active'] and frame['node_id']=='convert'
+
 def test_required_parameter_without_default_is_editable_but_requires_run_input(tmp_path):
     task=write_task(tmp_path,'required',[],variables={'level':{'type':'integer','default':0}},user_parameters={'level':{'required':True,'choices':[1,2]}})
     with pytest.raises(ValueError,match='必填'):WorkflowExecutor().run(task,context(tmp_path))
     assert WorkflowExecutor().run(task,context(tmp_path),inputs={'level':1}).status==TaskStatus.SUCCESS
+
+
+def test_empty_main_interface_preserves_public_override_and_root_status(tmp_path):
+    task=write_task(tmp_path,'signed',[],variables={'level':{'type':'integer','default':0}},user_parameters={'level':{'default':1}},workflows={'main':{'interface':{},'steps':[{'id':'check','type':'assert','condition':'level == 2'},{'id':'done','type':'return','value':{'status':'completed'}}]}})
+    ctx=context(tmp_path)
+    assert WorkflowExecutor().run(task,ctx,inputs={'level':2}).status==TaskStatus.COMPLETED
+    assert ctx.variables.get('level')==2

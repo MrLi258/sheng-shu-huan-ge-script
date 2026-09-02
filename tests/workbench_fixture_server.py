@@ -13,6 +13,7 @@ from shengshu_bot.runtime import RunMode,TaskContext
 from shengshu_bot.vision import VisionEngine
 from shengshu_bot.workbench.documents import TaskDocumentService
 from shengshu_bot.workbench.server import create_app
+from test_swipes import MovingRecording,TimedDevice
 
 if __name__=="__main__":
     with TemporaryDirectory(prefix="shengshu-e2e-") as folder:
@@ -34,7 +35,7 @@ if __name__=="__main__":
         large=service.create("large","400行性能测试");large_raw=large.raw
         large_raw["workflows"]["main"]["steps"]=[{"id":f"node-{i}","type":"noop"} for i in range(200)]
         service.commit("large",large.revision,yaml.safe_dump(large_raw,sort_keys=False),{})
-        automation=root/"automation.yaml";automation.write_text(yaml.safe_dump({"schema_version":1,"profiles":{"default":{"default_retry_seconds":1,"routine":[{"task":"demo","priority":1}]}}}),encoding="utf-8")
+        automation=root/"automation.yaml";automation.write_text(yaml.safe_dump({"schema_version":2,"profiles":{"default":{"default_retry_seconds":1,"routine":[{"task":"demo","priority":1}]}}}),encoding="utf-8")
         scene_root=root/'scenes'/'home';scene_root.mkdir(parents=True)
         cv2.imwrite(str(scene_root/'home.png'),image[100:140,100:180])
         (scene_root/'scene.yaml').write_text(yaml.safe_dump({'schema_version':2,'id':'scene.home','name':'仿真主页','anchors':[{'file':'home.png','threshold':.9}]}),encoding='utf-8')
@@ -53,7 +54,7 @@ if __name__=="__main__":
         caller_raw['user_parameters']={'purchase_exp_up_level':{'variable':'level','label':'经验药水等级','choices':[1,2,3],'default':1}}
         caller_raw['workflows']['main']['steps']=[{'id':'shared-call','type':'call-workflow','task':'shared','workflow':'calculate','inputs':{'level':'level'},'outputs':{'answer':'answer'}},{'id':'caller-finish','type':'noop'}]
         service.commit('caller',caller.revision,yaml.safe_dump(caller_raw,allow_unicode=True,sort_keys=False),{})
-        fake=FakeDevice([image]);device=SynchronizedDevice(fake);device.serial="fake-device"
+        fake=TimedDevice([image]);device=SynchronizedDevice(fake);device.serial="fake-device"
         config=AppConfig("fake-device","adb-unavailable",720,1280,"fake.game",None,RunMode.CONFIRM,.01,.86,root/"tasks",root/"logs",root/"failures",[],automation_path=automation,scenes_path=root/"scenes",interrupts_path=root/"interrupts")
         def context(mode=RunMode.CONFIRM):
             from shengshu_bot.cli import _context
@@ -63,7 +64,7 @@ if __name__=="__main__":
         invalid = root / "tasks" / "zz-invalid-yaml"
         invalid.mkdir()
         (invalid / "task.yaml").write_text("id: zz-invalid-yaml\nname: 无效任务\nname: 重复名称\n", encoding="utf-8")
-        app=create_app(config,token="e2e-secret",context_factory=context,device=device)
+        app=create_app(config,token="e2e-secret",context_factory=context,device=device,swipe_source_factory=MovingRecording)
         @app.get("/api/v1/testing/actions")
         def actions():return fake.actions
         uvicorn.run(app,host="127.0.0.1",port=int(os.environ.get("WORKBENCH_E2E_PORT","8765")),log_level="warning")

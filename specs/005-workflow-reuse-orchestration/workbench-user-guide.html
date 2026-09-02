@@ -31,6 +31,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <a href="#environment"><b>01</b>环境与设备</a>
 <a href="#assets"><b>02</b>任务与素材</a>
 <a href="#editor"><b>03</b>工作流编辑器</a>
+<a href="editor-shortcuts.md">画布快捷键与跨任务复制指南</a>
 <a href="#recognize"><b>04</b>模板识别</a>
 <a href="#debug"><b>05</b>运行与调试</a>
 <a href="#scheduler"><b>06</b>调度中心</a>
@@ -136,6 +137,26 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <tr><td>命名组结果 / OCR 原始结果</td><td>查看提取结果；展开原始结果读取文字、置信度、匹配状态等。</td><td>选区和 OCR 参数变化后自动触发试读，存在短暂防抖等待；“生成差异预览”是保存入口，不是试读按钮。</td></tr>
 </tbody></table></div>
 <div class="example"><strong>示例：将“剩余次数：2/2”转为可判断的整数</strong><ol><li>在真实文字截图上框选次数，配方 ID 填 <code>challenge-count</code>。</li><li>正则填 <code>(?P&lt;remain&gt;\d+)/(?P&lt;total&gt;\d+)</code>，默认值填上述 JSON。</li><li>确认原文和命名组结果为 remain = "2"、total = "2"，并核对置信度。</li><li>预览并保存。到编辑器素材预览点击“插入配方”，或选中已有 OCR / 紧随 Regex 后选择配方应用。此时才复制 OCR、Regex 及变量到草稿，并记录来源；检查位置和输出名后保存。</li><li>先用 <code>accepted and matched</code> 做条件保护，再用 <code>int(remain_text)</code> 转换为整数，决定是否挑战。此处变量名请换成实际生成的名称。</li></ol><p><b>为什么要两次检查：</b>OCR 达到置信度门槛不代表正则一定匹配；正则的默认“0”也不代表真的没有次数。置信不足与无次数应分别处理。</p></div>
+<h3 id="capture-swipe">2.5 滑动动作：从标点到实测回放</h3>
+<p>普通任务和 Scene 都可保存滑动素材。在“采集素材”点击“滑动动作采集”。这里只支持单指直线滑动；不是长按拖拽、多指或曲线路径。先保存或放弃编辑器草稿，再采集。</p>
+<figure><button class="image-button" type="button" aria-label="放大滑动采集截图"><img src="user-guide-images/14-swipe-capture.png" alt="滑动素材采集：动作参数、截图起终点与可控视频回放，底部测试和保存按钮独立于滚动内容" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 14</b> 使用 FakeDevice 和合成视频验证交互。绿色方块是测试视频，不证明真实游戏的惯性效果。</figcaption></figure>
+<div class="table-wrap"><table><thead><tr><th>设置 / 操作</th><th>用途与填写方式</th><th>具体例子</th></tr></thead><tbody>
+<tr><td>ID、名称、说明</td><td>ID 使用小写字母、数字、短横线；名称与说明用于素材列表，不写进节点执行参数。</td><td>ID：scroll-up；名称：副本列表向上滑；说明：进入列表后使用，等待惯性结束再识别。</td></tr>
+<tr><td>获取设备截图 / 上传滑动背景</td><td>需要完整 720×1280 截图。上传可用于离线标点；测试前会强制获取新的设备画面并要求确认。</td><td>不能直接上传裁剪后的按钮小图。背景单独保存，方向箭头不烧录到图片。</td></tr>
+<tr><td>起点 / 终点 X、Y</td><td>在图上按下并拖到终点；圆形端点可以分别拖动，也可以数字微调。X 为 0～719，Y 为 0～1279；禁止两点相同。页面缩放不改变坐标基准。</td><td>从 (350,1000) 到 (350,300) 向上滑；“交换起终点”反转方向，“重置路径”恢复这组默认坐标。</td></tr>
+<tr><td>滑动时长</td><td>1～10000 毫秒，默认 500；有 200、500、1000 快捷项。距离与参考平均速度自动计算。</td><td>700 像素 / 0.5 秒 = 1400 px/s；该数值不是对设备真实匀速或惯性的保证。</td></tr>
+<tr><td>动作后观察期</td><td>1～10 秒，默认 3；用于记录滑动后惯性。动作前另保留约 1 秒。</td><td>长列表可设 5 秒。此设置只影响测试录像，不写入 swipe 节点。</td></tr>
+<tr><td>测试滑动</td><td>重新截图后显示设备、坐标和时长；核对页面，再点击“确认执行一次滑动”。录屏收到有效画面之后才发出动作。</td><td>不自动重试，不反向复原。再次测试前自行确认当前页面；暂停中的调试也会占用设备。</td></tr>
+<tr><td>停止测试</td><td>停止采集；已经发出的 ADB 滑动需等待完成或超时才释放设备。离开采集页会请求停止，连接失联超过约 5 秒也会停止。</td><td>停止不等于撤回已经发生的滑动，不会终止用户其他 ADB 或 FFmpeg 进程。</td></tr>
+<tr><td>播放、进度、测试前 / 后画面、回放速度</td><td>播放真实录制帧；拖动进度检查过程，支持 1、0.5、0.25 倍。时间为电脑接收到解码帧的时间，并非 Android 精确触摸时间。</td><td>0.25 倍速查看中间过程，不会把节点的 500 毫秒改成 2000 毫秒。</td></tr>
+<tr><td>确认测试满意</td><td>完整测试完成后检查结果再勾选。改变坐标、时长、观察期或背景会清除当前确认；未勾选也可保存，但显示“未测试”。</td><td>看到列表停在目标位置后勾选；不能将旧参数的测试结果用于新参数。</td></tr>
+<tr><td>预览保存滑动素材 / 确认保存</td><td>核对文件、动作参数及测试状态后提交。按钮位于滚动区之外。保存只创建素材，不插入工作流节点。</td><td>生成 swipes/scroll-up.yaml、独立背景 PNG 和素材元数据。</td></tr>
+</tbody></table></div>
+<div class="warning"><strong>录屏条件与安全边界</strong><p>本机需要 FFmpeg（PATH 或环境变量 SHENGSHU_FFMPEG 指定可执行文件），设备需支持 Android screenrecord H.264 输出。未收到有效画面不执行动作；动作中缺少画面、明显时间缺口、解码错误或提前结束时，不能标为完整测试。静止页面不出帧的设备也可能被保守判定为不完整。可以保存为未测试素材，但应在目标设备确认效果后再使用。</p><p>回放保留接收帧的时间间隔，不承诺无延迟、无丢帧或精确设备时间。记录仅存后端临时内存：最多最近 8 次、每次 80 MB / 1800 帧，约 10 分钟过期；重启后消失。背景和已确认测试摘要随素材保存，视频不永久保存。</p></div>
+<p><strong>新增可选项：滑动后点击终点</strong>（<code>tap_at_end</code>），默认关闭。仅在需要打断惯性的列表勾选；滑动成功后立即发送一次终点点击，没有人为延时，但 ADB 开销仍存在，也可能误触终点按钮。此选项保存在滑动素材中，应用时复制到同一个 swipe 节点，不会生成 click 节点。修改开关会清除测试确认；停止或滑动失败不再追加点击。工作流仍需在动作后进行视觉验证。</p><p><strong>终点按住时长（毫秒） <code>end_hold_ms</code></strong>：范围 0～10000，默认 0（普通点击）。仅开启 <code>tap_at_end</code> 时生效；例如填 200，表示滑动松手后重新按住终点 200 毫秒再松开。它不是保持第一次触摸不断开，可能触发游戏长按，也不保证消除惯性。该参数保存在滑动素材及同一个 swipe 节点中；修改后须重新测试确认，应用旧素材时恢复为 0。已有节点需重新应用素材才更新。</p><p><strong>分段执行记录：</strong>滑动测试页分别显示滑动和终点触摸的状态、实际参数快照、电脑侧调用耗时与两段调用间隔，并可定位对应回放。状态“调用已返回（未验证画面）”不表示按钮响应或惯性停止；“未执行”会显示停止或失败原因。录屏定位有传输延迟，不是设备触摸的精确时间。若没有分段记录，需重启工作台并重新测试。</p><p>排查终点点击时，可先在安全画面验证单独点击该终点会产生明确变化，再比较“关闭终点点击”“开启且按住时长为 0”“开启且按住 200 毫秒”。起点选非拖动区域；每轮恢复同一页面，避免前一轮状态影响。长按不一定等同普通点击。只有确认实际画面符合预期后，才勾选测试满意。</p><p><strong>滑动后动作：</strong>可选“无”“终点点击／按住”“拖至安全位置释放”，三者互斥。旧 <code>tap_at_end: true</code> 仍表示点击／按住；新模式配置 <code>release_point: {x: 40, y: 500}</code> 和 <code>release_duration_ms: 300</code>，并关闭或省略 tap_at_end。主滑动结束后重新在其终点按下，拖至 release_point 再松开，不额外生成节点。第二段时长范围 1～10000 毫秒，省略默认 500；释放点须在 720×1280 范围内且与主终点不同。它是用户选定的安全位置，不保证任意游戏都不触发点击或惯性。</p><p>采集页可拖动橙色释放点或微调 X/Y，初始 (0,0) 须用户核对；第二段起点跟随主滑动终点。所有后续参数保存于同一素材并填入同一 swipe 节点，改参数使测试确认失效；有关联素材仍需另存。测试回放的第二段执行记录显示释放拖动指令，工作流执行也检查第二段是否穿过禁区。</p><h3 id="swipe-management">2.6 滑动素材的管理与引用</h3>
+<p>素材列表选择“滑动”分类，可查看背景、方向、时长、测试状态和来源关联。名称及说明可改；有关联的动作参数不能原地修改或删除，应“另存为新素材”，再去编辑器主动替换。另存有独立背景文件，不覆盖原素材。</p>
+<p>“新模板 / 配方 / 动作 ID”只改登记 ID，不移动物理文件。滑动来源记录的是文件路径和参数版本，所以 ID 改名后关联仍有效，节点坐标不变。解除所有来源关联后才可删除；动作背景若仍被其他登记使用，也会阻止删除。</p>
+<p>来源关联是编辑期记录，<strong>不是运行时依赖</strong>。修改素材不会静默修改节点，正在执行的流程仍使用启动时参数。引用列表的节点定位沿用编辑器跳转和祖先展开规则。</p>
 </section>
 
 
@@ -143,7 +164,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <div class="chapter-head"><span class="chapter-number">03</span><h2 id="editor-title">工作流编辑器</h2></div>
 <p class="goal">用途：在同一张画布上编辑顺序、分支和循环；定义变量、函数接口与用户可选参数；通过校验后保存执行结构。</p>
 <div class="chapter-links"><a href="#shared-header">创建与选择</a><a href="#editor-layout">界面分区</a><a href="#scene-route">Scene 设置</a><a href="#editor-insert">新增与移动</a><a href="#editor-view">折叠与配色</a><a href="#editor-properties">属性与变量</a><a href="#editor-functions">函数调用</a><a href="#editor-parameters">业务参数</a><a href="#editor-catalog">素材目录</a><a href="#node-reference">18 种节点</a></div>
-<h3 id="shared-header">3.1 类型、文档创建与保存</h3>
+<h3 id="shared-header">3.1 类型、文档创建与保存</h3><p>顶栏“外观”提供深蓝、浅色、高对比、跟随系统、自定义纯色和本地图片主题，并可按导航、工具栏、面板、画布、代码区域调整字体与颜色。配置以 <code>workbench-appearance-v1</code> 保存在本机浏览器，不写业务文档或撤销历史。</p>
 <p>编辑器按“类型 → 已有文档 → 命名工作流”选择对象。创建与复制只在编辑器提供；任务和 Scene 使用同一画布，但分别保存 task.yaml 与 workflows.yaml。名称可改，ID 创建后固定。</p>
 <div class="table-wrap"><table><thead><tr><th>控件</th><th>操作与结果</th><th>注意事项 / 示例</th></tr></thead><tbody>
 <tr><td>创建文档</td><td>先选择普通任务或 Scene，再填写 ID 和中文名称。创建普通任务会初始化 main；Scene 可无截图创建草稿。</td><td>普通任务如 daily-exp；Scene 如 scene.home.daily。创建立即落盘，不支持创建后修改 ID。本轮没有新增弹窗类型。</td></tr>
@@ -207,6 +228,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <tr><td>新增变量</td><td>创建变量，设置合法标识、类型和默认值。表达式中的变量名区分大小写。</td><td><code>remaining</code>，integer，默认 0；<code>raw_text</code>，string，默认空字符串。</td></tr>
 <tr><td>变量类型</td><td>string、integer、float、boolean，以及 point、rectangle、match、match-list。</td><td>OCR 文字用 string；置信度用 float；命中状态用 boolean。不能把正则提取的字符串直接当 integer。</td></tr>
 <tr><td>变量默认值</td><td>按变量类型填写合法值；JSON 编辑字段的字符串需要引号，布尔值为 true / false。</td><td>改变类型会重置默认值，应检查旧表达式与所有引用。</td></tr>
+<tr><td>方案状态（static）</td><td>仅普通 Task 的 main 标量变量可启用；可省略默认值，由 OCR / Regex 后的 set 首次赋值。</td><td>同一次方案运行的后续轮次共享；停止、换方案、新运行或程序重启后重新初始化。static 变量不能公开为用户参数。</td></tr>
 <tr><td>变量引用与删除</td><td>展开变量查看使用位置；有引用时删除会被阻止。</td><td>先改掉 set / OCR / Regex 等引用再删除。对用户公开的参数也依赖此变量。</td></tr>
 <tr><td>节点 ID</td><td>右侧编辑，在失焦或 Enter 时提交；要求合法、在任务节点中唯一。</td><td><code>read-challenge-count</code>。长 ID 显示省略号，不会自动被改短。</td></tr>
 <tr><td>必填与可选参数</td><td>按字段类型填写。可选字段可恢复默认 / 省略；对象字段可展开显式配置。</td><td>省略与填空字符串不是一回事；空表达式不是“默认 false”。</td></tr>
@@ -217,12 +239,12 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <h3 id="editor-functions">3.6 跨任务调用：把相同业务做成有参数的函数</h3>
 <figure><button class="image-button" type="button" aria-label="放大跨任务调用节点截图"><img src="user-guide-images/07-workflow-call.png" alt="call-workflow 的属性区域：目标 calculate、素材归属 shared、level 输入表达式和 answer 返回变量映射" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 07</b> 右侧向下滚动后的实际调用表单：将调用方 level 表达式传入函数，再把返回 answer 写入调用方同名变量。素材归属显示为 shared。</figcaption></figure>
 <div class="table-wrap"><table><thead><tr><th>调用方式</th><th>变量与 return 的含义</th><th>适用情况</th></tr></thead><tbody>
-<tr><td>本任务旧工作流，无 interface</td><td>兼容共享任务变量；旧 return 会结束任务，不是普通函数局部返回。</td><td>维护旧流程时需认识其语义，不能只改名称就当函数。</td></tr>
-<tr><td>声明 interface 的工作流</td><td>拥有输入、局部变量与返回字段；独立调用帧，return 返回当前函数。</td><td>本任务或跨任务复用。跨任务目标必须声明接口。</td></tr>
+<tr><td>本任务旧工作流，无 interface</td><td>按零输入函数处理；子工作流不共享 main 变量，return 仅退出当前调用。</td><td>使用作用域检查与整理修复旧的跨作用域引用。</td></tr>
+<tr><td>声明 interface 的工作流</td><td>拥有输入、局部变量与返回字段；独立调用帧，return 返回当前函数。</td><td>本任务或跨任务复用。跨任务同样遵守独立作用域，零输入允许空接口。</td></tr>
 <tr><td>素材归属</td><td>被调用流程使用被调用任务的素材与定义，参数值来自调用方输入。</td><td>经验本 / 坐骑本可共享公共逻辑，传入不同等级值，不必各复制一套图片。</td></tr>
 </tbody></table></div>
 <h4 id="function-declare">先定义被调用方</h4>
-<ol><li>切到公共任务，创建命名工作流如 <code>calculate</code>，保留 main。</li><li>展开“工作流函数接口”，确认需要改变旧共享变量语义后点击“显式迁移为函数”。</li><li>在“新增声明种类”选择输入 / 局部变量 / 输出，填声明名称并“添加声明”。支持四种标量类型 string、integer、float、boolean。</li><li>输入没有默认值时调用方必须提供；局部变量用于函数内部计算；输出字段声明返回值类型。默认值需勾选后填写，不是界面显示一个空框就已有默认。</li><li>用 return 的 <code>value.outputs</code> 返回字段表达式。保存后才会成为其他任务可选的函数目标；变更接口时需通过调用方兼容性校验。</li></ol>
+<ol><li>切到公共任务，创建命名工作流如 <code>calculate</code>，保留 main。</li><li>展开“工作流函数接口”，编辑声明后查看预览并点击“确认生效”。</li><li>在“新增声明种类”选择输入 / 局部变量 / 输出，填声明名称并“添加声明”。输入与输出支持四种标量类型 string、integer、float、boolean；局部变量还支持视觉类型。</li><li>输入没有默认值时调用方必须提供；局部变量用于函数内部计算；输出字段声明返回值类型。默认值需勾选后填写，不是界面显示一个空框就已有默认。</li><li>确认接口后自动同步 return 的字段名称；在右侧填写表达式。声明输出必须覆盖所有正常返回路径。保存后才会成为其他任务可选的函数目标；变更接口时需通过调用方兼容性校验。</li></ol>
 <h4 id="function-call">再配置调用方</h4>
 <ol><li>在调用任务声明接收变量，例如 integer 类型 <code>answer</code>。</li><li>添加 call-workflow，在“调用目标与参数”选择目标任务及工作流。目标任务为空表示当前任务。</li><li>逐项填输入表达式，例如输入 level 填 <code>purchase_exp_up_level</code>；常量整数可填 <code>2</code>，字符串常量要写为表达式中的引号字符串。</li><li>返回字段选择本任务已有的同类型变量，或选择“不接收”。切换目标会清空原映射，应重新配置。</li><li>保存后在调用节点前打断点，单步进入被调用方，查看调用帧与输出。递归调用及相互形成调用环的依赖会被拒绝。</li></ol>
 <div class="example"><strong>可运行的无设备动作示例：传入药水等级，返回等级 + 1</strong><p>以下是两份完整任务示例。可在独立测试任务中通过 YAML 草稿导入，并按任务分别保存；不要覆盖已有业务任务。先创建并保存 <code>shared-guide</code>，再创建 <code>caller-guide</code>。所有节点只有计算、返回和空操作。</p>
@@ -306,7 +328,7 @@ workflows:
 <h3 id="node-reference">3.10 全部 18 种节点：用途、参数与填写示例</h3>
 <p>以下字段来自当前节点目录描述器，按当前目录顺序排列。每段 JSON 为<strong>单个节点片段</strong>，用于对应右侧属性表单，不是完整 task.yaml。示例引用的变量、模板、工作流、扩展函数需事先存在。JSON 是 YAML 可接受的表示形式，也可逐字段填入表单。</p>
 
-<ul class="node-jump"><li><a href="#node-set">变量赋值 · set</a></li><li><a href="#node-ocr">OCR识别 · ocr</a></li><li><a href="#node-regex">正则提取 · regex</a></li><li><a href="#node-match">模板查找 · match</a></li><li><a href="#node-click">点击 · click</a></li><li><a href="#node-swipe">滑动 · swipe</a></li><li><a href="#node-sleep">延时 · sleep</a></li><li><a href="#node-assert">断言 · assert</a></li><li><a href="#node-wait-until">等待条件 · wait-until</a></li><li><a href="#node-if">条件分支 · if</a></li><li><a href="#node-while">条件循环 · while</a></li><li><a href="#node-break">退出循环 · break</a></li><li><a href="#node-continue">继续循环 · continue</a></li><li><a href="#node-call-workflow">调用工作流 · call-workflow</a></li><li><a href="#node-call">视觉扩展 · call</a></li><li><a href="#node-return">返回 · return</a></li><li><a href="#node-fail">失败 · fail</a></li><li><a href="#node-noop">空操作 · noop</a></li></ul><article class="node-ref" id="node-set"><h4>1. 变量赋值 <code>set</code></h4><p>先声明接收变量，再填写返回相同类型的表达式。常用于将 Regex 的字符串数字转换为整数，或更新计数。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>variable</code><br>变量</td><td>variable · 必填</td><td>接收表达式结果的已声明变量，赋值必须与变量类型一致。</td></tr><tr><td><code>value</code><br>表达式</td><td>expression · 必填</td><td>set 使用 DSL 表达式；return 使用结构化任务结果。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+<ul class="node-jump"><li><a href="#node-set">变量赋值 · set</a></li><li><a href="#node-ocr">OCR识别 · ocr</a></li><li><a href="#node-regex">正则提取 · regex</a></li><li><a href="#node-match">模板查找 · match</a></li><li><a href="#node-click">点击 · click</a></li><li><a href="#node-input-text">文本输入 · input-text</a></li><li><a href="#node-swipe">滑动 · swipe</a></li><li><a href="#node-sleep">延时 · sleep</a></li><li><a href="#node-assert">断言 · assert</a></li><li><a href="#node-wait-until">等待条件 · wait-until</a></li><li><a href="#node-if">条件分支 · if</a></li><li><a href="#node-while">条件循环 · while</a></li><li><a href="#node-break">退出循环 · break</a></li><li><a href="#node-continue">继续循环 · continue</a></li><li><a href="#node-call-workflow">调用工作流 · call-workflow</a></li><li><a href="#node-call">视觉扩展 · call</a></li><li><a href="#node-return">返回 · return</a></li><li><a href="#node-fail">失败 · fail</a></li><li><a href="#node-noop">空操作 · noop</a></li></ul><article class="node-ref" id="node-set"><h4>1. 变量赋值 <code>set</code></h4><p>先声明接收变量，再填写返回相同类型的表达式。常用于将 Regex 的字符串数字转换为整数，或更新计数。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>variable</code><br>变量</td><td>variable · 必填</td><td>接收表达式结果的已声明变量，赋值必须与变量类型一致。</td></tr><tr><td><code>value</code><br>表达式</td><td>expression · 必填</td><td>set 使用 DSL 表达式；return 使用结构化任务结果。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
   &quot;id&quot;: &quot;example-set&quot;,
   &quot;type&quot;: &quot;set&quot;,
   &quot;variable&quot;: &quot;remaining&quot;,
@@ -467,7 +489,13 @@ workflows:
       &quot;index&quot;: 0
     }
   }
-}</code></pre><p><b>使用结果与注意事项：</b>本例点击 entry 的第一个候选。confirm 会要求批准；execute 直接执行。不存在目标、过期定位、禁点区或安全校验失败时不应继续盲点。</p></article><article class="node-ref" id="node-swipe"><h4>6. 滑动 <code>swipe</code></h4><p>起点和终点使用 x/y 像素；duration_ms 为正整数毫秒。先确认当前画面，动作后重新验证状态。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>start</code><br>起点</td><td>point · 必填</td><td>屏幕像素起点，必须在 720×1280 内。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+}</code></pre><p><b>使用结果与注意事项：</b>本例点击 entry 的第一个候选。confirm 会要求批准；execute 直接执行。不存在目标、过期定位、禁点区或安全校验失败时不应继续盲点。</p></article><article class="node-ref" id="node-input-text"><h4>文本输入 <code>input-text</code></h4><p>先用 click 聚焦输入框，再向当前焦点输入可打印 ASCII。账号密码目前是普通明文配置，会出现在 YAML、调试事件和日志中。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>value</code><br>文本表达式</td><td>expression · 必填</td><td>必须返回 string；支持字符串常量或当前作用域 string 变量，最长 1024 字符。</td></tr><tr><td><code>clear_existing</code><br>输入前清空</td><td>boolean · 默认 true</td><td>输入前发送 Android KEYCODE_CLEAR。</td></tr><tr><td><code>submit</code><br>输入后提交</td><td>none / enter / tab · 默认 none</td><td>输入后可发送 Enter 或 Tab。</td></tr></tbody></table></div><pre><code>- id: input-account
+  type: input-text
+  value: account
+  clear_existing: true
+  submit: tab</code></pre><p><b>限制：</b>第一版只接受 U+0020～U+007E；中文、控制字符和超长内容在操作设备前失败。动作后必须重新截图验证，不能连续盲输。</p></article><article class="node-ref" id="node-swipe"><h4>6. 滑动 <code>swipe</code></h4><p>起点和终点使用 x/y 像素；duration_ms 为正整数毫秒。先确认当前画面，动作后重新验证状态。</p><p>也可在属性面板的“滑动动作素材”中选择当前任务或 Scene 的预设，一次填入 start、end、duration_ms、tap_at_end、end_hold_ms，并记录编辑期来源；支持一次撤销。完整流程见<a href="#capture-swipe">滑动素材采集</a>。</p>
+<figure><button class="image-button" type="button" aria-label="放大滑动节点素材填充截图"><img src="user-guide-images/15-swipe-node.png" alt="滑动节点选择素材后显示背景预览、参数一致状态、重新应用素材、来源解除和素材管理入口" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 15</b> 节点直接保存参数，运行不读取素材预设文件。</figcaption></figure>
+<p>手动微调后显示“已自定义”；“重新应用素材”确认后仅覆盖起点、终点、时长与终点点击开关，不改节点 ID、备注。解除来源关联保留执行参数。“前往素材管理”用于管理原预设；改完后须主动重新应用。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>start</code><br>起点</td><td>point · 必填</td><td>屏幕像素起点，必须在 720×1280 内。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
   &quot;x&quot;: {
     &quot;type&quot;: &quot;integer&quot;,
     &quot;required&quot;: true,
@@ -538,11 +566,11 @@ workflows:
 }</code></pre><p><b>使用结果与注意事项：</b>退出最近所属循环，继续执行循环之后的步骤；不会自动退出外层所有循环。</p></article><article class="node-ref" id="node-continue"><h4>13. 继续循环 <code>continue</code></h4><p>仅在循环内部添加，无额外参数。把需要重新检查的条件 / 识别安排在下一轮开头。</p><p>除通用节点 ID 与展示属性外，无专用参数。</p><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
   &quot;id&quot;: &quot;example-continue&quot;,
   &quot;type&quot;: &quot;continue&quot;
-}</code></pre><p><b>使用结果与注意事项：</b>跳过本轮剩余节点，进入最近循环的下一轮；不能用它跳过必须执行的清理或状态校验。</p></article><article class="node-ref" id="node-call-workflow"><h4>14. 调用工作流 <code>call-workflow</code></h4><p>在专用调用表单选择目标任务与工作流，按接口填写 inputs 表达式和 outputs 接收变量。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>task</code><br>目标任务</td><td>string · 可选</td><td>省略为当前任务</td></tr><tr><td><code>workflow</code><br>工作流</td><td>workflow · 必填</td><td>目标任务中的命名工作流；跨任务必须声明接口，禁止递归调用。</td></tr><tr><td><code>inputs</code><br>输入映射</td><td>expression-map · 可选<br>省略默认：<code>{}</code></td><td>函数输入名对应 DSL 表达式。</td></tr><tr><td><code>outputs</code><br>输出映射</td><td>variable-map · 可选<br>省略默认：<code>{}</code></td><td>函数输出名对应已声明且类型兼容的任务变量。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+}</code></pre><p><b>使用结果与注意事项：</b>跳过本轮剩余节点，进入最近循环的下一轮；不能用它跳过必须执行的清理或状态校验。</p></article><article class="node-ref" id="node-call-workflow"><h4>14. 调用工作流 <code>call-workflow</code></h4><p>在专用调用表单选择目标任务与工作流，按接口填写 inputs 表达式和 outputs 接收变量。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>task</code><br>目标任务</td><td>string · 可选</td><td>省略为当前任务</td></tr><tr><td><code>workflow</code><br>工作流</td><td>workflow · 必填</td><td>目标任务中的命名工作流；跨任务使用显式参数传递，禁止递归调用。</td></tr><tr><td><code>inputs</code><br>输入映射</td><td>expression-map · 可选<br>省略默认：<code>{}</code></td><td>函数输入名对应 DSL 表达式。</td></tr><tr><td><code>outputs</code><br>输出映射</td><td>variable-map · 可选<br>省略默认：<code>{}</code></td><td>函数输出名对应当前工作流作用域内已声明且类型兼容的变量。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
   &quot;id&quot;: &quot;example-call-workflow&quot;,
   &quot;type&quot;: &quot;call-workflow&quot;,
   &quot;workflow&quot;: &quot;recover-home&quot;
-}</code></pre><p><b>使用结果与注意事项：</b>此目录示例是本地 recover-home 调用，需先创建目标。跨任务传参与旧共享变量差异见 3.5；带接口子函数只接受成功类返回，waiting / failed 等不会作为普通结果继续。</p></article><article class="node-ref" id="node-call"><h4>15. 视觉扩展 <code>call</code></h4><p>先确认“辅助信息”中存在已注册只读视觉函数，再按其签名填输入与输出变量映射。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>function</code><br>函数</td><td>vision-function · 必填</td><td>当前任务已注册的只读视觉函数 ID，不接受模块路径或代码。</td></tr><tr><td><code>inputs</code><br>输入映射</td><td>expression-map · 可选<br>省略默认：<code>{}</code></td><td>函数输入名对应 DSL 表达式。</td></tr><tr><td><code>outputs</code><br>输出映射</td><td>variable-map · 可选<br>省略默认：<code>{}</code></td><td>函数输出名对应已声明且类型兼容的任务变量。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+}</code></pre><p><b>使用结果与注意事项：</b>此目录示例是本地 recover-home 调用，需先创建目标。函数传参与作用域规则见 3.5；带接口子函数只接受成功类返回，waiting / failed 等不会作为普通结果继续。</p></article><article class="node-ref" id="node-call"><h4>15. 视觉扩展 <code>call</code></h4><p>先确认“辅助信息”中存在已注册只读视觉函数，再按其签名填输入与输出变量映射。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>function</code><br>函数</td><td>vision-function · 必填</td><td>当前任务已注册的只读视觉函数 ID，不接受模块路径或代码。</td></tr><tr><td><code>inputs</code><br>输入映射</td><td>expression-map · 可选<br>省略默认：<code>{}</code></td><td>函数输入名对应 DSL 表达式。</td></tr><tr><td><code>outputs</code><br>输出映射</td><td>variable-map · 可选<br>省略默认：<code>{}</code></td><td>函数输出名对应当前工作流作用域内已声明且类型兼容的变量。</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
   &quot;id&quot;: &quot;example-call&quot;,
   &quot;type&quot;: &quot;call&quot;,
   &quot;function&quot;: &quot;locate-target&quot;,
@@ -583,7 +611,7 @@ workflows:
     &quot;status&quot;: &quot;waiting&quot;,
     &quot;retry_after_seconds&quot;: &quot;60&quot;
   }
-}</code></pre><p><b>使用结果与注意事项：</b>普通旧工作流中的 return 结束任务；显式接口函数中的 return 返回当前函数。success / completed、waiting、skipped、failed 的任务结果由运行 / 调度处理，不代表设备已回到主页。</p></article><article class="node-ref" id="node-fail"><h4>17. 失败 <code>fail</code></h4><p>message 填清楚失败原因，如“剩余次数识别不可靠”。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>message</code><br>失败消息</td><td>string · 可选<br>省略默认：<code>&quot;节点 {node_id} 主动失败&quot;</code></td><td>省略为包含节点 ID 的默认消息</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
+}</code></pre><p><b>使用结果与注意事项：</b>根工作流中的 return 结束任务；被调用工作流中的 return 只退出当前函数。success / completed、waiting、skipped、failed 的任务结果由运行 / 调度处理，不代表设备已回到主页。</p></article><article class="node-ref" id="node-fail"><h4>17. 失败 <code>fail</code></h4><p>message 填清楚失败原因，如“剩余次数识别不可靠”。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>message</code><br>失败消息</td><td>string · 可选<br>省略默认：<code>&quot;节点 {node_id} 主动失败&quot;</code></td><td>省略为包含节点 ID 的默认消息</td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
   &quot;id&quot;: &quot;example-fail&quot;,
   &quot;type&quot;: &quot;fail&quot;,
   &quot;message&quot;: &quot;任务条件不满足&quot;
@@ -689,24 +717,26 @@ workflows:
 
 <section class="chapter" id="scheduler" aria-labelledby="scheduler-title">
 <div class="chapter-head"><span class="chapter-number">06</span><h2 id="scheduler-title">调度中心</h2></div>
-<p class="goal">用途：勾选本轮需要的任务、排列顺序、设定每个任务的业务参数与弹窗权限，再启动整套自动化方案。</p>
+<p class="goal">用途：选择任务、设置数字优先级、业务参数与弹窗权限，并查看方案级业务状态，再启动整套自动化方案。</p>
 <div class="chapter-links"><a href="#profile-editor">执行方案</a><a href="#profile-run">启动与暂停</a><a href="#profile-example">编排示例</a><a href="#popup-setup">弹窗配置</a><a href="#popup-nesting">嵌套与恢复</a></div>
-<figure><button class="image-button" type="button" aria-label="放大调度中心截图"><img src="user-guide-images/10-scheduler.png" alt="调度中心的执行方案选择、任务勾选、上下移动、参数分组与方案白名单" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 10</b> 任务是否执行由方案勾选决定，不由顶部当前编辑任务决定。各任务展开“业务参数与弹窗”后分别配置。</figcaption></figure>
-<h3 id="profile-editor">6.1 创建并保存执行方案</h3><p>操作顺序：选择或新建方案 → 勾选任务、调整顺序与参数 → 预览并确认保存 → 在下方“运行已保存方案”启动。每个配置字段旁的小圆问号可点击查看用途与填写示例；Esc 或点击外部关闭，不会修改配置。</p><p>任务清单逐项加载：某个任务 YAML 非法或版本不受支持时，该任务显示 ID 与具体错误，其他正常任务仍可勾选和保存。已有方案引用的异常任务不会被静默移除，可以取消勾选，修复后重新进入调度中心读取。整个目录读取失败时会显示“重试读取任务”，而不会假装是空任务清单。</p>
+<figure><button class="image-button" type="button" aria-label="放大调度中心截图"><img src="user-guide-images/10-scheduler.png" alt="调度中心的执行方案选择、任务卡片、业务参数与弹窗权限" loading="lazy"></button><figcaption><span class="figure-label">界面结构示意</span><b>图 10</b> 任务是否执行由方案勾选决定，不由顶部当前编辑任务决定；实际版本使用紧凑任务卡片和数字优先级。</figcaption></figure>
+<h3 id="profile-editor">6.1 创建并保存执行方案</h3><p>操作顺序：选择现有方案直接编辑，或点击“新建方案”创建空白草稿 → 设置执行模式、任务、优先级、参数和弹窗权限 → 点击“校验并保存执行方案” → 在下方启动已保存方案。每个配置字段旁的小圆问号可点击查看用途与填写示例；Esc 或点击外部关闭，不会修改配置。</p><p>任务清单逐项加载：某个任务 YAML 非法或版本不受支持时，该任务显示 ID 与具体错误，其他正常任务仍可勾选和保存。已有方案引用的异常任务不会被静默移除，可以取消勾选，修复后重新进入调度中心读取。整个目录读取失败时会显示“重试读取任务”，而不会假装是空任务清单。</p>
 <div class="table-wrap"><table><thead><tr><th>控件</th><th>怎么用</th><th>结果 / 注意</th></tr></thead><tbody>
 <tr><td>编辑执行方案</td><td>选择现有 profile。</td><td>编辑的是任务列表组合，顶部任务选择器不是方案切换器。</td></tr>
-<tr><td>新方案 ID / 新增单轮方案</td><td>输入如 <code>daily-morning</code>，点击创建。</td><td>得到 once 模式草稿，尚未保存到磁盘。</td></tr>
-<tr><td>方案执行模式</td><td>选择“顺序执行一轮”或“持续轮次（失败冷却）”。</td><td>once 完成一轮；显式 continuous 可持续开始新轮次。旧省略 mode 的配置有兼容行为，不宜直接等同于新持续轮次方案。</td></tr>
+<tr><td>删除当前方案</td><td>选择已有方案后点击，确认即可删除。</td><td>“新建方案”选项不可删除；至少保留一个方案。删除会先校验整份配置，成功后立即保存。</td></tr>
+<tr><td>新建方案</td><td>点击后才显示新方案 ID 与名称；ID 填 <code>daily-morning</code> 这类小写标识。</td><td>创建空白草稿后自动切换到它；执行模式可继续选择，保存前不会写入磁盘。</td></tr>
+<tr><td>方案执行模式</td><td>选择“顺序执行一轮”或“持续轮次（失败冷却）”。</td><td>once 完成一轮；continuous 持续开始新轮次。</td></tr>
+<tr><td>轮次冷却秒数</td><td>填写正数秒数，默认 30。</td><td>持续模式下 success，以及 waiting / failed / skipped 后，任务要等待这段时间才可再次运行；任务 return 的 retry_after_seconds 优先。</td></tr>
 <tr><td>任务复选框</td><td>只勾选本次需要的任务。</td><td>公共函数任务通常只作为调用依赖，不必同时勾成独立业务任务。</td></tr>
-<tr><td>上移 / 下移</td><td>调整所选任务在列表中的先后顺序。</td><td>保存 order 决定执行顺序；显示在列表里但未勾选的任务不因此执行。</td></tr>
+<tr><td>优先级</td><td>在任务卡片填写整数；失焦或按 Enter 后按实际执行顺序重排。</td><td>数值越大越先执行；相同值按任务 ID 升序。未勾选的任务不执行。</td></tr>
 <tr><td>业务参数与弹窗</td><td>展开任务项，填写任务公开的参数，如药水等级。</td><td>这些值保存到该方案。当前没有额外的一套“仅本次启动覆盖参数”表单。</td></tr>
-<tr><td>允许弹窗</td><td>逗号分隔填该任务允许处理的弹窗 ID。</td><td>必须在方案白名单范围内；空列表表示不启用，不是自动启用所有。</td></tr>
-<tr><td>方案弹窗白名单</td><td>填整个方案允许的弹窗 ID。</td><td>如 <code>network-retry,close-notice</code>；定义必须已经保存且有效。</td></tr>
-<tr><td>校验并预览执行方案</td><td>检查生成的方案 YAML。</td><td>同时检查任务、参数、依赖与权限错误；编辑后重新预览。</td></tr>
-<tr><td>确认保存执行方案</td><td>提交已校验版本。</td><td>与顶部任务保存无关。未点该按钮，下面“启动 / 恢复”读取的仍是旧方案。</td></tr>
+<tr><td>允许弹窗</td><td>默认继承方案白名单；切换为自定义后，在可折叠复选框中勾选。</td><td>候选仅来自方案白名单；可搜索、全选白名单或清空。</td></tr>
+<tr><td>方案弹窗白名单</td><td>展开复选框选择器，按名称或 ID 搜索；可全选全部或清空。</td><td>草稿或错误 Popup 可见但禁用，并显示不可运行原因；“刷新弹窗列表”读取其他模块刚保存的 Popup。</td></tr>
+<tr><td>校验并保存执行方案</td><td>一次完成完整校验和保存。</td><td>校验失败不会写入；校验成功后立即用于后续启动。与顶部任务保存无关。</td></tr>
 </tbody></table></div>
-<h4 id="scheduled-file">已有定时任务如何处理？</h4>
-<p><strong>配置文件操作：</strong>后端支持 scheduled 时间窗口，但当前图形界面没有“新增时间窗口 / 星期”编辑器。需要在实际 automation 配置文件中维护，再重新读取和校验；不要把“持续轮次”当成每天某时启动。窗口使用 HH:MM，星期 1–7 对应周一到周日，当前不使用跨午夜窗口；同一窗口不会因轮询反复执行。错过窗口、绝对任务截止时间等行为需要结合运行诊断判断，不能承诺任意时刻暂停后都能补跑。</p>
+<h4>方案状态与业务完成</h4><p>任务可用 <code>complete_when</code> 引用自身的 static 标量变量。变量尚未初始化时任务继续运行并显示“等待初始化”；条件为 true 或工作流返回 <code>completed</code> 后，该任务在本次方案运行的后续轮次静默。返回 <code>success</code> 只表示本轮成功。状态卡片显示优先级、当前状态、静默原因，以及 static 变量的值、初始化状态和更新时间。</p>
+<h4 id="scheduled-file">定时任务、抢占与固定结束时间</h4>
+<p>创建文档时可选择“定时任务”：底层仍创建普通 Task，因此素材采集和工作流编辑完全一致；创建时不绑定执行方案。完成任务内容后，到调度中心选择目标方案，再从已有 Task 添加定时配置。每个卡片可填写整数优先级、多个开始/结束时间、星期、参数、当日完成条件和 Popup 权限。不同定时任务允许相同时间，数字越大越先执行；低优先级任务排队，超过自己的结束时间后记为错过。</p><p>开始时间到达后会在安全检查点抢占普通任务，已发出的 ADB 动作不撤回。结束时间是绝对 deadline，覆盖业务流程和正常返回主页；超时后按“超时后 Scene 检查并返回主页”选项恢复。普通与定时任务均可分别关闭执行前、正常结束后的主页检查，普通任务另有抢占后恢复选项。所有开关默认开启。定时任务完成条件按自然日静默，次日首个时间点重新运行并刷新 static 状态；调度器未运行时错过的时间点不补跑。</p>
 <h3 id="profile-run">6.2 启动、恢复、安全暂停与停止</h3>
 <div class="table-wrap"><table><thead><tr><th>控件 / 状态</th><th>行为</th><th>使用要点</th></tr></thead><tbody>
 <tr><td>运行方案 ID</td><td>下方运行控制选择要启动的已保存方案 ID。</td><td>上方选方案会同步此字段；仍应在启动前核对。</td></tr>
@@ -716,35 +746,18 @@ workflows:
 <tr><td>安全暂停</td><td>停止当前调度执行并进入 paused 状态。</td><td>不是调试器的节点暂停；不保留可原地继续的调用栈，恢复不能承诺从某节点接着跑。</td></tr>
 <tr><td>停止</td><td>结束调度运行。</td><td>不是自动回主页动作。再次启动是按保存方案重新运行，而非失败节点复活。</td></tr>
 <tr><td>调度操作确认</td><td>confirm 模式批准 / 拒绝拟执行动作，或选择 Scene 候选。</td><td>拒绝、超时会影响当前执行，不会自动同意；必要时返回该页面处理。</td></tr>
-<tr><td>任务状态表</td><td>查看任务状态与最近错误。</td><td>没看到行不代表任务都成功，可能尚未启动或未进入任务。</td></tr>
+<tr><td>方案运行状态</td><td>查看任务状态、最近错误、完成条件与 static 变量。</td><td>未初始化、等待、失败、业务完成和静默都有文字原因；自然结束可查看最后快照，新运行不会复用。</td></tr>
 <tr><td>运行诊断</td><td>展开完整调度状态、计划与确认等诊断信息。</td><td>看 profile、任务、错误及轮次，不只看一个总状态字符串。</td></tr>
 </tbody></table></div>
 <div class="warning"><strong>两种“暂停”不能混用</strong><p>运行与调试的暂停保留节点调用位置；调度中心的安全暂停会停止活动任务。想在某节点检查变量，用交互调试；想暂时停止整套自动任务，用调度安全暂停。</p></div>
 <h3 id="profile-example">6.3 示例：经验本 → 坐骑本 → 金币本</h3>
-<ol><li>先分别完成三个任务的 main 调试与主页返回校验，给经验本公开药水等级变量。</li><li>新建 <code>daily-morning</code>，模式“顺序执行一轮”。</li><li>只勾选经验本、坐骑本、金币本，用上移 / 下移排列顺序。不要额外勾选只负责公共函数的任务。</li><li>展开经验本的业务参数，选药水等级 2；为其他任务填各自参数。</li><li>如需要弹窗处理，先完成下一节的定义保存，再填方案白名单与各任务允许项。</li><li>校验并预览 → 核对顺序、参数、模式 → 确认保存。</li><li>下方核对 profile，先用 dry-run 检查，再用 confirm 逐步验证真实动作与主页闭环；确认稳定后才用 execute。</li></ol>
-<p><b>预期结果：</b>按勾选顺序执行，每个任务使用自己的参数；任务间需要确认主页闭环。单轮失败会记录并按恢复规则处理，不能保证失败后无条件执行下一个任务；主页无法安全恢复时应停下排查。</p>
-<h3 id="popup-setup">6.4 为每类异常弹窗配置唯一检测入口</h3>
-<figure><button class="image-button" type="button" aria-label="放大嵌套弹窗配置截图"><img src="user-guide-images/11-popup.png" alt="嵌套弹窗定义表单：处理任务与工作流、稳定命中、冷却、单类和整链超时、深度、优先级" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真草稿</span><b>图 11</b> e2e-popup 为临时仿真定义，展示入口素材、共享处理流程与各项保护参数。每个字段的问号均提供说明和示例；保存定义后仍需加入方案与任务白名单才会启用。</figcaption></figure>
-<p>系统采用“后台检测、当前执行线程处理动作”。检测线程不同时抢设备点击；在安全检查点进入处理流程，处理完成后恢复被中断的位置。</p>
-<div class="table-wrap"><table><thead><tr><th>字段 / 操作</th><th>怎么填</th><th>默认 / 范围与意义</th></tr></thead><tbody>
-<tr><td>现有弹窗</td><td>选择已保存定义进行编辑。</td><td>修改后需重新预览确认保存。</td></tr>
-<tr><td>新弹窗 ID / 创建定义草稿</td><td>如 <code>network-retry</code>，小写字母、数字、连字符。</td><td>创建草稿不等于立即启用监测。</td></tr>
-<tr><td>上传入口模板</td><td>上传能够唯一识别此类弹窗的 PNG / JPEG 小图。</td><td>不超过 720 × 1280，转换为弹窗目录内 PNG。上传图片本身会写素材文件，不等待定义确认。</td></tr>
-<tr><td>入口检测素材</td><td>弹窗目录内 PNG 的相对路径，上传后会带入。</td><td>是弹窗识别入口，不是处理任务的点击模板；不得越出定义目录。</td></tr>
-<tr><td>检测阈值</td><td>0–1，初始 0.9。</td><td>用弹窗出现 / 消失、相似弹窗截图测试，避免错误中断正常流程。</td></tr>
-<tr><td>检测区域</td><td>像素矩形 JSON，留空 / null 为全图。</td><td>例如 <code>{"x":80,"y":300,"width":560,"height":600}</code>。</td></tr>
-<tr><td>处理任务 / 处理工作流</td><td>选择已经保存的解除流程。</td><td>素材和变量属于处理任务；此表单当前没有额外的 handler 输入映射，带接口处理函数的必需输入需有默认值。</td></tr>
-<tr><td>稳定命中次数</td><td>默认 2，整数 1–100。</td><td>连续稳定观察后才作为候选，抑制闪帧误触发。</td></tr>
-<tr><td>重触发冷却秒数</td><td>默认 1，可为 0。</td><td>同类型刚处理完不要马上因残留画面重复进入。</td></tr>
-<tr><td>单类处理上限秒数</td><td>默认 60，必须大于 0。</td><td>限制一次处理流程，不能用无界等待卡住整套自动化。</td></tr>
-<tr><td>整链上限秒数</td><td>默认 180，必须大于 0。</td><td>限制包含嵌套处理的整条链，防止一直出现新弹窗而永远不回主任务。</td></tr>
-<tr><td>最大嵌套深度</td><td>默认 8，整数 1–16。</td><td>不是无限递归。超过约束会停止并报错，而不是无条件继续压栈。</td></tr>
-<tr><td>同批优先级</td><td>默认 1000，数值越高同批越先处理。</td><td>不能把优先级理解为任意时刻强行打断设备动作；仍遵循事件批次与安全检查点。</td></tr>
-<tr><td>校验并预览 / 确认保存弹窗定义</td><td>检查完整定义及 handler 依赖，然后提交。</td><td>与顶部任务保存不同。先保存处理流程，才能让定义引用它。</td></tr>
-<tr><td>进入处理流程调试</td><td>跳到所选任务 / 工作流的独立调试入口。</td><td>用于验证解除步骤，不自动证明检测阈值或弹窗白名单已正确配置。</td></tr>
-</tbody></table></div>
-<h4 id="popup-example">示例：网络重试弹窗</h4>
-<ol><li>在普通处理任务中建立 <code>retry-network</code> 工作流：确认网络弹窗出现 → 点击它自己的重试按钮模板 → 等待弹窗消失。避免只 click 一下就返回。</li><li>保存并单独 confirm 调试该处理流程。若使用显式接口，确保没有缺少默认值的必填输入。</li><li>在“嵌套弹窗处理配置”新建 <code>network-retry</code>，上传该弹窗独有标题 / 图标作为入口模板。</li><li>选择处理任务与 <code>retry-network</code>，设置区域、阈值及超时，预览并保存。</li><li>交互调试时勾选“本次启用弹窗”中的 network-retry；调度时把它加入方案白名单，并加入相应任务的允许弹窗列表。</li><li>观察处理栈、handler 节点及恢复位置。错误弹窗或同类残留应不引发失控重复点击。</li></ol>
+<ol><li>先分别完成三个任务的 main 调试与主页返回校验，给经验本公开药水等级变量。</li><li>新建 <code>daily-morning</code>，模式“顺序执行一轮”。</li><li>只勾选经验本、坐骑本、金币本，分别设置优先级 100、90、80。不要额外勾选只负责公共函数的任务。</li><li>展开经验本的业务参数，选药水等级 2；为其他任务填各自参数。</li><li>如需要弹窗处理，先完成下一节的定义保存，再用复选框设置方案白名单；任务通常保持继承。</li><li>校验并预览 → 核对优先级、参数、模式 → 确认保存。</li><li>下方核对 profile，先用 dry-run 检查，再用 confirm 逐步验证真实动作与主页闭环；确认稳定后才用 execute。</li></ol>
+<p><b>预期结果：</b>按优先级从高到低执行，每个任务使用自己的参数；任务间需要确认主页闭环。单轮失败会记录并按恢复规则处理，不能保证失败后无条件执行下一个任务；主页无法安全恢复时应停下排查。</p>
+<h3 id="popup-setup">6.4 弹窗文档、素材与处理流程</h3>
+<p>Popup 与 Task、Scene 并列为第三类工作流文档。每个弹窗位于 <code>assets/interrupts/&lt;popup-id&gt;/</code>，由 <code>interrupt.yaml</code> 保存检测设置，<code>workflows.yaml</code> 保存自身处理工作流，<code>workflows.workflow.json</code> 保存画布布局。</p>
+<ol><li>在“任务与素材”选择 Popup，创建文档并采集 popup-anchor、popup-template、OCR 或 swipe 素材。</li><li>在“工作流编辑器”编辑该 Popup 自己的 main 或命名工作流；设置面板绑定一个处理工作流。</li><li>Anchor 模式选择 ALL（默认，同一帧全部命中）或 ANY（同一帧任一命中），再配置稳定次数、轮询、冷却、优先级、单次/整链超时和最大深度。</li><li>校验保存设置与工作流；缺少 Anchor 或处理工作流时可以保留草稿，但复选框会禁用并显示原因。</li><li>调度中心展开方案弹窗选择器，刷新列表并勾选可运行 Popup；任务级默认继承，也可切换为自定义子集。</li></ol>
+<p>旧式 <code>task + workflow</code> 弹窗保留文件但停止运行，界面会提示手动重建，不做自动迁移。检测线程只截图和提交证据，实际处理仍在执行线程的安全检查点完成。</p>
+<h4 id="popup-example">示例：网络重试弹窗</h4><p>创建 <code>network-retry</code> Popup，采集标题 Anchor 与重试按钮模板，在自身工作流中点击重试并等待 Anchor 消失；保存后加入调试或调度白名单。处理流程不能只点击后立即返回。</p>
 <h3 id="popup-nesting">6.5 弹窗中再出现弹窗：如何恢复</h3>
 <div class="diagram"><svg viewBox="0 0 820 310" role="img" aria-labelledby="popup-diagram-title"><title id="popup-diagram-title">嵌套弹窗示意：主任务暂停，执行 A1，进入 B4 B5 B6，再恢复 A2 A3，最后恢复主任务</title><defs><marker id="popup-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#517582"/></marker></defs><text x="15" y="35" fill="#486671">主任务</text><text x="15" y="135" fill="#486671">弹窗 A</text><text x="15" y="235" fill="#486671">弹窗 B</text><path d="M110 50H210V150H300V250H490V150H640V50H785" fill="none" stroke="#517582" stroke-width="2" marker-end="url(#popup-arrow)"/><g fill="#e4eeeb" stroke="#7ca69e"><rect x="110" y="29" width="90" height="42" rx="5"/><rect x="215" y="129" width="76" height="42" rx="5"/><rect x="314" y="229" width="163" height="42" rx="5"/><rect x="507" y="129" width="115" height="42" rx="5"/><rect x="662" y="29" width="114" height="42" rx="5"/></g><g text-anchor="middle" fill="#253e49"><text x="155" y="56">执行中</text><text x="253" y="156">1</text><text x="395" y="256">4 → 5 → 6</text><text x="564" y="156">2 → 3</text><text x="719" y="56">恢复原位置</text></g><text x="222" y="96" fill="#a66823">发现 A</text><text x="310" y="195" fill="#a66823">发现 B</text><text x="499" y="205" fill="#486671">B 完成</text><text x="650" y="104" fill="#486671">A 完成</text></svg></div>
 <p>上图为概念示意，不是另一套编辑器：主任务在安全检查点让出执行，A 的步骤 1 完成后检测到 B；先处理 B 的 4、5、6，成功后回 A 继续 2、3，最后回主任务。保留变量、调用与循环进度，不需要从 A 的第 1 步重跑。</p>
@@ -774,7 +787,7 @@ workflows:
 <tr><td>点击或滑动被安全校验拒绝</td><td>过期 point / match、禁点区、动作后未重新确认页面。</td><td>增加新的识别或等待；修正目标与偏移，不绕过安全检查。</td></tr>
 <tr><td>循环反复到上限</td><td>是否每轮更新条件变量，break 是否放在正确所属循环。</td><td>补正常退出条件；不要只把次数 / 时长上限无限调大。</td></tr>
 <tr><td>函数调用缺参数 / 类型不符</td><td>接口输入默认值、表达式结果类型、返回字段是否完整。</td><td>先保存被调函数，再更新调用映射；字符串 "2" 与整数 2 不同。</td></tr>
-<tr><td>return 后主任务提前结束</td><td>目标工作流是否没有 interface，仍为旧共享变量语义。</td><td>按函数接口显式迁移并调整调用者；不是更改连线就能改变返回语义。</td></tr>
+<tr><td>返回路径或变量作用域错误</td><td>正常分支是否漏返回、子流程是否读取 main 变量。</td><td>确认接口、补齐返回表达式，并通过输入参数传入外部值。</td></tr>
 <tr><td>Scene 返回校验失败</td><td>整个目录的父关系、锚点、返回名、空路线草稿。</td><td>通过 Scene 入口编辑并绑定实际返回流程；不能只给场景取一个层级名字。</td></tr>
 <tr><td>确认超时 / 无人处理</td><td>调试或调度确认面板，是否离开过久。</td><td>返回处理，或拒绝并停止。需要无人值守前先完成 confirm 验证再谨慎使用 execute。</td></tr>
 <tr><td>设备被占用</td><td>是否有 paused 调试会话或运行中的调度。</td><td>停止原作业再启动另一作业；断点暂停不会释放设备所有权。</td></tr>
@@ -899,5 +912,5 @@ workflows:
   }
 })();
 </script>
-</body>
+<p><a href="workflow-constraints-guide.html">工作流约束与设计指南：接口确认、返回路径、变量作用域与迁移</a></p></body>
 </html>

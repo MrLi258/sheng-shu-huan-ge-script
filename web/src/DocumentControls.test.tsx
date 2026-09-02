@@ -1,7 +1,20 @@
 import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import {test,expect,vi} from 'vitest';
-import {SceneSettings} from './DocumentControls';
+import {CreateDocument,SceneSettings} from './DocumentControls';
 import {CapturePanel} from './CapturePanel';
+
+test('创建定时任务不要求或写入执行方案',async()=>{
+  const api=vi.fn().mockResolvedValue({}),created=vi.fn();
+  HTMLDialogElement.prototype.showModal=vi.fn();
+  render(<CreateDocument api={api as any} onClose={()=>{}} onCreated={created}/>);
+  fireEvent.change(screen.getByLabelText('文档类型'),{target:{value:'scheduled'}});
+  expect(screen.queryByLabelText('加入执行方案')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('ID（创建后不可修改）'),{target:{value:'timed-task'}});
+  fireEvent.change(screen.getByLabelText('中文名称'),{target:{value:'定时任务'}});
+  fireEvent.click(screen.getByText('创建',{selector:'button'}));
+  await waitFor(()=>expect(created).toHaveBeenCalledWith('task','timed-task'));
+  expect(api).toHaveBeenCalledTimes(1);expect(api).toHaveBeenCalledWith('/tasks',expect.anything());
+});
 
 test('Scene 独立保存并清空返回绑定，父选项排除自身后代',async()=>{
   const raw={id:'scene.daily',name:'日常',parent:'scene.home',return_workflow:'back',anchors:[]};

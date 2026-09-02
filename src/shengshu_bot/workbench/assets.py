@@ -72,13 +72,14 @@ def template_uses(raw, template, replacement=None):
 
 
 class AssetService:
-    def __init__(self,tasks,scenes,config,busy=lambda *_:False):
-        self.tasks,self.scenes,self.config,self.busy=tasks,scenes,config,busy
+    def __init__(self,tasks,scenes,config,busy=lambda *_:False,popups=None):
+        self.tasks,self.scenes,self.popups,self.config,self.busy=tasks,scenes,popups,config,busy
         self.lock=tasks._write_lock
 
     def owner(self,kind,id):
-        if kind not in ('task','scene'):raise ValueError('未知文档类型')
-        service=self.scenes if kind=='scene' else self.tasks
+        if kind not in ('task','scene','popup'):raise ValueError('未知文档类型')
+        service={'task':self.tasks,'scene':self.scenes,'popup':self.popups}.get(kind)
+        if service is None:raise ValueError('弹窗文档服务不可用')
         root=service._root(id)
         if not (root/service.filename).is_file():raise ValueError('请先在编辑器创建所属文档')
         return service,root
@@ -87,7 +88,7 @@ class AssetService:
         if not isinstance(file,str) or not file:raise ValueError('素材文件名无效')
         _,root=self.owner(kind,id);path=(root/file).resolve()
         if not path.is_relative_to(root) or path==root or '.history' in path.relative_to(root).parts:raise ValueError('素材路径越界')
-        if path.suffix.lower()!='.png' and not (path.suffix=='.yaml' and path.parent==root/'ocr'):raise ValueError('只允许维护 PNG 素材或 OCR 配方，不能操作文档文件')
+        if path.suffix.lower()!='.png' and not (path.suffix=='.yaml' and path.parent in (root/'ocr',root/'swipes')):raise ValueError('只允许维护 PNG、OCR 或滑动素材，不能操作文档文件')
         if kind=='scene' and any((p/'scene.yaml').exists() for p in path.parents if p!=root and p.is_relative_to(root)):raise ValueError('素材属于其他 Scene')
         return path
 
@@ -115,12 +116,15 @@ class AssetService:
         for workflow,node in nodes(doc.raw):
             source=doc.layout.get('nodes',{}).get(node['id'],{}).get('ocr_recipe')
             if source and file==f'ocr/{source}.yaml':refs.append({'kind':'node','workflow':workflow,'node_id':node['id'],'field':'ocr_recipe'})
-        if kind=='scene':
-            for anchor in self.scenes.properties(id)['raw'].get('anchors',[]):
-                if (root/anchor['file']).resolve()==path:refs.append({'kind':'scene-anchor','field':'anchors','scene_id':id})
-        for manifest in self.config.interrupts_path.glob('*/interrupt.yaml'):
-            raw=strict_load(manifest.read_text(encoding='utf-8')) or {}
-            if (manifest.parent/raw.get('detection',{}).get('file','')).resolve()==path:refs.append({'kind':'interrupt','interrupt_id':raw['id'],'field':'detection.file'})
+            swipe=doc.layout.get('nodes',{}).get(node['id'],{}).get('swipe_source')
+            if swipe and swipe.get('file')==file:refs.append({'kind':'node','workflow':workflow,'node_id':node['id'],'field':'swipe_source','association':'editor-only'})
+        for preset in (root/'swipes').glob('*.yaml'):
+            value=strict_load(preset.read_text(encoding='utf-8')) or {}
+            if value.get('background')==file:
+                refs.append({'kind':'swipe-background','field':'background','preset':preset.relative_to(root).as_posix()})
+        if kind in {'scene','popup'}:
+            for anchor in service.properties(id)['raw'].get('anchors',[]):
+                if (root/anchor['file']).resolve()==path:refs.append({'kind':kind+'-anchor','field':'anchors',kind+'_id':id})
         return [{**r,'document_kind':kind,'document_id':id} for r in refs]
 
     def list(self,kind,id):
@@ -129,26 +133,32 @@ class AssetService:
         for path in sorted(root.rglob('*')):
             if not path.is_file() or '.history' in path.parts:continue
             file=path.relative_to(root).as_posix()
-            if path.suffix.lower()!='.png' and not (path.parent==root/'ocr' and path.suffix=='.yaml'):continue
+            if path.suffix.lower()!='.png' and not (path.parent in (root/'ocr',root/'swipes') and path.suffix=='.yaml'):continue
             try:self.path(kind,id,file)
             except ValueError:continue
             templates=[{'id':key,**value} for key,value in doc.raw.get('templates',{}).items() if (root/value['file']).resolve()==path]
             recipe={}
+            swipe=None
             if path.suffix=='.yaml':
                 recipe_raw=strict_load(path.read_text(encoding='utf-8')) or {}
+                if path.parent==root/'swipes':
+                    from .swipes import validate_preset,preset_version
+                    swipe={**validate_preset(recipe_raw),'version':preset_version(recipe_raw)}
                 for _,node in nodes(recipe_raw):
                     if node.get('type')=='ocr':recipe['ocr']={k:v for k,v in node.items() if k in {'region','minimum_confidence','preprocess'}}
                     if node.get('type')=='regex':recipe['regex']={k:v for k,v in node.items() if k in {'pattern','groups'}}
             items.append({'file':file,'name':meta.get(file,{}).get('name',path.stem),'description':meta.get(file,{}).get('description',''),
-                          'kind':meta.get(file,{}).get('kind','ocr-region' if path.suffix=='.yaml' else 'template'),
-                          'metadata':meta.get(file,{}),'templates':templates,'references':self.references(kind,id,file),'callers':callers,'recipe':recipe})
+                          'kind':'swipe' if swipe else meta.get(file,{}).get('kind','ocr-region' if path.suffix=='.yaml' else 'template'),
+                          'metadata':meta.get(file,{}),'templates':templates,'references':self.references(kind,id,file),'callers':callers,'recipe':recipe,'swipe':swipe})
         return {'items':items,'revision':self.fingerprint()}
 
     def callers(self,kind,id):
         if kind!='task':return []
         edges=[]
-        for service,owner_kind in ((self.tasks,'task'),(self.scenes,'scene')):
-            entries=service.list_tasks() if owner_kind=='task' else service.list_scenes()
+        pairs=[(self.tasks,'task',self.tasks.list_tasks),(self.scenes,'scene',self.scenes.list_scenes)]
+        if self.popups:pairs.append((self.popups,'popup',self.popups.list_popups))
+        for service,owner_kind,listing in pairs:
+            entries=listing()
             for entry in entries:
                 try:raw=service.load(entry['id']).raw
                 except (ValueError,FileNotFoundError):continue
@@ -168,18 +178,18 @@ class AssetService:
 
     def guard_document(self,kind,id,old,new):
         before=old.get('templates',{});after=new.get('templates',{})
-        if self.busy(kind,id) and any(template_uses(old,name)!=template_uses(new,name) for name in before):
-            raise ConflictError('活动运行持有该文档，不能修改执行资源或素材引用')
+        if self.busy(kind,id) and before!=after:raise ConflictError('活动运行持有该文档，不能修改模板配置')
         for name,spec in before.items():
             if after.get(name)==spec:continue
+            if after.get(name,{}).get('file')==spec.get('file'):continue
             self.assert_mutable(kind,id,spec['file'])
 
     def guard_scene(self,id,old,new):
         if {k:v for k,v in old.items() if k!='name'}!={k:v for k,v in new.items() if k!='name'} and self.busy('scene',id):
             raise ConflictError('活动运行持有该 Scene，不能修改识别或返回配置')
-        before={a['file']:a for a in old.get('anchors',[])}
-        for anchor in new.get('anchors',[]):
-            if anchor['file'] in before and anchor!=before[anchor['file']]:raise ValueError('已绑定锚点不能原地修改识别参数；请另存并显式绑定')
+
+    def guard_popup(self,id,old,new):
+        if old!=new and self.busy('popup',id):raise ConflictError('活动运行持有该弹窗，不能修改识别或处理配置')
 
     def validate(self,raw,root,updates):
         from ..workflow import TaskDefinitionLoader
@@ -190,6 +200,9 @@ class AssetService:
     def preview(self,kind,id,request):
         service,root=self.owner(kind,id);file=request['file'];path=self.path(kind,id,file)
         if not path.is_file():raise FileNotFoundError(file)
+        if path.parent==root/'swipes' and path.suffix=='.yaml':
+            from .swipes import asset_operation
+            return asset_operation(self,kind,id,request)
         doc=service.load(id);raw=copy.deepcopy(doc.raw);meta=self.metadata(root)
         refs=self.references(kind,id,file);operation=request['operation'];updates={};deletes=[]
         if operation=='save-as':
@@ -237,7 +250,8 @@ class AssetService:
             self.validate(recipe,root,{})
             updates[path]=yaml.safe_dump(recipe,allow_unicode=True,sort_keys=False).encode()
         elif operation in ('delete','unregister','parameters'):
-            self.assert_mutable(kind,id,file)
+            if operation!='parameters':self.assert_mutable(kind,id,file)
+            elif self.busy(kind,id,file):raise ConflictError('活动运行持有该素材，请先安全停止')
             names=[key for key,value in raw.get('templates',{}).items() if (root/value['file']).resolve()==path]
             if operation in ('delete','unregister'):
                 for name in names:del raw['templates'][name]
@@ -293,7 +307,11 @@ class AssetService:
                 for path in deletes:path.unlink()
                 from ..workflow import TaskDefinitionLoader
                 for path in updates:
-                    if path.suffix=='.yaml':TaskDefinitionLoader().load_file(path)
+                    if path.suffix=='.yaml':
+                        if path.parent==root/'swipes':
+                            from .swipes import validate_preset
+                            validate_preset(strict_load(path.read_text(encoding='utf-8')))
+                        else:TaskDefinitionLoader().load_file(path)
             except Exception:
                 for path,data in previous.items():
                     if data is None:path.unlink(missing_ok=True)

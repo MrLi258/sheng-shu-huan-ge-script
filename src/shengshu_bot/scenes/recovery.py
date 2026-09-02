@@ -20,6 +20,7 @@ class SceneRecoveryManager:
         for attempt in range(self.max_attempts+1):
             context.preemption.checkpoint()
             if time.monotonic()>deadline:return False
+            if context.execution_deadline is not None and datetime.now(context.execution_deadline.tzinfo)>=context.execution_deadline:return False
             screen = context.screenshot(); observed = self.recognizer.recognize(screen, context.failure_directory)
             if context.event_sink:context.event_sink.publish('home-verification',scene=observed.primary,expected=expected or self.home_scene,attempt=attempt,verified=not observed.ambiguous and observed.primary==self.home_scene)
             if expected and (observed.ambiguous or observed.primary!=expected):return False
@@ -46,7 +47,8 @@ class SceneRecoveryManager:
             if not workflow or scene.route_task is None or workflow not in scene.route_task.workflows:
                 return False
             previous_deadline=context.execution_deadline
-            context.execution_deadline=datetime.now().astimezone()+timedelta(seconds=max(0,deadline-time.monotonic()))
+            route_deadline=datetime.now().astimezone()+timedelta(seconds=max(0,deadline-time.monotonic()))
+            context.execution_deadline=min(previous_deadline,route_deadline) if previous_deadline else route_deadline
             try:
                 if not self.run_workflow(scene, workflow): return False
             finally:context.execution_deadline=previous_deadline

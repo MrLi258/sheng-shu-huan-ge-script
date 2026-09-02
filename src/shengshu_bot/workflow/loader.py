@@ -7,6 +7,7 @@ from typing import Any
 import yaml
 from ..yaml_validation import strict_load
 
+from ..device import validate_swipe_release
 from ..geometry import PixelRegion, Point
 from .models import NodeDefinition, TaskDefinition, TemplateDefinition, WorkflowDefinition
 from .values import ValueType, VariableDefinition
@@ -37,9 +38,9 @@ class TaskDefinitionLoader:
         if not path.is_file(): raise TaskValidationError([f"缺少任务清单 {path}"])
         try: raw = strict_load(path.read_text(encoding="utf-8")) or {}
         except (OSError, yaml.YAMLError) as exc: raise TaskValidationError([f"{path}: {exc}"]) from exc
-        return self.load_raw(raw, root)
+        return self.load_raw(raw, root,allow_static=path.name=="task.yaml")
 
-    def load_raw(self, raw: dict, root: Path, *, pending_files: frozenset[Path] = frozenset()) -> TaskDefinition:
+    def load_raw(self, raw: dict, root: Path, *, pending_files: frozenset[Path] = frozenset(), allow_static: bool = True) -> TaskDefinition:
         root = root.resolve()
         errors: list[str] = []
         if not isinstance(raw,dict):raise TaskValidationError(["task.yaml 顶层必须是映射"])
@@ -74,10 +75,17 @@ class TaskDefinitionLoader:
             if not _VAR.fullmatch(var_name): errors.append(f"变量名无效: {var_name}"); continue
             try: kind = ValueType(str(item.get("type")))
             except ValueError: errors.append(f"变量 {var_name}.type 无效"); continue
+            static=item.get("static",False)
+            if type(static) is not bool:errors.append(f"变量 {var_name}.static 必须是布尔值");static=False
+            if static and not allow_static:errors.append(f"变量 {var_name}: Scene/Popup 不支持 static")
+            if static and kind.value not in {"string","integer","float","boolean"}:errors.append(f"变量 {var_name}: static 仅支持标量类型")
+            has_default="default" in item or not static
             default = item.get("default")
-            if default is None and kind not in _VISUAL:
+            if default is None and kind not in _VISUAL and not static:
                 default = {"string": "", "integer": 0, "float": 0.0, "boolean": False}[kind.value]
-            definition = VariableDefinition(var_name, kind, default)
+            definition = VariableDefinition(var_name, kind, default,static,has_default)
+            if kind == ValueType.FLOAT and type(default) is int:
+                definition = VariableDefinition(var_name, kind, float(default),static,has_default)
             variables[var_name] = definition
         try:
             from .values import VariableStore
@@ -120,6 +128,9 @@ class TaskDefinitionLoader:
                 if not _ID.fullmatch(node_id): errors.append(f"{here}.id 无效")
                 if node_id in seen: errors.append(f"节点 ID 重复: {node_id}")
                 seen.add(node_id)
+                if kind=='swipe':
+                    try:validate_swipe_release(item)
+                    except ValueError as exc:errors.append(f'节点 {node_id}: {exc}')
                 if kind not in _TYPES: errors.append(f"节点 {node_id}.type 无效: {kind}")
                 else:
                     descriptor = NodeTypeRegistry().get(kind)
@@ -166,6 +177,11 @@ class TaskDefinitionLoader:
                     if "template" in target and str(target["template"]) not in templates: errors.append(f"节点 {node_id} 引用未知模板")
                     if "variable" in target: require_var(target["variable"], f"节点 {node_id}.target.variable",ValueType.POINT)
                     if kind == "match": require_var(item.get("output"), f"节点 {node_id}.output")
+                elif kind == "input-text":
+                    try:actual=ExpressionEvaluator.result_types(item.get("value"),variables)
+                    except (KeyError,SyntaxError,AttributeError):pass  # Generic expression validation reports the precise error.
+                    else:
+                        if not actual <= {"string"}:errors.append(f"节点 {node_id}.value 必须返回 string，实际为 {sorted(actual)}")
                 elif kind == "if":
                     children["then"] = parse_nodes(item.get("then") or [], f"{here}.then", workflow, depth + 1, loop_depth)
                     children["else"] = parse_nodes(item.get("else") or [], f"{here}.else", workflow, depth + 1, loop_depth)
@@ -208,18 +224,17 @@ class TaskDefinitionLoader:
             workflow_name = str(workflow_name)
             if not _ID.fullmatch(workflow_name): errors.append(f"工作流名称无效: {workflow_name}")
             item=mapping(item,f'工作流 {workflow_name}');interface=item.get('interface')
-            variables=dict(task_variables)
-            if interface is not None:
-                from .parameters import declarations
-                interface=mapping(interface,f'{workflow_name}.interface')
-                try:
-                    if set(interface)-{'inputs','locals','outputs'}: raise ValueError('interface 包含未知字段')
-                    inputs=declarations(interface.get('inputs',{}),'inputs');locals_=declarations(interface.get('locals',{}),'locals')
-                    declarations(interface.get('outputs',{}),'outputs')
-                    if set(inputs)&set(locals_): raise ValueError('参数与局部变量命名冲突')
-                    variables.update(inputs);variables.update(locals_)
-                except ValueError as exc: errors.append(f'{workflow_name}: {exc}')
-            workflows[workflow_name] = WorkflowDefinition(workflow_name, parse_nodes(item.get('steps') or [], f'workflows.{workflow_name}.steps', workflow_name),interface)
+            from .parameters import workflow_variables
+            variables={}
+            try:
+                if interface is not None and (not isinstance(interface,dict) or set(interface)-{'inputs','locals','outputs'}):
+                    raise ValueError('interface 必须为 inputs / locals / outputs 映射')
+                variables=workflow_variables(task_variables,workflow_name,interface)
+            except (ValueError,TypeError) as exc:errors.append(f'{workflow_name}: {exc}')
+            definition=WorkflowDefinition(workflow_name, parse_nodes(item.get('steps') or [], f'workflows.{workflow_name}.steps', workflow_name),interface)
+            workflows[workflow_name]=definition
+            from .contracts import return_errors
+            if not errors:errors.extend(return_errors(definition,variables))
         variables=task_variables
         if "main" not in workflows: errors.append("workflows.main 必填")
         for source, targets in call_edges.items():
@@ -238,6 +253,7 @@ class TaskDefinitionLoader:
             if not _VAR.fullmatch(str(key)) or not isinstance(spec,dict): raise TaskValidationError(['用户参数声明无效'])
             variable=spec.get('variable',key)
             if variable not in variables or variables[variable].type.value not in SCALARS: raise TaskValidationError([f'{key}: 用户参数须绑定已声明标量变量'])
+            if variables[variable].static:raise TaskValidationError([f'{key}: static 变量不能作为公开用户参数'])
             if variable in bindings: raise TaskValidationError([f'{key}: 重复绑定变量'])
             bindings.add(variable)
         task=TaskDefinition(task_id, name, width, height, variables, templates, workflows, forbidden, root,user_parameters)

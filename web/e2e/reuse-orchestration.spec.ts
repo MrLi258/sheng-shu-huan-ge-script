@@ -46,8 +46,16 @@ test('跨任务接口、用户参数、运行快照与返回调用方',async({pa
   await expect.poll(async()=>{const r=await request.get('/api/v1/runs/'+run.id,{headers});return(await r.json()).status}).toBe('success');
   const state=await(await request.get('/api/v1/runs/'+run.id,{headers})).json();
   expect(state.snapshot.latest['node-after'].variables.answer).toBe(4);
+  expect(state.snapshot.variable_frames).toEqual(expect.arrayContaining([
+    expect.objectContaining({task_id:'caller',workflow:'main',active:false,variables:expect.objectContaining({answer:4})}),
+    expect.objectContaining({task_id:'shared',workflow:'calculate',active:false,variables:expect.objectContaining({level:3})}),
+  ]));
   expect(state.documents.shared.raw.workflows.calculate.interface.inputs.level.type).toBe('integer');
   expect(Object.values(state.snapshot.qualified_nodes).some((x:any)=>x.task_id==='shared')).toBeTruthy();
+  const variables=page.getByLabel('实时变量');
+  await expect(variables).toContainText('用户参数演示 / main');
+  await expect(variables).toContainText('公共副本函数 / calculate');
+  await expect(variables).toContainText('已退出');
   const task=await(await request.get('/api/v1/tasks/caller',{headers})).json();
   expect(task.raw.variables.level.default).toBe(0);
   await page.screenshot({path:'test-results/reuse-debug-snapshot.png'});
@@ -86,51 +94,69 @@ test('方案勾选排序、保存参数且不改变任务默认值',async({page,
   await page.getByRole('button',{name:'编辑执行方案使用说明',exact:true}).click();
   await expect(page.getByRole('note',{name:'编辑执行方案说明',exact:true})).toContainText('daily-round');
   await page.keyboard.press('Escape');
-  await page.getByLabel('新方案 ID',{exact:true}).fill('e2e-order');
-  await page.getByRole('button',{name:'新增单轮方案'}).click();
+  await page.getByLabel('编辑执行方案',{exact:true}).selectOption('__new__');
+  await page.getByLabel('新方案 ID',{exact:true}).fill('e2e-priority');
+  await page.getByLabel('新方案名称',{exact:true}).fill('E2E 优先级方案');
   await page.getByLabel('方案执行模式',{exact:true}).selectOption('once');
   const caller=page.locator('fieldset').filter({has:page.getByRole('checkbox',{name:'用户参数演示',exact:true})});
   await caller.getByRole('checkbox',{name:'用户参数演示',exact:true}).check();
-  await caller.getByText('业务参数与弹窗',{exact:true}).click();
+  await caller.getByLabel('caller 优先级').fill('20');await caller.getByLabel('caller 优先级').press('Enter');
+  await caller.getByText('业务参数、完成条件与弹窗',{exact:true}).click();
   await caller.getByLabel('经验药水等级',{exact:true}).selectOption('2');
-  await caller.getByRole('button',{name:'下移',exact:true}).click();
   const other=page.locator('.scheduler-task').filter({hasText:'shared'}).first();
   await other.getByRole('checkbox').check();
   await page.getByRole('button',{name:'经验药水等级使用说明',exact:true}).click();
   await expect(page.getByRole('note',{name:'经验药水等级说明',exact:true})).toContainText('例如');
   await page.keyboard.press('Escape');
-  await page.getByRole('button',{name:'校验并预览执行方案'}).click();
-  await page.getByRole('button',{name:'确认保存执行方案'}).click();
+  await page.getByRole('button',{name:'校验并保存执行方案'}).click();
+  await expect(page.getByRole('alert').filter({hasText:'执行方案已校验并保存'})).toBeVisible();
   const config=await(await request.get('/api/v1/automation',{headers})).json();
-  expect(config.raw.profiles['e2e-order'].mode).toBe('once');
-  const entry=config.raw.profiles['e2e-order'].routine.find((x:any)=>x.task==='caller');
+  expect(config.raw.profiles['e2e-priority'].mode).toBe('once');
+  expect(config.raw.profiles['e2e-priority'].name).toBe('E2E 优先级方案');
+  const entry=config.raw.profiles['e2e-priority'].routine.find((x:any)=>x.task==='caller');
   expect(entry.enabled).toBe(true);expect(entry.inputs.purchase_exp_up_level).toBe(2);
-  expect(entry.order).toBe(1);expect(config.raw.profiles['e2e-order'].routine.filter((x:any)=>x.enabled).length).toBe(2);
+  expect(entry.priority).toBe(20);expect(entry).not.toHaveProperty('order');expect(config.raw.profiles['e2e-priority'].routine.filter((x:any)=>x.enabled).length).toBe(2);
+  await expect(page.getByLabel('profile')).toHaveJSProperty('tagName','SELECT');
+  await page.getByLabel('执行模式',{exact:true}).selectOption('execute');
+  await expect(page.getByLabel('调度配置授权',{exact:true})).toHaveJSProperty('tagName','SELECT');
+  await expect(page.getByLabel('调度设备授权',{exact:true})).toHaveJSProperty('tagName','SELECT');
   await page.getByRole('heading',{name:'调度中心',exact:true}).scrollIntoViewIfNeeded();
-  await page.screenshot({path:'test-results/automation-parameters.png'});
+  await page.screenshot({path:'../specs/005-workflow-reuse-orchestration/user-guide-images/10-scheduler.png',fullPage:true});
 });
 
-test('弹窗入口素材、定义保存与共享调试入口',async({page,request})=>{
-  await page.goto('/?token=e2e-secret&task=demo&section=daemon');
-  await page.getByText('嵌套弹窗处理配置',{exact:true}).click();
-  await page.getByLabel('新弹窗 ID',{exact:true}).fill('e2e-popup');
-  await page.getByRole('button',{name:'创建定义草稿'}).click();
+test('定时任务窗口、数字优先级与主页恢复开关',async({page,request})=>{
+  expect((await request.post('/api/v1/tasks',{headers,data:{id:'e2e-scheduled',name:'E2E 定时任务'}})).ok()).toBeTruthy();
+  await page.goto('/?token=e2e-secret&task=e2e-scheduled&section=daemon');
+  await page.getByLabel('编辑执行方案',{exact:true}).selectOption('default');
+  await page.getByLabel('新增定时任务').selectOption('e2e-scheduled');
+  await page.getByRole('button',{name:'添加定时任务'}).click();
+  const card=page.locator('.scheduled-task').filter({hasText:'E2E 定时任务'});
+  await card.getByLabel('e2e-scheduled 优先级').fill('300');await card.getByLabel('e2e-scheduled 优先级').press('Enter');
+  await card.getByLabel('e2e-scheduled 启动时间 1').fill('11:00');await card.getByLabel('e2e-scheduled 结束时间 1').fill('11:20');
+  await card.getByText('参数、完成条件、弹窗与主页恢复',{exact:true}).click();
+  await card.getByText('超时后 Scene 检查并返回主页',{exact:true}).click();
+  await page.getByRole('button',{name:'校验并保存执行方案'}).click();
+  await expect(page.getByRole('alert').filter({hasText:'执行方案已校验并保存'})).toBeVisible();
+  const config=await(await request.get('/api/v1/automation',{headers})).json(),entry=config.raw.profiles.default.scheduled.find((item:any)=>item.task==='e2e-scheduled');
+  expect(config.raw.profiles.default.mode).toBe('continuous');expect(entry.priority).toBe(300);expect(entry.windows[0]).toMatchObject({start:'11:00',end:'11:20'});expect(entry.ensure_home_on_timeout).toBe(false);
+});
+
+test('Popup 自包含素材、ANY/ALL 设置与共享工作流调试入口',async({page,request})=>{
+  expect((await request.post('/api/v1/popups/e2e-popup/document',{headers,data:{name:'E2E 弹窗'}})).ok()).toBeTruthy();
   const screen=await(await request.post('/api/v1/capture/screenshot',{headers,data:{}})).json();
-  await page.getByLabel('上传入口模板',{exact:true}).setInputFiles({name:'popup.png',mimeType:'image/png',buffer:Buffer.from(screen.image.split(',')[1],'base64')});
-  await expect(page.getByRole('textbox',{name:'入口检测素材（弹窗目录内 PNG）'})).toHaveValue(/entry-.*\.png/);
-  await page.getByRole('combobox',{name:'处理任务',exact:true}).selectOption('shared');
-  await page.getByRole('combobox',{name:'处理工作流',exact:true}).selectOption('main');
-  await page.getByRole('button',{name:'校验并预览弹窗定义'}).click();
-  await page.getByRole('button',{name:'确认保存弹窗定义'}).click();
-  const definitions=await(await request.get('/api/v1/interrupts',{headers})).json();
-  expect(definitions.some((x:any)=>x.id==='e2e-popup'&&x.raw.max_depth===8)).toBeTruthy();
-  const helpButtons=page.locator('#interrupt-settings button.parameter-help:visible');
-  for(let i=0;i<await helpButtons.count();i++){
-    await helpButtons.nth(i).click();
-    await expect(page.locator('[popover]:popover-open')).toContainText('填写示例');
-    await page.keyboard.press('Escape');
-  }
-  await page.getByRole('button',{name:'进入处理流程调试'}).click();
+  const capture=await request.post('/api/v1/capture/popup-anchor/preview',{headers,data:{kind:'popup',popup:'e2e-popup',image:screen.image,capture:{anchor_id:'entry',name:'入口',template_rect:[0,0,40,40],search_mode:'full-screen',threshold:.9}}});
+  expect(capture.ok()).toBeTruthy();expect((await request.post('/api/v1/capture/commit',{headers,data:{preview_token:(await capture.json()).preview_token}})).ok()).toBeTruthy();
+  await page.goto('/?token=e2e-secret&task=e2e-popup');
+  await expect(page.getByLabel('文档类型')).toHaveValue('popup');
+  await page.getByText('弹窗设置',{exact:true}).click();
+  await page.getByLabel('Popup Anchor 命中规则').selectOption('any');
+  await page.getByLabel('处理工作流').selectOption('main');
+  await page.locator('#popup-settings .anchor-card input').check();
+  await page.getByRole('button',{name:'预览弹窗设置'}).click();await page.getByRole('button',{name:'确认保存弹窗设置'}).click();
+  await page.getByRole('button',{name:'任务与素材'}).click();await page.getByRole('button',{name:'采集素材'}).click();
+  await expect(page.getByLabel('采集模式').locator('option')).toHaveText(['popup-anchor','popup-template','ocr-region','swipe']);
+  await page.getByLabel('采集模式').selectOption('swipe');await expect(page.getByText('滑动动作采集',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'工作流编辑器'}).click();await page.getByRole('button',{name:'调试当前工作流'}).click();
   await expect(page.getByRole('heading',{name:'运行与断点调试'})).toBeVisible();
   await expect(page.getByLabel('仅调试当前工作流（不执行完整任务主页闭环）')).toBeChecked();
   await expect(page.locator('.react-flow')).toHaveCount(1);

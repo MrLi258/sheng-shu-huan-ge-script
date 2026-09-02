@@ -41,6 +41,10 @@ class TaskCancelled(RuntimeError):
     """人工拒绝或安全停止；禁止继续恢复流程中的设备动作。"""
 
 
+class TaskDeadlineExceeded(RuntimeError):
+    """定时任务超过固定结束时间。"""
+
+
 class PreemptionToken:
     """线程安全的协作式抢占令牌；它本身绝不操作设备。"""
 

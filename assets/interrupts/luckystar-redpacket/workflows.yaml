@@ -1,0 +1,22 @@
+schema_version: 2
+id: luckystar-redpacket-popup
+name: 彩星红包处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  open-rp:
+    file: actions/open-rp.png
+    threshold: 0.86
+    region:
+      x: 179
+      y: 351
+      width: 363
+      height: 286
+  click-outside-close:
+    file: actions/click-outside-close.png
+    threshold: 0.86
+workflows:
+  main:
+    steps: []

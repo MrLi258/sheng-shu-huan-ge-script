@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import ceil, floor
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,9 @@ class NormalizedRegion:
         values = (self.x1, self.y1, self.x2, self.y2)
         if not all(0 <= value <= 1 for value in values) or self.x1 >= self.x2 or self.y1 >= self.y2:
             raise ValueError(f"Invalid normalized region: {values}")
-        return int(self.x1 * width), int(self.y1 * height), int(self.x2 * width), int(self.y2 * height)
+        # Keep the normalized rectangle inclusive of its requested pixel area:
+        # floating-point conversion must never shrink its right or bottom edge.
+        return floor(self.x1 * width), floor(self.y1 * height), ceil(self.x2 * width), ceil(self.y2 * height)
 
 
 @dataclass(frozen=True)

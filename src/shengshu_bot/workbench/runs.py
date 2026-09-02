@@ -60,19 +60,24 @@ class RunManager:
         self._lock=threading.RLock();self._active=None;self.sessions={}
         self.lease=lease or DeviceLease()
         self.config=config
-    def start(self,task_id:str,mode:str,breakpoints:set[str]|None=None,execute_unlock:str|None=None,inputs=None,workflow='main',interrupts=None,as_workflow=False)->RunSession:
+    def start(self,task_id:str,mode:str,breakpoints:set[str]|None=None,execute_unlock:str|None=None,inputs=None,workflow='main',interrupts=None,as_workflow=False,document_kind='task')->RunSession:
         run_mode=RunMode(mode)
         if run_mode==RunMode.EXECUTE and execute_unlock!=task_id:raise ValueError("execute 模式必须再次输入完整任务 ID")
         from ..workflow.library import WorkflowLibrary
         from ..workflow.parameters import main_arguments
         library=WorkflowLibrary(self.tasks_root)
         scene=None
-        if task_id.startswith('scene.'):
+        if document_kind=='popup':
+            if self.config is None:raise ValueError('没有弹窗目录配置')
+            from .popup_documents import PopupDocumentService
+            documents=PopupDocumentService(self.config.interrupts_path,self.tasks_root);document=documents.load(task_id)
+            task=TaskDefinitionLoader().load_raw(document.raw,documents._root(task_id),allow_static=False);library.documents[task.id]={'raw':document.raw,'layout':document.layout,'revision':document.revision}
+        elif document_kind=='scene' or task_id.startswith('scene.'):
             if self.config is None:raise ValueError('没有 Scene 目录配置')
             from .scene_documents import SceneDocumentService
             documents=SceneDocumentService(self.config.scenes_path,self.tasks_root)
             document=documents.load(task_id)
-            task=TaskDefinitionLoader().load_raw(document.raw,documents._root(task_id))
+            task=TaskDefinitionLoader().load_raw(document.raw,documents._root(task_id),allow_static=False)
             library.documents[task.id]={'raw':document.raw,'layout':document.layout,'revision':document.revision}
             from ..scenes import SceneLoader
             scene=SceneLoader().load(self.config.scenes_path).scenes[task_id]
@@ -88,7 +93,7 @@ class RunManager:
         enabled=tuple(interrupts or ())
         if set(enabled)-set(definitions):raise ValueError('未知弹窗白名单')
         selected={k:definitions[k] for k in enabled}
-        for definition in selected.values():library.validate(library.resolve(definition.task),definition.workflow)
+        for definition in selected.values():library.validate(definition.handler or library.resolve(definition.task),definition.workflow)
         with self._lock:
             if self._active is not None:raise RuntimeError("已有设备运行作业，请先停止")
             session=RunSession(uuid.uuid4().hex,task_id,mode);session.controller=DebugController(self.sink)

@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import type {Api} from './Modules';
+import {SwipeCapture} from './SwipeCapture';
 
-export function CapturePanel({api,task,kind='task',onDocument,onSaved,blocked=false}:{api:Api,task?:string,kind?:'task'|'scene',onDocument?:(document:any)=>void,onSaved?:()=>void,blocked?:boolean}) {
+export function CapturePanel({api,task,kind='task',onDocument,onSaved,blocked=false}:{api:Api,task?:string,kind?:'task'|'scene'|'popup',onDocument?:(document:any)=>void,onSaved?:()=>void,blocked?:boolean}) {
   const [image,setImage]=useState(''), [mode,setMode]=useState('task-template');
   const [rect,setRect]=useState<number[]>([]), [search,setSearch]=useState<number[]>([]);
   const [drawing,setDrawing]=useState<'template'|'search'>('template');
@@ -9,7 +10,8 @@ export function CapturePanel({api,task,kind='task',onDocument,onSaved,blocked=fa
   const [id,setId]=useState('new-template'); const scene=task;
   const [name,setName]=useState('');
   const captureRequest=useRef(0);
-  useEffect(()=>{captureRequest.current++;setMode(kind==='scene'?'scene-anchor':'task-template');setImage('');setRect([]);setSearch([]);setError('');setPreview(undefined);return()=>{captureRequest.current++}},[kind,task]);
+  const defaultMode=kind==='scene'?'scene-anchor':kind==='popup'?'popup-anchor':'task-template';
+  useEffect(()=>{captureRequest.current++;setMode(defaultMode);setImage('');setRect([]);setSearch([]);setError('');setPreview(undefined);return()=>{captureRequest.current++}},[kind,task]);
   const [directory,setDirectory]=useState('states'), [searchMode,setSearchMode]=useState('padding');
   const [padding,setPadding]=useState(80), [threshold,setThreshold]=useState(.86);
   const [offsetX,setOffsetX]=useState(0), [offsetY,setOffsetY]=useState(0);
@@ -49,22 +51,23 @@ export function CapturePanel({api,task,kind='task',onDocument,onSaved,blocked=fa
         relative_directory:directory,template_rect:rect,region:rect,search_mode:searchMode,padding,search_rect:search.length===4?search:null,
         threshold,offset_x:offsetX,offset_y:offsetY,minimum_confidence:threshold,preprocess,pattern,defaults:JSON.parse(defaults),
         sample_text:ocr?.text||'',sample_confidence:ocr?.confidence||0,sample_matched:ocr?.matched||false,sample_groups:ocr?.resolved_groups||{}};
-      setPreview(await api('/capture/'+mode+'/preview',{method:'POST',body:JSON.stringify({image,capture,task,scene,kind})}));setError('');
+      setPreview(await api('/capture/'+mode+'/preview',{method:'POST',body:JSON.stringify({image,capture,task,scene,popup:task,kind})}));setError('');
     }catch(e:any){setError(e.message)}
   }
   function box(r:number[],color:string){return r.length===4?<div className={"selection "+(color==='blue'?'search':'template')} style={{pointerEvents:'none',borderColor:color==='blue'?'var(--accent)':'var(--danger)',left:r[0]/7.2+'%',top:r[1]/12.8+'%',width:(r[2]-r[0])/7.2+'%',height:(r[3]-r[1])/12.8+'%'}}/>:null}
+  if(mode==='swipe'&&task){const modes=kind==='scene'?['scene-anchor','scene-template','ocr-region','swipe']:kind==='popup'?['popup-anchor','popup-template','ocr-region','swipe']:['task-template','ocr-region','swipe'];return <SwipeCapture key={kind+task} api={api} id={task} kind={kind} blocked={blocked} modes={modes} onMode={setMode} onSaved={()=>onSaved?.()} onExit={()=>setMode(defaultMode)}/>}
   return <section className="module"><h2>素材采集</h2><p role={error.startsWith("保存成功")?"status":"alert"} data-tone={error.startsWith("保存成功")?"success":"error"}>{error}</p>
     <div className="capture-layout"><div className="capture-settings">
     <div className="actions capture-toolbar"><button onClick={screenshot}>ADB 截图</button><label>上传720×1280图片<input type="file" accept="image/*" onChange={e=>{const file=e.target.files?.[0];if(file){const version=++captureRequest.current;const reader=new FileReader();reader.onload=()=>{if(version!==captureRequest.current)return;setImage(String(reader.result));setRect([]);setSearch([]);setError('');setPreview(undefined)};reader.readAsDataURL(file)}}}/></label>
-    <select aria-label="采集模式" value={mode} onChange={e=>{setMode(e.target.value);setThreshold(e.target.value==='ocr-region'?.8:.86);setDrawing('template');setPreview(undefined)}}>{(kind==='scene'?['scene-anchor','scene-template','ocr-region']:['task-template','ocr-region']).map(x=><option key={x}>{x}</option>)}</select></div>
+    <select aria-label="采集模式" value={mode} onChange={e=>{setMode(e.target.value);setThreshold(e.target.value==='ocr-region'?.8:.86);setDrawing('template');setPreview(undefined)}}>{(kind==='scene'?['scene-anchor','scene-template','ocr-region','swipe']:kind==='popup'?['popup-anchor','popup-template','ocr-region','swipe']:['task-template','ocr-region','swipe']).map(x=><option key={x}>{x}</option>)}</select></div>
     <div className="actions capture-basics"><label>名称/ID（必填）<input aria-required="true" value={id} onChange={e=>setId(e.target.value)}/></label><label>素材显示名称<input value={name} onChange={e=>setName(e.target.value)}/></label>
-    {mode!=='ocr-region'&&mode!=='scene-anchor'&&<label>相对目录<input value={directory} onChange={e=>setDirectory(e.target.value)}/></label>}
-    {kind==='scene'&&<p>所属 Scene：{task}。锚点采集后为待绑定素材，请在编辑器的 Scene 设置中明确绑定。</p>}
+    {mode!=='ocr-region'&&!mode.endsWith('-anchor')&&<label>相对目录<input value={directory} onChange={e=>setDirectory(e.target.value)}/></label>}
+    {kind!=='task'&&<p>所属 {kind==='scene'?'Scene':'Popup'}：{task}。锚点采集后为待绑定素材，请在编辑器设置中明确绑定。</p>}
     <label>匹配/最低置信度<input type="number" min="0" max="1" step=".01" value={threshold} onChange={e=>setThreshold(+e.target.value)}/></label></div>
     {mode!=='ocr-region'&&<div className="actions capture-match-options"><label>搜索模式<select value={searchMode} onChange={e=>setSearchMode(e.target.value)}>{['full-screen','padding','manual'].map(x=><option key={x}>{x}</option>)}</select></label>
     {searchMode==='padding'&&<label>外扩像素（默认80，允许0）<input type="number" min="0" value={padding} onChange={e=>setPadding(+e.target.value)}/></label>}
     <button aria-pressed={drawing==='template'} onClick={()=>setDrawing('template')}>框选模板（红）</button>{searchMode==='manual'&&<button aria-pressed={drawing==='search'} onClick={()=>setDrawing('search')}>框选搜索范围（蓝）</button>}
-    {mode!=='scene-anchor'&&<><label>offset.x<input type="number" value={offsetX} onChange={e=>setOffsetX(+e.target.value)}/></label><label>offset.y<input type="number" value={offsetY} onChange={e=>setOffsetY(+e.target.value)}/></label></>}</div>}
+    {!mode.endsWith('-anchor')&&<><label>offset.x<input type="number" value={offsetX} onChange={e=>setOffsetX(+e.target.value)}/></label><label>offset.y<input type="number" value={offsetY} onChange={e=>setOffsetY(+e.target.value)}/></label></>}</div>}
     {mode==='ocr-region'&&<div className="actions capture-ocr-options"><label><input type="checkbox" checked={gray} onChange={e=>setGray(e.target.checked)}/>灰度</label><label>缩放<input type="number" min=".1" max="8" step=".1" value={scale} onChange={e=>setScale(+e.target.value)}/></label><label>二值化：none/otsu/0–255<input value={binary} onChange={e=>setBinary(e.target.value)}/></label><label><input type="checkbox" checked={invert} onChange={e=>setInvert(e.target.checked)}/>反色</label>
     <label>Python 正则<input value={pattern} onChange={e=>setPattern(e.target.value)}/></label><label>命名组默认值（JSON，例如 {`{"remain":"0"}`}）<input value={defaults} onChange={e=>setDefaults(e.target.value)}/></label></div>}
 

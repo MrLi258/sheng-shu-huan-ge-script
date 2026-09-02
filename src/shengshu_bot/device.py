@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import threading
+import shlex
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,18 @@ class DeviceError(RuntimeError):
     pass
 
 
+def validate_swipe_release(raw):
+    """Validate the optional second drag without tightening legacy swipe limits."""
+    if 'release_point' not in raw:return
+    point=raw['release_point']
+    if raw.get('tap_at_end'):raise ValueError('终点点击与拖至安全位置释放不能同时启用')
+    if not isinstance(point,dict) or set(point)!={'x','y'} or any(type(point[k]) is not int or not 0<=point[k]<limit for k,limit in (('x',720),('y',1280))):
+        raise ValueError('安全释放点必须为有效像素坐标（X 0～719，Y 0～1279）')
+    if point==raw.get('end'):raise ValueError('安全释放点不能与主滑动终点相同')
+    duration=raw.get('release_duration_ms',500)
+    if type(duration) is not int or not 1<=duration<=10000:raise ValueError('释放拖动时长必须为 1～10000 毫秒整数')
+
+
 class AndroidDevice(ABC):
     @abstractmethod
     def is_online(self) -> bool: ...
@@ -23,6 +36,8 @@ class AndroidDevice(ABC):
     def tap(self, x: int, y: int) -> None: ...
     @abstractmethod
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None: ...
+    @abstractmethod
+    def input_text(self, value: str, clear_existing: bool = True, submit: str = "none") -> None: ...
     @abstractmethod
     def start_app(self, package_name: str, activity: str | None = None) -> None: ...
     @abstractmethod
@@ -41,7 +56,9 @@ class AdbDevice(AndroidDevice):
             return subprocess.run(command, check=True, capture_output=True, timeout=self.timeout,
                                   text=not binary)
         except (OSError, subprocess.SubprocessError) as exc:
-            raise DeviceError(f"ADB command failed for {self.serial}: {' '.join(command)}: {exc}") from exc
+            detail=getattr(exc,'stderr',None) or getattr(exc,'stdout',None) or ''
+            if isinstance(detail,bytes):detail=detail.decode('utf-8',errors='replace')
+            raise DeviceError(f"ADB command failed for {self.serial}: {' '.join(command)}: {exc}; {str(detail)[-2048:]}") from exc
 
     def is_online(self) -> bool:
         try:
@@ -61,6 +78,14 @@ class AdbDevice(AndroidDevice):
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None:
         self.command("shell", "input", "swipe", str(x1), str(y1), str(x2), str(y2), str(duration_ms))
+
+    def input_text(self, value: str, clear_existing: bool = True, submit: str = "none") -> None:
+        validate_input_text(value, submit)
+        if clear_existing:self.command("shell", "input", "keyevent", "KEYCODE_CLEAR")
+        # Quote for Android's remote shell and split its reserved %s space escape.
+        for chunk in _text_chunks(value):
+            self.command("shell", f"input text {shlex.quote(chunk.replace(' ', '%s'))}")
+        if submit != "none":self.command("shell", "input", "keyevent", "KEYCODE_"+submit.upper())
 
     def start_app(self, package_name: str, activity: str | None = None) -> None:
         if activity:
@@ -97,6 +122,8 @@ class SynchronizedDevice(AndroidDevice):
         with self._lock: self.device.tap(x, y)
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None:
         with self._lock: self.device.swipe(x1, y1, x2, y2, duration_ms)
+    def input_text(self, value: str, clear_existing: bool = True, submit: str = "none") -> None:
+        with self._lock:self.device.input_text(value,clear_existing,submit)
     def start_app(self, package_name: str, activity: str | None = None) -> None:
         with self._lock: self.device.start_app(package_name, activity)
     def stop_app(self, package_name: str) -> None:
@@ -130,9 +157,30 @@ class FakeDevice(AndroidDevice):
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None:
         if not self.online: raise DeviceError("Fake device is offline")
         self.actions.append(("swipe", x1, y1, x2, y2, duration_ms)); self._advance()
+    def input_text(self, value: str, clear_existing: bool = True, submit: str = "none") -> None:
+        if not self.online:raise DeviceError("Fake device is offline")
+        validate_input_text(value,submit)
+        self.actions.append(("input-text",value,clear_existing,submit));self._advance()
     def start_app(self, package_name: str, activity: str | None = None) -> None:
         self.actions.append(("start", package_name, activity))
     def stop_app(self, package_name: str) -> None: self.actions.append(("stop", package_name))
     def display_size(self) -> tuple[int, int]:
         height, width = self.screens[0].shape[:2]
         return width, height
+
+
+def validate_input_text(value: str, submit: str = "none") -> None:
+    if not isinstance(value,str):raise ValueError("文本输入值必须是字符串")
+    if len(value)>1024:raise ValueError("文本输入最多 1024 个字符")
+    if any(not 0x20<=ord(char)<=0x7e for char in value):raise ValueError("文本输入第一版仅支持可打印 ASCII 字符")
+    if submit not in {"none","enter","tab"}:raise ValueError("文本输入提交方式必须为 none、enter 或 tab")
+
+
+def _text_chunks(value: str) -> tuple[str,...]:
+    chunks=[]
+    while "%s" in value:
+        before,value=value.split("%s",1)
+        if before:chunks.append(before)
+        chunks.extend(("%","s"))
+    if value:chunks.append(value)
+    return tuple(chunks)

@@ -1,0 +1,29 @@
+{
+  "anchors/ls-rp.png": {
+    "kind": "popup-anchor",
+    "name": "彩星红包",
+    "threshold": 0.86,
+    "region": {
+      "x": 173,
+      "y": 350,
+      "width": 370,
+      "height": 294
+    }
+  },
+  "actions/open-rp.png": {
+    "kind": "popup-template",
+    "name": "打开红包",
+    "threshold": 0.86,
+    "region": {
+      "x": 179,
+      "y": 351,
+      "width": 363,
+      "height": 286
+    }
+  },
+  "actions/click-outside-close.png": {
+    "kind": "popup-template",
+    "name": "点击空白区域关闭",
+    "threshold": 0.86
+  }
+}

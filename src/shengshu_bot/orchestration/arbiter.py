@@ -27,7 +27,7 @@ class InterruptRequest:
 
 @dataclass(order=True)
 class _Queued:
-    sort: tuple[int, int, float, float]
+    sort: tuple
     request: InterruptRequest = field(compare=False)
 
 
@@ -39,15 +39,15 @@ class RuntimeArbiter:
         self._ids: set[tuple[InterruptSource, str]] = set()
         self._handling = False
 
-    def submit(self, request: InterruptRequest) -> bool:
+    def submit(self, request: InterruptRequest,*,preempt:bool=True) -> bool:
         key = (request.source, request.id)
         with self._condition:
             if key in self._ids: return False
             deadline = request.deadline.timestamp() if request.deadline else float("inf")
-            heapq.heappush(self._queue, _Queued((0 if request.source==InterruptSource.POPUP else 1,-request.priority, deadline, request.created_at.timestamp()), request))
+            heapq.heappush(self._queue, _Queued((0 if request.source==InterruptSource.POPUP else 1,-request.priority,deadline,request.id,request.created_at.timestamp()),request))
             self._ids.add(key); self._condition.notify_all()
             handling = self._handling
-        if not handling: self.token.request(f"{request.source.value}:{request.id}", request.priority)
+        if preempt and not handling:self.token.request(f"{request.source.value}:{request.id}",request.priority)
         return True
 
     def begin_handling(self) -> None:

@@ -29,6 +29,9 @@ class PopupDefinition:
     timeout_seconds: float = 60.0
     max_depth: int = 8
     chain_timeout_seconds: float = 180.0
+    anchors: tuple[TemplateSpec, ...] = ()
+    anchor_mode: str = 'all'
+    handler: object | None = None
 
 
 def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
@@ -42,31 +45,38 @@ def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
         popup_id = str(raw.get("id", ""))
         if raw.get("schema_version") != 2 or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", popup_id):
             raise InterruptValidationError(f"弹窗定义无效: {manifest}")
-        detection = raw.get("detection") or {}
-        file = (manifest.parent / str(detection.get("file", ""))).resolve()
-        try:file.relative_to(manifest.parent.resolve())
-        except ValueError as exc:raise InterruptValidationError("弹窗素材不能越出定义目录") from exc
+        if 'task' in raw or 'detection' in raw:continue
         if popup_id in output:raise InterruptValidationError(f"重复弹窗 ID: {popup_id}")
-        for field in ("task","workflow"):
-            if not re.fullmatch(r"[a-z0-9][a-z0-9-]*",str(raw.get(field,"main" if field=="workflow" else ""))):raise InterruptValidationError(f"弹窗 {field} 必须为合法 ID")
-        if not 0<=float(detection.get("threshold",.9))<=1 or not 0<float(raw.get("poll_interval_seconds",1))<=3600:raise InterruptValidationError("弹窗阈值或轮询间隔无效")
-        if not file.is_file():
-            raise InterruptValidationError(f"弹窗检测素材不存在: {file}")
-        region_raw = detection.get("region")
-        region = NormalizedRegion(0, 0, 1, 1)
-        if region_raw:
-            pixel = PixelRegion(int(region_raw["x"]), int(region_raw["y"]), int(region_raw["width"]), int(region_raw["height"]))
-            pixel.validate(720, 1280)
-            region = NormalizedRegion(pixel.x / 720, pixel.y / 1280, (pixel.x + pixel.width) / 720, (pixel.y + pixel.height) / 1280)
-        offset = detection.get("offset") or {}
+        workflow=raw.get('workflow')
+        if not workflow:continue
+        if not re.fullmatch(r'[a-z0-9][a-z0-9-]*',str(workflow)):raise InterruptValidationError(f'弹窗 {popup_id} 处理工作流无效')
+        if not 0<float(raw.get("poll_interval_seconds",1))<=3600:raise InterruptValidationError("弹窗轮询间隔无效")
+        mode=str(raw.get('anchor_mode','all')).lower()
+        if mode not in {'all','any'}:raise InterruptValidationError('弹窗 anchor_mode 必须为 all 或 any')
+        anchors=[]
+        for index,item in enumerate(raw.get('anchors') or []):
+            file=(manifest.parent/str(item.get('file',''))).resolve()
+            if not file.is_relative_to(manifest.parent.resolve()) or not file.is_file():raise InterruptValidationError(f'弹窗检测素材不存在或越界: {file}')
+            threshold=float(item.get('threshold',.9))
+            if not 0<threshold<=1:raise InterruptValidationError('弹窗锚点阈值无效')
+            region_raw=item.get('region');region=NormalizedRegion(0,0,1,1)
+            if region_raw:
+                pixel=PixelRegion(int(region_raw['x']),int(region_raw['y']),int(region_raw['width']),int(region_raw['height']));pixel.validate(720,1280)
+                region=NormalizedRegion(pixel.x/720,pixel.y/1280,(pixel.x+pixel.width)/720,(pixel.y+pixel.height)/1280)
+            anchors.append(TemplateSpec(f'{popup_id}:{index}',file,popup_id,region,threshold))
+        if not anchors:continue
+        workflow_path=manifest.parent/'workflows.yaml'
+        if not workflow_path.is_file() or not workflow_path.resolve().is_relative_to(manifest.parent.resolve()):raise InterruptValidationError('弹窗处理工作流文档不存在或越界')
+        from ..workflow import TaskDefinitionLoader
+        handler=TaskDefinitionLoader().load_file(workflow_path)
+        if workflow not in handler.workflows:raise InterruptValidationError(f'弹窗处理工作流不存在: {workflow}')
         stable=raw.get('stable_hits',2);depth=raw.get('max_depth',8)
         if type(stable) is not int or not 1<=stable<=100 or type(depth) is not int or not 1<=depth<=16:raise InterruptValidationError('弹窗稳定次数/嵌套深度无效')
         limits=[raw.get('cooldown_seconds',1),raw.get('timeout_seconds',60),raw.get('chain_timeout_seconds',180)]
         if any(type(v) not in (float,int) or not math.isfinite(v) or v<0 for v in limits) or limits[1]<=0 or limits[2]<=0:raise InterruptValidationError('弹窗时间上限无效')
-        spec = TemplateSpec(popup_id, file, popup_id, region, float(detection.get("threshold", .9)), (int(offset.get("x", 0)), int(offset.get("y", 0))))
+        spec=anchors[0]
         output[popup_id] = PopupDefinition(
-            popup_id, int(raw.get("priority", 1000)), str(raw["task"]),
-            str(raw.get("workflow", "main")), spec, float(raw.get("poll_interval_seconds", 1)),stable,*limits[:2],depth,limits[2],
+            popup_id,int(raw.get('priority',1000)),handler.id,str(workflow),spec,float(raw.get('poll_interval_seconds',1)),stable,*limits[:2],depth,limits[2],tuple(anchors),mode,handler,
         )
     return output
 
@@ -80,7 +90,11 @@ class PopupRecognizer:
         for popup_id in enabled:
             definition = definitions.get(popup_id)
             if definition:
-                match = self.vision.match(screen, definition.detection)
-                if match:
-                    found.append((definition, match))
+                matches=[]
+                for anchor in definition.anchors or (definition.detection,):
+                    match=self.vision.match(screen,anchor)
+                    if match:matches.append(match)
+                    elif definition.anchor_mode=='all':break
+                if matches and (definition.anchor_mode=='any' or len(matches)==len(definition.anchors or (definition.detection,))):
+                    found.append((definition,min(matches,key=lambda x:x.confidence) if definition.anchor_mode=='all' else max(matches,key=lambda x:x.confidence)))
         return sorted(found, key=lambda item: -item[0].priority)

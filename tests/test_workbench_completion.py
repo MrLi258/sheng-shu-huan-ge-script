@@ -23,6 +23,18 @@ def test_save_requires_matching_one_time_preview(client):
     assert client.put("/api/v1/tasks/demo",json=good).status_code==200
     assert client.put("/api/v1/tasks/demo",json=good).status_code==409
 
+
+def test_clipboard_routes_are_read_only_and_use_unsaved_draft(client):
+    doc=client.get('/api/v1/tasks/demo').json()
+    raw=doc['raw'];raw['workflows']['main']['steps']=[{'id':'draft','type':'noop'}]
+    exported=client.post('/api/v1/tasks/demo/clipboard/export',json={'raw':raw,'layout':{},'workflow':'main','ids':['draft']})
+    assert exported.status_code==200,exported.text
+    result=client.post('/api/v1/tasks/demo/clipboard/preview',json={'raw':raw,'layout':{},'workflow':'main','scope':[],'index':1,'fragment':exported.json()})
+    assert result.status_code==200,result.text
+    assert result.json()['issues']==[]
+    assert result.json()['insertedIds']==['draft-copy']
+    assert client.get('/api/v1/tasks/demo').json()['raw']['workflows']['main']['steps']==[]
+
 def test_preview_rejects_changed_content(client):
     doc=client.get("/api/v1/tasks/demo").json()
     body={"source_revision":doc["revision"],"yaml_text":doc["yaml_text"],"layout":{}}
@@ -63,6 +75,20 @@ def test_event_snapshot_survives_slow_subscriber():
     assert q.qsize()==32
     snapshot=sink.snapshot()
     assert snapshot["call_stack"]==["main"] and snapshot["latest"]["node-after"]["variables"]=={"x":39}
+
+def test_event_snapshot_keeps_latest_variables_per_frame_until_new_run():
+    from shengshu_bot.workbench.debug import RuntimeEventSink
+    sink=RuntimeEventSink()
+    sink.publish("workflow-enter",task_id="task",workflow="main",frame_id="root",depth=1)
+    sink.publish("node-after",node_id="set-root",node_type="set",variables={"same":1})
+    sink.publish("workflow-enter",task_id="task",workflow="child",frame_id="child",depth=2)
+    sink.publish("node-after",node_id="set-child",node_type="set",variables={"same":2})
+    sink.publish("workflow-exit",task_id="task",workflow="child",frame_id="child",depth=2)
+    frames={frame["frame_id"]:frame for frame in sink.snapshot()["variable_frames"]}
+    assert frames["root"]["variables"]=={"same":1}
+    assert frames["child"]["variables"]=={"same":2} and not frames["child"]["active"]
+    sink.publish("run-started",run_id="next")
+    assert sink.snapshot()["variable_frames"]==[]
 
 def test_preprocessing_matches_preview_and_rejects_invalid_scale():
     import numpy as np
@@ -134,7 +160,8 @@ def test_html_navigation_and_nested_parameter_coverage():
             target=file if not url.path else file.parent/url.path
             assert target.is_file(),(file,href)
             if url.fragment and target.suffix==".html":assert url.fragment in Page(target.read_text(encoding="utf-8")).ids,(file,href)
-    text=(root/"yaml-configuration-guide.html").read_text(encoding="utf-8")
+    # Historical spec04 links stay checked; live descriptor coverage belongs to spec05.
+    text=(root.parent/"005-workflow-reuse-orchestration/yaml-configuration-guide.html").read_text(encoding="utf-8")
     for node in NodeTypeRegistry().list():
         assert f'id="descriptor-{node.type}"' in text
         for field in node.fields:

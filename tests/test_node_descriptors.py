@@ -29,7 +29,8 @@ def test_document_snapshot_and_node_parameter_names():
     root=Path(__file__).resolve().parents[1]
     old=root/'specs/003-atomic-workflow-language';new=root/'specs/004-visual-workflow-editor'
     assert all((new/p.relative_to(old)).is_file() for p in old.rglob('*') if p.is_file())
-    html=(new/'yaml-configuration-guide.html').read_text(encoding='utf-8')
+    # spec04 is a historical snapshot; new parameters belong in the current guide.
+    html=(root/'specs/005-workflow-reuse-orchestration/yaml-configuration-guide.html').read_text(encoding='utf-8')
     for node in NodeTypeRegistry().list():
         assert node.type in html
         for field in node.fields:assert field.name in html,(node.type,field.name)

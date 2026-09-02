@@ -9,6 +9,7 @@ from shengshu_bot.workflow import WorkflowExecutor
 from shengshu_bot.workflow.library import WorkflowLibrary
 from shengshu_bot.orchestration.interrupts import PopupDefinition
 from shengshu_bot.orchestration.popup_handler import NestedPopupHandler
+from shengshu_bot.orchestration.interrupts import load_interrupts,PopupRecognizer
 
 def setup(tmp_path,depth=8):
     library=WorkflowLibrary(tmp_path)
@@ -150,8 +151,11 @@ def test_wait_budget_freezes_during_popup(tmp_path):
             if id=='a1':clock.value+=30
             if id=='a3':active.clear()
     class Executor(WorkflowExecutor):
+        evaluations=[]
         def _evaluate(self,source):
-            if source=='ready':return clock.value>=30.5,False
+            if source=='ready':
+                self.evaluations.append(clock.value)
+                return clock.value>=30.5,False
             return super()._evaluate(source)
     path=tmp_path/'main'/'task.yaml';raw=yaml.safe_load(path.read_text())
     raw['variables']={'ready':{'type':'boolean','default':False}}
@@ -161,6 +165,7 @@ def test_wait_budget_freezes_during_popup(tmp_path):
     result=Executor(clock).run(library.resolve('main'),context)
     assert result.status==TaskStatus.SUCCESS,result.message
     assert context.interrupt_seconds==30 and clock.value>=30.5
+    assert Executor.evaluations==[30.5]
 
 def test_chain_timeout_and_monitor_failure_fail_closed(tmp_path):
     library,definitions,active,handler,context=setup(tmp_path)
@@ -177,3 +182,25 @@ def test_chain_timeout_and_monitor_failure_fail_closed(tmp_path):
     result=WorkflowExecutor().run(library.resolve('main'),context)
     assert result.status==TaskStatus.FAILED and '检测失败' in result.message
     assert not context.device.actions
+
+
+def test_self_contained_popup_any_all_anchors_and_legacy_rejection(tmp_path):
+    import cv2
+    import pytest
+    from shengshu_bot.vision import MatchResult
+    from shengshu_bot.workbench.popup_documents import PopupDocumentService
+    root=tmp_path/'interrupts';service=PopupDocumentService(root,tmp_path/'tasks');service.create('notice','提示弹窗')
+    folder=root/'notice'/'anchors';folder.mkdir();image=np.zeros((10,10,3),np.uint8)
+    cv2.imwrite(str(folder/'a.png'),image);cv2.imwrite(str(folder/'b.png'),image)
+    props=service.properties('notice');raw={**props['raw'],'workflow':'main','anchors':[{'file':'anchors/a.png','threshold':.9},{'file':'anchors/b.png','threshold':.9}]}
+    service.save_properties('notice',props['revision'],raw)
+    definitions=load_interrupts(root);definition=definitions['notice']
+    class Vision:
+        hits={'notice:0'}
+        def match(self,_screen,spec):return MatchResult(spec.name,.95,(1,1),(0,0,2,2),spec.state) if spec.name in self.hits else None
+    recognizer=PopupRecognizer(Vision())
+    assert recognizer.detect(image,definitions,('notice',))==[]
+    raw=service.properties('notice');updated={**raw['raw'],'anchor_mode':'any'};service.save_properties('notice',raw['revision'],updated)
+    assert PopupRecognizer(Vision()).detect(image,load_interrupts(root),('notice',))
+    legacy=root/'legacy';legacy.mkdir();(legacy/'interrupt.yaml').write_text(yaml.safe_dump({'schema_version':2,'id':'legacy','task':'main','workflow':'main','detection':{'file':'a.png'}}),encoding='utf-8')
+    assert 'legacy' not in load_interrupts(root)

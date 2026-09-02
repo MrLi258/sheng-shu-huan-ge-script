@@ -35,6 +35,8 @@ class TaskDocument:
     raw: dict[str, Any]
     layout: dict[str, Any]
     kind: str = 'task'
+    diagnostics: tuple[str, ...] = ()
+    scope_review: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,7 @@ def preserve_comments(current: str, proposed: str) -> str:
 
 
 class TaskDocumentService:
+    kind = "task"
     filename = "task.yaml"
     layout_filename = "task.workflow.json"
     def __init__(self, tasks_root: Path, config=None):
@@ -108,7 +111,13 @@ class TaskDocumentService:
         if not path.resolve().is_relative_to(root):raise ValueError('流程文档路径越界')
         text = path.read_text(encoding="utf-8")
         raw = strict_load(text) or {}
-        TaskDefinitionLoader().load_file(path)
+        if not isinstance(raw,dict) or not isinstance(raw.get('workflows'),dict):
+            raise TaskValidationError(['文档必须包含 workflows 映射'])
+        diagnostics=()
+        try:
+            definition=TaskDefinitionLoader().load_file(path)
+            WorkflowLibrary(getattr(self,"library_root",self.tasks_root),{definition.id:definition}).validate(definition)
+        except (ValueError,OSError) as exc:diagnostics=tuple(getattr(exc,"errors",[str(exc)]))
         layout_path = root / self.layout_filename
         if not layout_path.resolve().is_relative_to(root):raise ValueError('布局文档路径越界')
         layout = {}
@@ -129,7 +138,8 @@ class TaskDocumentService:
         if isinstance(layout.get("nodes"), dict):
             layout["nodes"] = {key: value for key, value in layout["nodes"].items() if key in live_ids}
         layout["source_revision"] = revision(text)
-        return TaskDocument(task_id, revision(text), text, raw, layout, 'scene' if self.filename=='workflows.yaml' else 'task')
+        from ..workflow.scope_review import scope_review
+        return TaskDocument(task_id, revision(text), text, raw, layout, self.kind,diagnostics,scope_review(raw))
 
     def create(self, task_id: str, name: str) -> TaskDocument:
         root = self._root(task_id)
@@ -188,27 +198,21 @@ class TaskDocumentService:
                     raise TaskValidationError([f"被任务 {caller.id} 引用，拒绝破坏性保存: {exc}"]) from exc
         if self.config is not None:
             from ..workflow.parameters import bind_inputs, main_arguments
+            from ..orchestration.config import validate_complete_when
             for path in self.config.scenes_path.rglob('workflows.yaml'):
                 if not path.resolve().is_relative_to(self.config.scenes_path.resolve()):raise ValueError('Scene 文档路径越界')
                 source=yaml.compose(path.read_text(encoding='utf-8'))
                 if references(source):
                     try:library.validate(TaskDefinitionLoader().load_file(path))
                     except ValueError as exc:raise TaskValidationError([f'被 Scene {path.parent.name} 引用: {exc}']) from exc
-            for path in self.config.interrupts_path.glob('*/interrupt.yaml'):
-                if not path.resolve().is_relative_to(self.config.interrupts_path.resolve()):raise ValueError('弹窗文档路径越界')
-                source=strict_load(path.read_text(encoding='utf-8')) or {}
-                if source.get('task')==proposed.id:
-                    try:
-                        name=source.get('workflow','main');library.validate(proposed,name)
-                        signature=proposed.workflows[name].interface
-                        if signature is not None:bind_inputs(signature.get('inputs',{}),{})
-                    except ValueError as exc:raise TaskValidationError([f'被弹窗 {source.get("id")} 引用: {exc}']) from exc
             if self.config.automation_path.is_file():
                 from ..orchestration.config import load_automation_config
                 for profile in load_automation_config(self.config.automation_path).profiles.values():
                     for entry in (*profile.routine,*profile.scheduled):
-                        if entry.task==proposed.id and getattr(entry,'enabled',True):
-                            try:main_arguments(proposed,entry.inputs)
+                        if entry.task==proposed.id:
+                            try:
+                                main_arguments(proposed,entry.inputs)
+                                if hasattr(entry,'complete_when'):validate_complete_when(proposed,entry.complete_when)
                             except ValueError as exc:raise TaskValidationError([f'被执行方案 {profile.id} 引用: {exc}']) from exc
 
     def workflow_catalog(self):
@@ -305,7 +309,11 @@ class TaskDocumentService:
         if not isinstance(layout,dict) or set(layout)-{"nodes","viewport","workflow_order","schema_version","task_id","source_revision","categoryColors"}:raise ValueError("布局只允许位置、视口和标签顺序等展示字段")
         if not isinstance(layout.get("nodes",{}),dict):raise ValueError("layout.nodes 必须为映射")
         for node in layout.get("nodes",{}).values():
-            if not isinstance(node,dict) or set(node)-{"x","y","position","width","height","color","collapsed","detailsCollapsed","structureCollapsed","collapsedBranches","note","ocr_recipe"}:raise ValueError("节点布局含非法业务字段")
+            if not isinstance(node,dict) or set(node)-{"x","y","position","width","height","color","collapsed","detailsCollapsed","structureCollapsed","collapsedBranches","note","ocr_recipe","swipe_source"}:raise ValueError("节点布局含非法业务字段")
+            if 'swipe_source' in node:
+                source=node['swipe_source']
+                if not isinstance(source,dict) or set(source)!={'file','version'} or not re.fullmatch(r'swipes/[a-z0-9][a-z0-9-]*\.yaml',str(source.get('file',''))) or not re.fullmatch('[0-9a-f]{64}',str(source.get('version',''))):raise ValueError('滑动来源必须是当前文档素材及参数版本')
+                if not (self._root(task_id)/source['file']).is_file():raise ValueError('滑动来源素材不存在，请重新选择或解除关联')
             for field in ("detailsCollapsed", "structureCollapsed"):
                 if field in node and not isinstance(node[field], bool):raise ValueError("折叠状态必须为布尔值")
             if "collapsedBranches" in node and (not isinstance(node["collapsedBranches"], list) or any(c not in ("then", "else", "body") for c in node["collapsedBranches"])):raise ValueError("折叠分支无效")
@@ -328,7 +336,7 @@ class TaskDocumentService:
         try:
             task_temp.write_text(preview.yaml_text, encoding="utf-8")
             layout_temp.write_text(json.dumps(layout, ensure_ascii=False, indent=2), encoding="utf-8")
-            TaskDefinitionLoader().load_file(task_temp)
+            TaskDefinitionLoader().load_raw(strict_load(task_temp.read_text(encoding="utf-8")),root,allow_static=self.kind=="task")
             if revision(task_path.read_text(encoding="utf-8")) != source_revision:
                 raise ConflictError("写入前检测到外部修改，请重新加载")
             os.replace(task_temp, task_path)

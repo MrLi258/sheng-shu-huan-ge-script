@@ -283,7 +283,7 @@ class ManifestEditor:
         skeleton = {
             "schema_version": 2, "id": capture.scene_id,
             "name": capture.scene_name.strip() or capture.scene_id,
-            "parent": capture.parent, "anchors": [],
+            "parent": capture.parent, "anchors": [], "anchor_mode": "all",
         }
         data, old = self._load(manifest, skeleton)
         if str(data.get("id")) != capture.scene_id:

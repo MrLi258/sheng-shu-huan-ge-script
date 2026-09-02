@@ -14,7 +14,7 @@ test('编辑和调试共享节点视觉、连线与布局配色',async({page})=>
   const tap=page.locator('.react-flow__node[data-id="tap"] > .node-label');
   const accent=await tap.evaluate(el=>getComputedStyle(el).borderLeftColor);
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
-  const edgeCount=await page.locator('.react-flow__edge').count();
+  const edgeCount=3; // Both canvases must expose the fixture's three edges, even during layout remeasurement.
   await page.getByRole('button',{name:'运行与调试',exact:true}).click();
   await expect(card).toBeVisible();
   await expect.poll(appearance).toEqual(editor);

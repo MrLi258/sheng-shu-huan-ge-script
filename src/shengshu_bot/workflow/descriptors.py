@@ -48,17 +48,18 @@ def _items()->tuple[NodeDescriptor,...]:
       NodeDescriptor("regex","正则提取","变量","提取命名捕获组",(f("input","输入表达式","expression",required=True),f("pattern","Python正则","regex",required=True),f("matched_output","匹配状态","variable",required=True,reference="variable",variable_types=("boolean",)),f("groups","命名组映射","regex-groups",default={},schema={"<group>.output":{"required":True,"type":"string-variable"},"<group>.default":{"required":False,"type":"string"}}))),
       NodeDescriptor("match","模板查找","视觉","查找一个或多个模板结果",(TARGET,f("output","结果变量","variable",required=True,reference="variable",variable_types=("match","match-list")))),
       NodeDescriptor("click","点击","动作","定位模板或 point 变量并点击",(TARGET,)),
-      NodeDescriptor("swipe","滑动","动作","执行固定像素滑动",(f("start","起点","point",required=True),f("end","终点","point",required=True),f("duration_ms","持续毫秒","integer",default=500,minimum=1))),
+      NodeDescriptor("input-text","文本输入","动作","向当前已聚焦的 Android 输入框写入文本",(f("value","文本表达式","expression",required=True,description="结果必须为 string；可使用字符串常量或当前作用域 string 变量。"),f("clear_existing","输入前清空","boolean",default=True,description="发送 KEYCODE_CLEAR 后再输入。"),f("submit","输入后提交","string",default="none",choices=("none","enter","tab"),description="输入后不操作，或发送 Enter/Tab。"))),
+      NodeDescriptor("swipe","滑动","动作","执行固定像素滑动",(f("start","起点","point",required=True),f("end","终点","point",required=True),f("duration_ms","持续毫秒","integer",default=500,minimum=1),f("tap_at_end","滑动后点击终点","boolean",default=False,description="默认关闭。开启后滑动结束立即追加一次终点点击，尝试打断惯性；可能误触按钮，不能保证无延迟或完全消除惯性。"),f("end_hold_ms","终点按住时长（毫秒）","integer",default=0,minimum=0,maximum=10000,description="仅在滑动后点击终点开启时生效。0 为普通点击；正数为重新按住终点再松开，可能触发游戏长按。"),f("release_point","安全释放点","point",description="第二段从主滑动终点拖至此处释放，与终点点击互斥。"),f("release_duration_ms","释放拖动时长（毫秒）","integer",default=500,minimum=1,maximum=10000))),
       NodeDescriptor("sleep","延时","控制","可中断延时",(f("seconds","秒数","float",default=0,minimum=0),)),
       NodeDescriptor("assert","断言","控制","条件不成立时失败",(CONDITION,f("message","失败消息","string",default="节点动态默认消息",description="省略为包含节点 ID 的默认消息"))),
-      NodeDescriptor("wait-until","等待条件","控制","周期性观察直到成立",(CONDITION,f("timeout_seconds","超时秒数","float",default=10,minimum=.01),f("poll_interval_seconds","轮询间隔","float",default=.5,minimum=.01))),
+      NodeDescriptor("wait-until","等待条件","控制","先等待一个轮询间隔，再周期性观察直到成立",(CONDITION,f("timeout_seconds","超时秒数","float",default=10,minimum=.01),f("poll_interval_seconds","轮询间隔","float",default=.5,minimum=.01))),
       NodeDescriptor("if","条件分支","控制流","执行 then 或 else",(CONDITION,),("then","else")),
       NodeDescriptor("while","条件循环","控制流","具有迭代和时长双上限",(f("condition","条件","expression",default="true",description="省略等价于 true"),f("max_iterations","最大迭代","integer",required=True,minimum=1),f("max_duration_seconds","最长秒数","float",required=True,minimum=.01)),("body",)),
       NodeDescriptor("break","退出循环","控制流","退出最近 while",scope="loop"),
       NodeDescriptor("continue","继续循环","控制流","继续最近 while",scope="loop"),
-      NodeDescriptor("call-workflow","调用工作流","复用","调用本地或跨任务工作流；显式接口使用独立变量帧",(f("task","目标任务","string",description="省略为当前任务"),f("workflow","工作流","workflow",required=True,reference="workflow"),f("inputs","输入映射","expression-map",default={}),f("outputs","输出映射","variable-map",default={}))),
+      NodeDescriptor("call-workflow","调用工作流","复用","调用本地或跨任务工作流；每次调用使用独立变量作用域",(f("task","目标任务","string",description="省略为当前任务"),f("workflow","工作流","workflow",required=True,reference="workflow"),f("inputs","输入映射","expression-map",default={}),f("outputs","输出映射","variable-map",default={}))),
       NodeDescriptor("call","视觉扩展","视觉","调用注册的只读视觉函数",(f("function","函数","vision-function",required=True,reference="vision-function"),f("inputs","输入映射","expression-map",default={}),f("outputs","输出映射","variable-map",default={}))),
-      NodeDescriptor("return","返回","结束","结束任务并返回状态",(f("value","返回值","return-value",default={"status":"success"},schema={"status":{"default":"success","choices":["success","completed","waiting","skipped","failed"]},"retry_after_seconds":{"required":False,"type":"expression"},"message":{"required":False,"default":""}}),)),
+      NodeDescriptor("return","返回","结束","退出当前函数；根工作流返回任务状态",(f("value","返回值","return-value",default={"status":"success"},schema={"status":{"default":"success","choices":["success","completed","waiting","skipped","failed"]},"retry_after_seconds":{"required":False,"type":"expression"},"message":{"required":False,"default":""}}),)),
       NodeDescriptor("fail","失败","结束","主动终止任务",(f("message","失败消息","string",default="节点动态默认消息",description="省略为包含节点 ID 的默认消息"),)),
       NodeDescriptor("noop","空操作","控制","不执行任何操作"),
     )
@@ -73,10 +74,10 @@ def _enrich(node: NodeDescriptor) -> NodeDescriptor:
         "matched_output":"保存整个正则是否匹配成功，boolean 类型。", "groups":"捕获组名映射至 string 变量；default 是未匹配时的字符串，未提供且无匹配则失败。",
         "start":"屏幕像素起点，必须在 720×1280 内。", "end":"屏幕像素终点，必须在 720×1280 内。",
         "duration_ms":"滑动持续时间，正整数毫秒。", "seconds":"可中断等待秒数，允许0。",
-        "timeout_seconds":"等待条件的最大秒数；超时失败，不继续后续动作。", "poll_interval_seconds":"重新截图检查的间隔秒数。",
+        "timeout_seconds":"从进入节点开始计算的最大等待秒数；超时失败，不继续后续动作。", "poll_interval_seconds":"进入节点后先等待此时长再做首次检查，之后每次重新检查前再等待此时长。",
         "max_iterations":"循环最大迭代数，达到上限且未退出则失败。", "max_duration_seconds":"循环最大持续秒数，必须与 max_iterations 同时配置。",
         "workflow":"当前任务内命名工作流，不允许递归调用。", "function":"当前任务已注册的只读视觉函数 ID，不接受模块路径或代码。",
-        "inputs":"函数输入名对应 DSL 表达式。", "outputs":"函数输出名对应已声明且类型兼容的任务变量。",
+        "inputs":"函数输入名对应 DSL 表达式。", "outputs":"函数输出名对应当前作用域内已声明且类型兼容的变量。",
     }
     point={"x":{"type":"integer","required":True,"minimum":0,"maximum":719,"description":"横坐标（像素）"},"y":{"type":"integer","required":True,"minimum":0,"maximum":1279,"description":"纵坐标（像素）"}}
     schemas={
@@ -95,7 +96,7 @@ def _enrich(node: NodeDescriptor) -> NodeDescriptor:
     examples={
         "set":{"variable":"remaining","value":"int(remaining_text)"},"ocr":{"region":{"x":250,"y":800,"width":160,"height":32},"output":"raw_text","confidence_output":"confidence","accepted_output":"accepted"},
         "regex":{"input":"raw_text","pattern":r'(?P<remaining>\d+)/(?P<total>\d+)',"matched_output":"matched","groups":{"remaining":{"output":"remaining_text","default":"0"}}},
-        "match":{"target":{"template":"entry"},"output":"candidates"},"click":{"target":{"template":"entry","selection":{"index":0}}},"swipe":{"start":{"x":350,"y":900},"end":{"x":350,"y":300}},
+        "match":{"target":{"template":"entry"},"output":"candidates"},"click":{"target":{"template":"entry","selection":{"index":0}}},"input-text":{"value":"account","clear_existing":True,"submit":"tab"},"swipe":{"start":{"x":350,"y":900},"end":{"x":350,"y":300}},
         "sleep":{"seconds":1},"assert":{"condition":'contains("scene.home")'},"wait-until":{"condition":'matches("entry")'},"if":{"condition":"remaining > 0","then":[],"else":[]},
         "while":{"max_iterations":60,"max_duration_seconds":900,"body":[]},"call-workflow":{"workflow":"recover-home"},"call":{"function":"locate-target","inputs":{},"outputs":{"point":"target_point"}},"return":{"value":{"status":"waiting","retry_after_seconds":"60"}},"fail":{"message":"任务条件不满足"},
     }

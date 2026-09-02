@@ -1,6 +1,7 @@
 .venv/
 node_modules/
 dist/
+.tmp-workbench-build/
 web/test-results/
 web/playwright-report/
 *.tsbuildinfo

@@ -11,6 +11,7 @@ from ..scenes import SceneLoader
 from ..scenes.loader import scene_manifest_paths
 
 class SceneDocumentService(TaskDocumentService):
+    kind='scene'
     filename='workflows.yaml'
     layout_filename='workflows.workflow.json'
 
@@ -68,14 +69,14 @@ class SceneDocumentService(TaskDocumentService):
                 if not name.strip():raise ValueError('新建 Scene 必须填写名称')
                 candidate.mkdir(parents=True,exist_ok=True)
                 with (candidate/'scene.yaml').open('x',encoding='utf-8') as file:
-                    yaml.safe_dump({'schema_version':2,'id':scene_id,'name':name.strip(),'parent':None,'anchors':[]},file,allow_unicode=True,sort_keys=False)
+                    yaml.safe_dump({'schema_version':2,'id':scene_id,'name':name.strip(),'parent':None,'anchors':[],'anchor_mode':'all'},file,allow_unicode=True,sort_keys=False)
                 created=True
             root=self._root(scene_id)
             if (root/self.filename).exists():return self.load(scene_id)
             raw=strict_load((root/'scene.yaml').read_text(encoding='utf-8'))
             workflow=raw.get('return_workflow') or 'main'
             task={'schema_version':2,'id':scene_id.replace('.','-')+'-routes','name':name or raw['name']+'返回路线','screen':{'width':720,'height':1280},'variables':{},'templates':{},'workflows':{w:{'steps':[]} for w in {'main',workflow}}}
-            TaskDefinitionLoader().load_raw(task,root)
+            TaskDefinitionLoader().load_raw(task,root,allow_static=False)
             try:
                 with (root/self.filename).open('x',encoding='utf-8') as file:yaml.safe_dump(task,file,allow_unicode=True,sort_keys=False)
             except Exception:
@@ -91,7 +92,7 @@ class SceneDocumentService(TaskDocumentService):
         current=self.properties(scene_id)
         if current['revision']!=source:raise ConflictError('Scene 属性已修改，请重新加载')
         if not isinstance(raw,dict) or raw.get('id')!=scene_id:raise ValueError('Scene ID 不可修改')
-        if set(raw)-{'schema_version','id','name','parent','anchors','return_workflow'}:raise ValueError('未知 Scene 属性')
+        if set(raw)-{'schema_version','id','name','parent','anchors','anchor_mode','return_workflow'}:raise ValueError('未知 Scene 属性')
         if raw.get('schema_version')!=2 or not isinstance(raw.get('name'),str) or not raw['name'].strip():raise ValueError('Scene 名称或版本无效')
         guard=getattr(self,'properties_guard',None)
         if guard:guard(scene_id,current['raw'],raw)
@@ -109,7 +110,8 @@ class SceneDocumentService(TaskDocumentService):
                 if len(seen)>=16:raise ValueError('Scene 层级超过16')
                 seen.add(item);item=parents.get(item)
         if route and route not in self.load(scene_id).raw['workflows']:raise ValueError('返回工作流不存在')
-        anchors=raw.get('anchors',[])
+        anchors=raw.get('anchors',[]);anchor_mode=str(raw.get('anchor_mode','all')).lower()
+        if anchor_mode not in {'all','any'}:raise ValueError('anchor_mode 必须为 all 或 any')
         if not isinstance(anchors,list):raise ValueError('anchors 必须为列表')
         from ..geometry import PixelRegion
         files=set()
@@ -122,7 +124,7 @@ class SceneDocumentService(TaskDocumentService):
             files.add(path)
             if not 0<float(anchor.get('threshold',.86))<=1:raise ValueError('锚点阈值须在 (0,1]')
             if anchor.get('region'):PixelRegion(**anchor['region']).validate(720,1280)
-        proposed={**raw,'name':raw['name'].strip(),'parent':parent,'anchors':anchors}
+        proposed={**raw,'name':raw['name'].strip(),'parent':parent,'anchors':anchors,'anchor_mode':anchor_mode}
         if route:proposed['return_workflow']=route
         else:proposed.pop('return_workflow',None)
         return {'revision':source,'raw':proposed,'yaml_text':yaml.safe_dump(proposed,allow_unicode=True,sort_keys=False)}
@@ -146,7 +148,7 @@ class SceneDocumentService(TaskDocumentService):
         raw=strict_load(yaml_text)
         current=strict_load((root/self.filename).read_text(encoding='utf-8'))
         if not isinstance(raw,dict) or raw.get('id')!=current.get('id'):raise TaskValidationError(['Scene 返回流程 ID 不可更改'])
-        task=TaskDefinitionLoader().load_raw(raw,root)
+        task=TaskDefinitionLoader().load_raw(raw,root,allow_static=False)
         WorkflowLibrary(self.library_root).validate(task)
         manifest=strict_load((root/'scene.yaml').read_text(encoding='utf-8'))
         route=manifest.get('return_workflow')

@@ -30,7 +30,7 @@ def _document(value):
     return data
 
 
-def create_app(config, *, token: str | None = None, context_factory=None, device=None, initial: dict[str, Any] | None = None):
+def create_app(config, *, token: str | None = None, context_factory=None, device=None, initial: dict[str, Any] | None = None, swipe_source_factory=None):
     try:
         from fastapi import FastAPI, Header, HTTPException, Request, WebSocket
         from fastapi.responses import FileResponse
@@ -44,6 +44,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     from .scene_documents import SceneDocumentService
     scene_service=SceneDocumentService(config.scenes_path,config.tasks_path)
     scene_service._write_lock=service._write_lock
+    from .popup_documents import PopupDocumentService
+    popup_service=PopupDocumentService(config.interrupts_path,config.tasks_path)
+    popup_service._write_lock=service._write_lock
     from .automation_documents import AutomationDocumentService
     automation_service=AutomationDocumentService(config)
     automation_service.lock=service._write_lock
@@ -62,7 +65,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     daemon = DaemonManager(config, context_factory, lease, runs.sink) if runs is not None else None
     from .assets import AssetService
     def resource_busy(kind,id,file=None):
-        root=(scene_service if kind=='scene' else service)._root(id)
+        documents={'task':service,'scene':scene_service,'popup':popup_service}[kind]
+        root=documents._root(id)
         path=(root/file).resolve() if file else None
         contexts=[]
         if runs:
@@ -80,7 +84,11 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 scene=catalog.scenes[id]
                 if path is None or any(a.file==path for a in scene.anchors) or (scene.route_task and any(s.file==path for s in scene.route_task.templates.values())):return True
         return False
-    asset_service=AssetService(service,scene_service,config,resource_busy)
+    asset_service=AssetService(service,scene_service,config,resource_busy,popup_service)
+    from .swipes import SwipeTests, capture_preset
+    swipe_tests=SwipeTests(device,lease,asset_service,swipe_source_factory)
+    swipe_previews={}
+    swipe_captures={}
     def guard_interrupt(popup_id,old,new):
         if old.get('detection')!=new.get('detection') and old.get('detection',{}).get('file')==new.get('detection',{}).get('file') and (config.interrupts_path/popup_id/'interrupt.yaml').exists():
             raise ValueError('已绑定弹窗入口不允许原地修改识别参数；请上传新素材再绑定')
@@ -89,10 +97,21 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     service.mutation_guard=lambda id,old,new:asset_service.guard_document('task',id,old,new)
     scene_service.mutation_guard=lambda id,old,new:asset_service.guard_document('scene',id,old,new)
     scene_service.properties_guard=asset_service.guard_scene
+    popup_service.mutation_guard=lambda id,old,new:asset_service.guard_document('popup',id,old,new)
+    popup_service.properties_guard=asset_service.guard_popup
+    def guard_referenced_popup(popup_id):
+        references=[]
+        for profile_id,profile in (automation_service.load()['raw'].get('profiles') or {}).items():
+            if popup_id in (profile or {}).get('enabled_interrupts',[]):references.append(str(profile_id))
+            for entry in (*(profile or {}).get('routine',[]),*(profile or {}).get('scheduled',[])):
+                if popup_id in (entry or {}).get('interrupts',[]):references.append(f'{profile_id}/{(entry or {}).get("task") or (entry or {}).get("id")}')
+        if references:raise ValueError('弹窗已被执行方案引用，不能取消锚点或处理工作流：'+', '.join(references))
+    popup_service.reference_guard=guard_referenced_popup
     @asynccontextmanager
     async def lifespan(_app):
         try:yield
         finally:
+            swipe_tests.close()
             if runs:runs.close()
             if daemon:daemon.stop()
 
@@ -122,6 +141,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     app.state.task_previews={}
     app.state.asset_previews={}
     app.state.assets=asset_service
+    app.state.swipe_tests=swipe_tests
     app.state.device_previews={}
     app.state.capture_revisions={}
     app.state.initial=initial or {}
@@ -214,6 +234,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             candidate=SynchronizedDevice(AdbDevice(item[2],config.adb_path))
             if not candidate.is_online() or candidate.display_size()!=(720,1280):raise ValueError("目标设备不在线或分辨率不是720×1280")
             device=candidate
+            swipe_tests.device=candidate
+            swipe_captures.clear()
             config=replace(config,serial=item[2]);app.state.config=config
             context_factory=lambda mode=RunMode.CONFIRM:_context(config,device,mode)
             if runs:runs.context_factory=context_factory
@@ -244,11 +266,12 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
 
     @app.get("/api/v1/tasks/{task_id}/assets")
     @app.get("/api/v1/scenes/{task_id}/assets")
-    def assets(task_id:str):
+    @app.get("/api/v1/popups/{task_id}/assets")
+    def assets(task_id:str,request:Request):
         try:
-            documents=scene_service if task_id.startswith('scene.') else service
+            documents=popup_service if '/popups/' in request.url.path else scene_service if '/scenes/' in request.url.path else service
             doc=documents.load(task_id);root=documents._root(task_id)
-            prefix='scenes' if documents is scene_service else 'tasks'
+            prefix='scenes' if documents is scene_service else 'popups' if documents is popup_service else 'tasks'
             registered={str(item.get("file")) for item in (doc.raw.get("templates") or {}).values()}
             images=[]
             for path in root.rglob("*.png"):
@@ -280,8 +303,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
 
     @app.get("/api/v1/tasks/{task_id}/asset")
     @app.get("/api/v1/scenes/{task_id}/asset")
+    @app.get("/api/v1/popups/{task_id}/asset")
     def asset(task_id:str,file:str,request:Request):
-        documents=scene_service if '/scenes/' in request.url.path else service
+        documents=popup_service if '/popups/' in request.url.path else scene_service if '/scenes/' in request.url.path else service
         root=documents._root(task_id);path=(root/file).resolve()
         try:path.relative_to(root)
         except ValueError:raise HTTPException(400,"素材路径越界")
@@ -290,6 +314,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
 
     @app.delete("/api/v1/tasks/{task_id}/assets")
     @app.delete("/api/v1/scenes/{task_id}/assets")
+    @app.delete("/api/v1/popups/{task_id}/assets")
     async def delete_asset(task_id:str,request:Request):
         raise HTTPException(409,'删除素材必须先通过素材管理的影响预览并确认提交')
     @app.get("/api/v1/catalog/nodes")
@@ -301,10 +326,14 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     @app.get("/api/v1/scenes")
     def scene_documents():return scene_service.list_scenes()
 
+    @app.get('/api/v1/popups')
+    def popup_documents():return popup_service.list_popups()
+
     @app.get('/api/v1/documents')
     def document_catalog():
         return ([{**item,'kind':'task','draft':bool(item.get('invalid')),'can_copy':True} for item in service.list_tasks()]+
-                [{**item,'kind':'scene','can_copy':False} for item in scene_service.list_scenes()])
+                [{**item,'kind':'scene','can_copy':False} for item in scene_service.list_scenes()]+
+                [{**item,'kind':'popup','can_copy':False} for item in popup_service.list_popups()])
 
     @app.get('/api/v1/assets/{kind}/{document_id}')
     def managed_assets(kind:str,document_id:str):return asset_service.list(kind,document_id)
@@ -356,6 +385,33 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         body=await request.body();data=json.loads(body) if body else {}
         return _document(scene_service.create(scene_id,str(data.get('name',''))))
 
+    @app.get('/api/v1/popups/{popup_id}/document')
+    def popup_document(popup_id:str):return _document(popup_service.load(popup_id))
+
+    @app.post('/api/v1/popups/{popup_id}/document')
+    async def create_popup_document(popup_id:str,request:Request):
+        body=await request.body();data=json.loads(body) if body else {}
+        return _document(popup_service.create(popup_id,str(data.get('name',''))))
+
+    @app.get('/api/v1/popups/{popup_id}/properties')
+    def popup_properties(popup_id:str):return popup_service.properties(popup_id)
+
+    @app.post('/api/v1/popups/{popup_id}/properties/preview')
+    async def preview_popup_properties(popup_id:str,request:Request):
+        body=await request.json();result=popup_service.preview_properties(popup_id,body.get('source_revision'),body.get('raw'))
+        key=secrets.token_urlsafe(24);app.state.task_previews[key]=(time.monotonic(),'popup-properties',popup_id,result['revision'],result['raw'],asset_service.fingerprint())
+        return {**result,'preview_token':key}
+
+    @app.put('/api/v1/popups/{popup_id}/properties')
+    async def save_popup_properties(popup_id:str,request:Request):
+        body=await request.json();item=app.state.task_previews.pop(body.get('preview_token',''),None)
+        if body.get('confirmed') is not True or not item or time.monotonic()-item[0]>600 or item[1:5]!=('popup-properties',popup_id,body.get('source_revision'),body.get('raw')):raise ConflictError('弹窗设置预览过期或内容变化')
+        with service._write_lock:
+            if asset_service.fingerprint()!=item[5]:raise ConflictError('弹窗素材或引用已变化，请重新预览')
+            result=popup_service.save_properties(popup_id,body['source_revision'],body['raw'])
+            if daemon:daemon.refresh_interrupts()
+            return result
+
     @app.get("/api/v1/catalog/extensions")
     def extensions(task: str | None = None):
         from ..extensions import VisionFunctionRegistry
@@ -372,10 +428,54 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 except (OSError,yaml.YAMLError):pass
         return output
 
+    @app.post('/api/v1/tasks/{task_id}/clipboard/{operation}')
+    @app.post('/api/v1/scenes/{task_id}/document/clipboard/{operation}')
+    @app.post('/api/v1/popups/{task_id}/document/clipboard/{operation}')
+    async def clipboard(task_id: str, operation: str, request: Request):
+        from .clipboard import fragment_export, fragment_preview
+        documents = popup_service if '/popups/' in request.url.path else scene_service if '/scenes/' in request.url.path else service
+        try:
+            payload = await request.body()
+            if len(payload) > 8 * 1024 * 1024: raise ValueError('剪贴板请求超过8 MiB')
+            body = json.loads(payload)
+            raw, layout = body['raw'], body.get('layout') or {}
+            root = documents._root(task_id)
+            source = {'document': task_id, 'kind': documents.kind, 'origin': str(request.base_url)}
+            if operation == 'export':
+                return fragment_export(raw, layout, body['workflow'], body['ids'], source)
+            if operation != 'preview': raise ValueError('未知剪贴板操作')
+            from ..extensions import VisionFunctionRegistry
+            return fragment_preview(raw, layout, body['fragment'], body['workflow'], body.get('scope', []), body['index'], body.get('mappings') or {},
+                                    source, root, getattr(documents, 'library_root', documents.tasks_root),
+                                    [x['name'] for x in VisionFunctionRegistry().list(task_id)], [x['id'] for x in scenes()])
+        except (ValueError, KeyError, TypeError, OSError, RecursionError, AttributeError, SyntaxError) as exc:
+            return failure(ValueError(str(exc)))
+
+    @app.post("/api/v1/tasks/{task_id}/scope-review")
+    @app.post("/api/v1/scenes/{task_id}/document/scope-review")
+    @app.post("/api/v1/popups/{task_id}/document/scope-review")
+    async def review_scope(task_id:str,request:Request):
+        documents=popup_service if '/popups/' in request.url.path else scene_service if '/scenes/' in request.url.path else service
+        try:
+            from ..workflow.scope_review import scope_review
+            from ..workflow.library import WorkflowLibrary
+            body=await request.json();raw=body.get('raw')
+            if not isinstance(raw,dict) or not isinstance(raw.get('workflows'),dict):raise ValueError('需要工作流文档映射')
+            root=documents._root(task_id)
+            result=scope_review(raw)
+            try:
+                task=TaskDefinitionLoader().load_raw(raw,root,allow_static=documents.kind=='task')
+                WorkflowLibrary(getattr(documents,'library_root',documents.tasks_root),{task.id:task}).validate(task)
+                result['diagnostics']=[]
+            except TaskValidationError as exc:result['diagnostics']=exc.errors
+            return result
+        except Exception as exc:return failure(exc)
+
     @app.post("/api/v1/tasks/{task_id}/validate")
     @app.post("/api/v1/scenes/{task_id}/document/validate")
+    @app.post("/api/v1/popups/{task_id}/document/validate")
     async def validate(task_id:str,request:Request):
-        documents=scene_service if '/scenes/' in request.url.path else service
+        documents=popup_service if '/popups/' in request.url.path else scene_service if '/scenes/' in request.url.path else service
         body=await request.json()
         try:
             preview=documents.preview(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")))
@@ -384,8 +484,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
 
     @app.post("/api/v1/tasks/{task_id}/preview")
     @app.post("/api/v1/scenes/{task_id}/document/preview")
+    @app.post("/api/v1/popups/{task_id}/document/preview")
     async def preview(task_id:str,request:Request):
-        documents=scene_service if '/scenes/' in request.url.path else service
+        documents=popup_service if '/popups/' in request.url.path else scene_service if '/scenes/' in request.url.path else service
         body=await request.json()
         try:
             result=documents.preview(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")))
@@ -401,15 +502,19 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
 
     @app.put("/api/v1/tasks/{task_id}")
     @app.put("/api/v1/scenes/{task_id}/document")
+    @app.put("/api/v1/popups/{task_id}/document")
     async def save(task_id:str,request:Request):
-        documents=scene_service if '/scenes/' in request.url.path else service
+        documents=popup_service if '/popups/' in request.url.path else scene_service if '/scenes/' in request.url.path else service
         body=await request.json()
         if body.get("confirmed") is not True:raise HTTPException(400,detail={"code":"confirmation-required","message":"必须确认差异"})
         item=app.state.task_previews.pop(str(body.get("preview_token","")),None)
         expected=(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")),body.get("layout") or {})
         if item is None or time.monotonic()-item[0]>600 or item[1:]!=expected:
             raise HTTPException(409,detail={"code":"preview-expired","message":"保存内容与预览不一致或预览过期，请重新预览"})
-        try:return _document(documents.commit(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")),body.get("layout") or {}))
+        try:
+            result=_document(documents.commit(task_id,str(body.get("source_revision","")),str(body.get("yaml_text","")),body.get("layout") or {}))
+            if documents is popup_service and daemon:daemon.refresh_interrupts()
+            return result
         except Exception as exc:return failure(exc)
 
     def capture_screen(body):
@@ -441,17 +546,103 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         body=await request.json();screen=capture_screen(body);ok,encoded=cv2.imencode(".png",screen)
         return {"image":"data:image/png;base64,"+base64.b64encode(encoded).decode(),"width":screen.shape[1],"height":screen.shape[0]}
 
+    @app.post('/api/v1/swipe-tests/screenshot')
+    async def swipe_screenshot():
+        if device is None:raise ValueError('请先连接设备')
+        try:lease.acquire('swipe-screenshot')
+        except RuntimeError as exc:raise ConflictError(str(exc)) from exc
+        try:
+            screen=await asyncio.to_thread(capture_screen,{})
+            capture_token=secrets.token_hex(16)
+            serial=getattr(device,'serial',device.__class__.__name__)
+            swipe_captures.clear()
+            swipe_captures[capture_token]=(time.monotonic(),serial)
+            return {'image':image_url(screen),'serial':serial,'capture_token':capture_token}
+        finally:lease.release('swipe-screenshot')
+
+    @app.post('/api/v1/swipe-tests')
+    async def start_swipe_test(request:Request):
+        body=await request.json()
+        capture=swipe_captures.pop(str(body.get('capture_token','')),None)
+        if not capture or time.monotonic()-capture[0]>120 or capture[1]!=body.get('serial'):
+            raise ValueError('请重新取得当前设备截图，再确认测试')
+        return swipe_tests.start(body)
+
+    @app.get('/api/v1/swipe-tests/{test_id}')
+    async def swipe_status(test_id:str):
+        return swipe_tests.state(test_id,heartbeat=True)
+
+    @app.post('/api/v1/swipe-tests/{test_id}/stop')
+    async def stop_swipe_test(test_id:str):
+        return swipe_tests.stop(test_id)
+
+    @app.get('/api/v1/swipe-tests/{test_id}/frames/{index}')
+    async def swipe_frame(test_id:str,index:int):
+        from fastapi.responses import Response
+        if index<0:raise ValueError('帧索引无效')
+        try:data=swipe_tests.frame(test_id,index)
+        except IndexError:raise HTTPException(404,detail='录屏帧不存在')
+        return Response(data,media_type='image/jpeg',headers={'Cache-Control':'no-store'})
+
+    @app.post('/api/v1/swipe-assets/{kind}/{document_id}/preview')
+    async def preview_swipe(kind:str,document_id:str,request:Request):
+        body=await request.json()
+        with asset_service.lock:
+            result,_=capture_preset(asset_service,kind,document_id,body,swipe_tests)
+            key=secrets.token_hex(16)
+            if len(swipe_previews)>=8:swipe_previews.pop(next(iter(swipe_previews)))
+            swipe_previews[key]=(time.monotonic(),kind,document_id,body,result['revision'])
+            return {**result,'preview_token':key}
+
+    @app.post('/api/v1/swipe-assets/{kind}/{document_id}/commit')
+    async def commit_swipe(kind:str,document_id:str,request:Request):
+        body=await request.json()
+        if body.get('confirmed') is not True:raise ValueError('请确认保存预览')
+        saved=swipe_previews.pop(str(body.get('preview_token','')),None)
+        if not saved or saved[1:3]!=(kind,document_id) or time.monotonic()-saved[0]>600:
+            raise ConflictError('保存预览已过期，请重新预览')
+        with asset_service.lock:
+            if asset_service.fingerprint()!=saved[4]:raise ConflictError('素材或引用已变化，请重新预览')
+            _,updates=capture_preset(asset_service,kind,document_id,saved[3],swipe_tests)
+            asset_service.write(kind,document_id,updates)
+            return asset_service.list(kind,document_id)
+
     @app.post("/api/v1/capture/{capture_mode}/preview")
     async def capture_preview(capture_mode:str,request:Request):
         from ..collector import ManifestEditor,CaptureWriter,TaskTemplateCapture,SceneAnchorCapture,OcrRegionCapture,SearchRegionMode
         body=await request.json();screen=capture_screen(body);data=body.get("capture") or {}
         editor=ManifestEditor(config.tasks_path,config.scenes_path,Path("screenshots/captures"));writer=CaptureWriter(editor)
         try:
-            kind=body.get('kind') or ('scene' if capture_mode.startswith('scene') else 'task')
-            owner=str(body.get('scene') if kind=='scene' else body.get('task'))
+            kind=body.get('kind') or ('scene' if capture_mode.startswith('scene') else 'popup' if capture_mode.startswith('popup') else 'task')
+            owner=str(body.get('scene') if kind=='scene' else body.get('popup') if kind=='popup' else body.get('task'))
             documents,root=asset_service.owner(kind,owner)
             source=asset_service.fingerprint()
-            if capture_mode=='task-template' and kind!='task' or capture_mode.startswith('scene') and kind!='scene':raise ValueError('素材与文档类型不一致')
+            if capture_mode=='task-template' and kind!='task' or capture_mode.startswith('scene') and kind!='scene' or capture_mode.startswith('popup') and kind!='popup':raise ValueError('素材与文档类型不一致')
+            if capture_mode in {'popup-anchor','popup-template'}:
+                item_id=str(data.get('anchor_id') if capture_mode=='popup-anchor' else data.get('template_id'))
+                if not re.fullmatch(r'[a-z0-9][a-z0-9-]*',item_id):raise ValueError('素材 ID 无效')
+                rect=tuple(map(int,data['template_rect']));x1,y1,x2,y2=rect
+                if not (0<=x1<x2<=config.width and 0<=y1<y2<=config.height):raise ValueError('模板区域越界或为空')
+                directory='anchors' if capture_mode=='popup-anchor' else str(data.get('relative_directory') or 'actions')
+                path=asset_service.path(kind,owner,f'{directory}/{item_id}.png');asset_service.assert_mutable(kind,owner,path.relative_to(root).as_posix())
+                ok,encoded=cv2.imencode('.png',screen[y1:y2,x1:x2])
+                if not ok:raise ValueError('无法编码素材')
+                raw=documents.load(owner).raw;updates={path:encoded.tobytes()};region_value=None
+                search_mode=data.get('search_mode','padding')
+                if search_mode=='manual' and data.get('search_rect'):
+                    sx1,sy1,sx2,sy2=map(int,data['search_rect']);region_value={'x':sx1,'y':sy1,'width':sx2-sx1,'height':sy2-sy1}
+                elif search_mode=='padding':
+                    padding=int(data.get('padding',80));sx1=max(0,x1-padding);sy1=max(0,y1-padding);sx2=min(config.width,x2+padding);sy2=min(config.height,y2+padding);region_value={'x':sx1,'y':sy1,'width':sx2-sx1,'height':sy2-sy1}
+                if capture_mode=='popup-template':
+                    proposed=json.loads(json.dumps(raw));entry={'file':path.relative_to(root).as_posix(),'threshold':float(data.get('threshold',.86))}
+                    if region_value:entry['region']=region_value
+                    offset={'x':int(data.get('offset_x',0)),'y':int(data.get('offset_y',0))}
+                    if offset!={'x':0,'y':0}:entry['offset']=offset
+                    proposed.setdefault('templates',{})[item_id]=entry
+                    documents._validate(root,yaml.safe_dump(proposed,allow_unicode=True,sort_keys=False),{path});updates[root/documents.filename]=yaml.safe_dump(proposed,allow_unicode=True,sort_keys=False).encode()
+                meta=asset_service.metadata(root);file=path.relative_to(root).as_posix();meta[file]={**meta.get(file,{}),'kind':capture_mode,'name':data.get('name') or item_id,'threshold':float(data.get('threshold',.86)),**({'region':region_value} if region_value else {})};updates[root/'assets.metadata.json']=json.dumps(meta,ensure_ascii=False,indent=2).encode()
+                token=secrets.token_urlsafe(18);app.state.capture_previews[token]=(kind,owner,source,updates,file);remember_capture(token,list(updates))
+                return {'preview_token':token,'summary':f'{capture_mode}: {file}','image':image_url(screen[y1:y2,x1:x2]),'previous_image':'data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode() if path.is_file() else None}
             if capture_mode=="task-template":
                 cap=TaskTemplateCapture(str(data["template_id"]),str(data.get("relative_directory","states")),tuple(data["template_rect"]),SearchRegionMode(data.get("search_mode","padding")),int(data.get("padding",80)),tuple(data["search_rect"]) if data.get("search_rect") else None,float(data.get("threshold",.86)),int(data.get("offset_x",0)),int(data.get("offset_y",0)),str(data.get("task_name","")))
                 diff=editor.preview_task_template(screen,str(body["task"]),cap)
@@ -530,26 +721,48 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             return {'file':file,'document':{**_document(documents.load(owner)),'kind':kind}}
     @app.post("/api/v1/recognize")
     async def recognize(request:Request):
-        body=await request.json(); task_id=str(body.get("task"))
-        task_def=TaskDefinitionLoader().load(service._root(task_id))
+        body=await request.json(); task_id=str(body.get("document_id") or body.get("task"))
+        kind=str(body.get("document_kind","task"));target=body.get("target")
         screen=capture_screen(body)
-        from ..vision import VisionEngine
+        from ..vision import VisionEngine,TemplateSpec
         from ..workflow.executor import _template_spec
+        from ..geometry import PixelRegion,NormalizedRegion
         vision=VisionEngine((config.width,config.height))
-        selected=body.get("templates") or list(task_def.templates)
+        documents={'task':service,'scene':scene_service,'popup':popup_service}.get(kind)
+        if documents is None:raise HTTPException(400,"未知文档类型")
+        task_def=TaskDefinitionLoader().load_file(documents._root(task_id)/documents.filename)
+        specs={name:_template_spec(task_def,name) for name in task_def.templates}
+        if target and target.get('type')=='anchor':
+            if kind=='task':raise HTTPException(400,"普通任务没有识别锚点")
+            manifest=documents.properties(task_id)['raw'];file=str(target.get('file',''))
+            anchor=next((item for item in manifest.get('anchors',[]) if item.get('file')==file),None)
+            if anchor is None:raise HTTPException(400,"未知识别锚点")
+            path=(documents._root(task_id)/file).resolve();root=documents._root(task_id)
+            if not path.is_relative_to(root) or not path.is_file():raise HTTPException(400,"锚点图片不存在或路径越界")
+            region=anchor.get('region')
+            if region:
+                r=PixelRegion(**region);r.validate(config.width,config.height)
+                normalized=NormalizedRegion(r.x/config.width,r.y/config.height,(r.x+r.width)/config.width,(r.y+r.height)/config.height)
+            else:normalized=NormalizedRegion(0,0,1,1)
+            specs={file:TemplateSpec(file,path,file,normalized,float(anchor.get('threshold',.86)))}
+        elif target:
+            template_id=str(target.get('id',''))
+            if target.get('type')!='workflow-template' or template_id not in specs:raise HTTPException(400,"未知工作流模板")
+            specs={template_id:specs[template_id]}
+        selected=list(specs) if target else body.get("templates") or list(specs)
         result={}
         diagnostics={}
         annotated=screen.copy()
         for template_id in selected:
-            if template_id not in task_def.templates:raise HTTPException(400,"未知模板 ID")
-            spec=_template_spec(task_def,str(template_id))
+            if template_id not in specs:raise HTTPException(400,"未知模板 ID")
+            spec=specs[str(template_id)]
             override=(body.get("overrides") or {}).get(template_id,{})
+            if target and 'threshold' in body:override={**override,'threshold':body['threshold']}
             if "threshold" in override:
                 threshold=float(override["threshold"])
-                if not 0<=threshold<=1:raise HTTPException(400,"threshold 必须在0..1")
+                if not 0<threshold<=1:raise HTTPException(400,"threshold 必须在(0,1]")
                 spec=replace(spec,threshold=threshold)
             if "region" in override:
-                from ..geometry import PixelRegion, NormalizedRegion
                 region=override["region"]
                 if region is None:spec=replace(spec,region=NormalizedRegion(0,0,1,1))
                 else:
@@ -575,7 +788,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         body=await request.json()
         if body.get("mode")=="execute" and body.get("execute_serial")!=config.serial:raise HTTPException(400,"execute 必须确认当前设备 serial")
         try:
-            with service._write_lock:session=runs.start(str(body.get("task")),str(body.get("mode","dry-run")),set(body.get("breakpoints") or []),body.get("execute_unlock"),body.get("inputs"),str(body.get('workflow','main')),body.get('interrupts'),body.get('as_workflow') is True)
+            with service._write_lock:session=runs.start(str(body.get("task")),str(body.get("mode","dry-run")),set(body.get("breakpoints") or []),body.get("execute_unlock"),body.get("inputs"),str(body.get('workflow','main')),body.get('interrupts'),body.get('as_workflow') is True,str(body.get('document_kind','task')))
             return {"id":session.id,"task_id":session.task_id,"mode":session.mode,"status":session.status}
         except Exception as exc:return failure(exc)
 
@@ -748,7 +961,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         return FileResponse(path)
     static=Path(__file__).with_name("static")
     @app.get("/")
-    def index():return FileResponse(static/"index.html")
+    def index():return FileResponse(static/"index.html",headers={"Cache-Control":"no-store"})
     app.mount("/static",StaticFiles(directory=static),name="static")
     return app
 

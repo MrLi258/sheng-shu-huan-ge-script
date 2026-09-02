@@ -5,6 +5,9 @@ from datetime import datetime
 from enum import StrEnum
 from threading import RLock
 from typing import Callable
+from typing import Any
+
+from ..workflow.values import VariableDefinition,VariableStore
 
 
 class RuntimeTaskStatus(StrEnum):
@@ -15,6 +18,8 @@ class RuntimeTaskStatus(StrEnum):
     FAILED = "failed"
     SKIPPED = "skipped"
     PREEMPTED = "preempted"
+    TIMEOUT = "timeout"
+    COMPLETED = "completed"
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,22 @@ class RuntimeTaskState:
     next_eligible_at: datetime | None = None
     last_ocr_text: str = ""
     last_error: str = ""
+    complete_when: str | None = None
+    silent: bool = False
+    completion_reason: str = ""
+    schedule_id: str | None = None
+    deadline: datetime | None = None
+    last_started_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class RuntimeVariableState:
+    task_id: str
+    name: str
+    type: str
+    initialized: bool
+    value: Any = None
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +79,7 @@ class RuntimeEvent:
 class RuntimeStateSnapshot:
     current_task: str | None
     tasks: tuple[RuntimeTaskState, ...]
+    variables: tuple[RuntimeVariableState, ...]
     events: tuple[RuntimeEvent, ...]
 
 
@@ -66,6 +88,7 @@ class RuntimeStateStore:
         self._lock = RLock()
         self._current: str | None = None
         self._tasks: dict[str, RuntimeTaskState] = {}
+        self._variables: dict[tuple[str,str],RuntimeVariableState] = {}
         self._events: list[RuntimeEvent] = []
         self._subscribers: list[Callable[[RuntimeEvent], None]] = []
         self._sequence = 0
@@ -90,7 +113,25 @@ class RuntimeStateStore:
 
     def snapshot(self) -> RuntimeStateSnapshot:
         with self._lock:
-            return RuntimeStateSnapshot(self._current, tuple(self._tasks.values()), tuple(self._events))
+            return RuntimeStateSnapshot(self._current,tuple(self._tasks.values()),tuple(self._variables[key] for key in sorted(self._variables)),tuple(self._events))
+
+    def initialize_variables(self,task_id:str,definitions:dict[str,VariableDefinition],at:datetime)->None:
+        current={name:definition for name,definition in definitions.items() if definition.static}
+        with self._lock:
+            for key in [key for key in self._variables if key[0]==task_id and key[1] not in current]:del self._variables[key]
+            for name,definition in current.items():
+                key=(task_id,name);old=self._variables.get(key)
+                if old and old.type==definition.type.value and (not old.initialized or VariableStore._valid(old.value,definition.type)):continue
+                self._variables[key]=RuntimeVariableState(task_id,name,definition.type.value,definition.has_default,definition.default if definition.has_default else None,at if definition.has_default else None)
+
+    def variable_values(self,task_id:str)->dict[str,Any]:
+        with self._lock:return {name:item.value for (owner,name),item in self._variables.items() if owner==task_id and item.initialized}
+
+    def set_variable(self,task_id:str,name:str,value:Any,at:datetime)->None:
+        with self._lock:
+            key=(task_id,name);item=self._variables.get(key)
+            if item is None:raise ValueError(f'static 变量未声明: {task_id}.{name}')
+            self._variables[key]=replace(item,initialized=True,value=value,updated_at=at)
 
     def subscribe(self, callback: Callable[[RuntimeEvent], None]) -> Callable[[], None]:
         with self._lock: self._subscribers.append(callback)

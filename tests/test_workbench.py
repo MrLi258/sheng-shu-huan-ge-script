@@ -27,7 +27,7 @@ def task_yaml(task_id: str = "demo") -> str:
 
 def test_every_runtime_node_has_complete_descriptor():
     registry = NodeTypeRegistry()
-    expected = {"set", "ocr", "regex", "match", "click", "swipe", "sleep", "assert", "wait-until",
+    expected = {"set", "ocr", "regex", "match", "click", "input-text", "swipe", "sleep", "assert", "wait-until",
                 "if", "while", "break", "continue", "call-workflow", "call", "return", "fail", "noop"}
     assert {item.type for item in registry.list()} == expected
     for node in registry.public():
@@ -53,6 +53,15 @@ def test_document_roundtrip_conflict_and_layout_cleanup(tmp_path: Path):
     with pytest.raises(ConflictError):
         service.preview("demo", "sha256:stale", document.yaml_text)
     assert any((root / ".history").glob("*/task.yaml"))
+
+
+def test_static_task_variable_survives_commit_temp_validation(tmp_path: Path):
+    service = TaskDocumentService(tmp_path / "tasks")
+    document = service.create("demo", "演示")
+    raw = document.raw
+    raw["variables"]["remaining"] = {"type": "string", "static": True}
+    saved = service.commit("demo", document.revision, yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), document.layout)
+    assert saved.raw["variables"]["remaining"]["static"] is True
 
 
 def test_create_and_duplicate_task(tmp_path: Path):

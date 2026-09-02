@@ -7,6 +7,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
+import re
 
 import numpy as np
 import yaml
@@ -64,14 +65,51 @@ def main():
             assert (guide.parent / unquote(target.path)).is_file(), f'Missing file: {href}'
         elif target.fragment:
             assert unquote(target.fragment) in parsed.ids, f'Broken anchor: {href}'
-    assert len(parsed.images) == 13
+    constraints=guide.with_name('workflow-constraints-guide.html')
+    contract_parser=GuideParser();contract_parser.feed(constraints.read_text(encoding='utf-8'))
+    assert {f'node-{node.type}' for node in NodeTypeRegistry().list()} <= set(contract_parser.ids)
+    assert {f'flow-{node.type}' for node in NodeTypeRegistry().list()} <= set(contract_parser.ids)
+    assert {'contract','scope','paths','yaml','expressions','vision','scene','runtime','design-cases','node-flows','node-cases','repair'} <= set(contract_parser.ids)
+    constraint_text=constraints.read_text(encoding='utf-8')
+    cases=constraint_text.count('class="constraint-case"')
+    assert cases >= 50 and constraint_text.count('class="good"') == cases and constraint_text.count('class="bad"') == cases
+    assert constraint_text.count('class="nav-group"') >= 4 and constraint_text.count('class="nav-sub"') >= 20
+    assert {'cases-document','cases-variables','cases-expressions','cases-control','cases-vision','cases-runtime'} <= set(contract_parser.ids)
+    for required in ('上一个设备动作尚未通过新截图完成视觉验证','sleep/set/Regex/noop 不是视觉验证','string(int(remain) - 1)','各节点正确示例与错误示例','先等待 poll_interval_seconds（首次不立即检测）'):
+        assert required in constraint_text, f'Missing workflow constraint example: {required}'
+    for link in contract_parser.links+contract_parser.images:
+        target=urlsplit(link)
+        if target.scheme or target.netloc:continue
+        if target.path:assert (guide.parent/unquote(target.path)).is_file(),link
+        elif target.fragment:assert target.fragment in contract_parser.ids,link
+    yaml_guide=guide.with_name('yaml-configuration-guide.html')
+    yaml_parser=GuideParser();yaml_parser.feed(yaml_guide.read_text(encoding='utf-8'))
+    descriptors=NodeTypeRegistry().list()
+    assert {f'descriptor-{node.type}' for node in descriptors} <= set(yaml_parser.ids)
+    for link in yaml_parser.links+yaml_parser.images:
+        target=urlsplit(link)
+        if target.scheme or target.netloc:continue
+        if target.path:assert (guide.parent/unquote(target.path)).is_file(),link
+        elif target.fragment:assert target.fragment in yaml_parser.ids,link
+    documents={guide:'node-',constraints:'node-',yaml_guide:'descriptor-'}
+    for path,prefix in documents.items():
+        source=path.read_text(encoding='utf-8')
+        for node in descriptors:
+            match=re.search(rf'<article[^>]+id="{re.escape(prefix+node.type)}".*?</article>',source,re.S)
+            assert match,f'{path.name}: missing {node.type}'
+            if path==yaml_guide:
+                for field in node.fields:assert field.name in match.group(),f'{path.name}: {node.type}.{field.name}'
     text=guide.read_text(encoding='utf-8')
-    assert {'assets-list','shared-header','scene-route'} <= set(parsed.ids)
+    assert {'assets-list','shared-header','scene-route','capture-swipe','swipe-management'} <= set(parsed.ids)
     assert text.index('id="editor"') < text.index('id="scene-route"') < text.index('id="recognize"')
     for feature in ('保存并切换','另存为新素材','插入配方','动态 / 扩展引用','不修改工作流或变量'):
         assert feature in text, f'Missing current asset-management guidance: {feature}'
     for obsolete in ('当前没有离开前的未保存确认','当前仍需要有效选区','创建 / 编辑返回工作流'):
         assert obsolete not in text, f'Obsolete UI guidance: {obsolete}'
+    for obsolete in ('上移 / 下移','保存 order 决定执行顺序','逗号分隔填该任务允许处理的弹窗 ID'):
+        assert obsolete not in text, f'Obsolete scheduler guidance: {obsolete}'
+    for current in ('schema_version: 2','priority','complete_when','static','全选全部','草稿或错误 Popup'):
+        assert current in text or current in constraints.read_text(encoding='utf-8') or current in yaml_guide.read_text(encoding='utf-8'), f'Missing scheduler guidance: {current}'
     assert set(parsed.examples) == {'shared-task', 'caller-task'}
     with TemporaryDirectory(prefix='guide-check-') as temporary:
         root = Path(temporary)
@@ -90,7 +128,7 @@ def main():
         assert context.variables.get('answer') == 3
         assert context.variables.get('purchase_exp_up_level') == 2
         assert not device.actions, 'Guide examples must not send device actions'
-    print(f'PASS: 7 chapters, 18 node types, {len(parsed.images)} images, {len(parsed.links)} links; function example returns 3 with zero device actions')
+    print(f'PASS: 7 chapters, {len(descriptors)} node types, {len(parsed.images)} images, {len(parsed.links)} links; function example returns 3 with zero device actions')
 
 
 if __name__ == '__main__':

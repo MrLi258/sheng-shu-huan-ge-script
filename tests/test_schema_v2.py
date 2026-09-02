@@ -3,6 +3,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+import yaml
 
 from shengshu_bot.device import FakeDevice
 from shengshu_bot.extensions import VisionFunctionRegistry, VisionFunctionResult, register_vision_function
@@ -14,7 +15,7 @@ from shengshu_bot.vision import VisionEngine
 from shengshu_bot.workflow import TaskDefinitionLoader, TaskValidationError, WorkflowExecutor
 from shengshu_bot.orchestration.task_runner import TaskRunner
 from shengshu_bot.workflow.expressions import ExpressionError, ExpressionEvaluator
-from shengshu_bot.workflow.values import ScreenPoint, ValueType, VariableDefinition, VariableStore
+from shengshu_bot.workflow.values import ScreenPoint, ValueType, VariableDefinition, VariableError,VariableStore
 
 
 def write_task(root: Path, steps: str, variables: str = "") -> Path:
@@ -43,6 +44,24 @@ def test_variables_and_safe_expression():
     assert evaluator.evaluate("n > 1 and len(text) == 2") is True
     with pytest.raises(ExpressionError):
         evaluator.evaluate("__import__('os').system('dir')")
+
+
+def test_static_scalar_can_start_uninitialized_and_persist_between_runs(tmp_path):
+    from datetime import datetime
+    from shengshu_bot.orchestration.state import RuntimeStateStore
+    task=TaskDefinitionLoader().load(write_task(tmp_path/'static',"      - {id: increment, type: set, variable: count, value: count + 1}\n","  count: {type: integer, static: true, default: 0}"))
+    state=RuntimeStateStore();state.initialize_variables(task.id,task.variables,datetime.now())
+    for expected in (1,2):
+        ctx=context();result=WorkflowExecutor().run(task,ctx,variable_values=state.variable_values(task.id),on_variable_set=lambda name,value:state.set_variable(task.id,name,value,datetime.now()))
+        assert result.status==TaskStatus.SUCCESS and state.variable_values(task.id)['count']==expected
+    raw=yaml.safe_load((tmp_path/'static'/'task.yaml').read_text(encoding='utf-8'));raw['variables']['count'].pop('default')
+    uninitialized=TaskDefinitionLoader().load_raw(raw,tmp_path/'static')
+    with pytest.raises(VariableError,match='未初始化'):VariableStore(uninitialized.variables).get('count')
+    with pytest.raises(TaskValidationError,match='Scene/Popup'):TaskDefinitionLoader().load_raw(raw,tmp_path/'static',allow_static=False)
+    raw['user_parameters']={'count':{'variable':'count'}}
+    with pytest.raises(TaskValidationError,match='static'):TaskDefinitionLoader().load_raw(raw,tmp_path/'static')
+    raw['user_parameters']={};raw['workflows']['part']={'interface':{'locals':{'saved':{'type':'integer','static':True}}},'steps':[]}
+    with pytest.raises(TaskValidationError,match='static 仅支持 Task 根变量'):TaskDefinitionLoader().load_raw(raw,tmp_path/'static')
 
 
 def test_loader_rejects_v1_and_unsafe_while(tmp_path):
@@ -156,6 +175,20 @@ def test_scene_loader_and_parent_contains(tmp_path):
     assert observation.primary == "scene.boss.national"
     assert observation.candidates[0].path == ("scene.boss", "scene.boss.national")
     assert recognizer.contains(screen, "scene.boss")
+
+
+def test_scene_anchor_mode_defaults_all_and_supports_any(tmp_path):
+    root=tmp_path/'scenes'/'home';root.mkdir(parents=True)
+    image=np.zeros((8,8,3),np.uint8);cv2.imwrite(str(root/'a.png'),image);cv2.imwrite(str(root/'b.png'),image)
+    manifest={'schema_version':2,'id':'scene.home','name':'主页','anchors':[{'file':'a.png','threshold':.9},{'file':'b.png','threshold':.9}]}
+    (root/'scene.yaml').write_text(yaml.safe_dump(manifest),encoding='utf-8')
+    class Vision:
+        def match(self,_screen,spec):
+            from shengshu_bot.vision import MatchResult
+            return MatchResult(spec.name,.95,(1,1),(0,0,2,2),spec.state) if spec.name.endswith(':0') else None
+    assert SceneRecognizer(Vision(),SceneLoader().load(tmp_path/'scenes')).recognize(image).primary is None
+    manifest['anchor_mode']='any';(root/'scene.yaml').write_text(yaml.safe_dump(manifest),encoding='utf-8')
+    assert SceneRecognizer(Vision(),SceneLoader().load(tmp_path/'scenes')).recognize(image).primary=='scene.home'
 
 
 def test_task_runner_uses_scene_owned_return_workflow(tmp_path):

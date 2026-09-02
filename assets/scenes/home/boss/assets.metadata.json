@@ -1,0 +1,10 @@
+{
+  "anchors/scene-home-boss.png": {
+    "kind": "scene-anchor",
+    "name": "主页-魔王"
+  },
+  "actions/return-btn.png": {
+    "kind": "scene-template",
+    "name": "魔王页返回按钮"
+  }
+}

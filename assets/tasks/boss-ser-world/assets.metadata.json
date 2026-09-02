@@ -1,0 +1,38 @@
+{
+  "actions/boss-entry.png": {
+    "kind": "task-template",
+    "name": "boss-entry"
+  },
+  "states/home.png": {
+    "kind": "task-template",
+    "name": "home"
+  },
+  "actions/boss-ser.png": {
+    "kind": "task-template",
+    "name": "boss-ser"
+  },
+  "states/boss-entered.png": {
+    "kind": "task-template",
+    "name": "boss-entered"
+  },
+  "actions/boss-ser-world.png": {
+    "kind": "task-template",
+    "name": "boss-ser-world"
+  },
+  "states/boss-ser-world-selected.png": {
+    "kind": "task-template",
+    "name": "boss-ser-world-selected"
+  },
+  "actions/gointo-btn.png": {
+    "kind": "task-template",
+    "name": "进入按钮"
+  },
+  "states/boss-ser-selected.png": {
+    "kind": "task-template",
+    "name": "选中本服魔王"
+  },
+  "states/if-refresh.png": {
+    "kind": "task-template",
+    "name": "是否刷新"
+  }
+}

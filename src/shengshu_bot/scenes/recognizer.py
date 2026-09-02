@@ -50,9 +50,10 @@ class SceneRecognizer:
                     r = anchor.region; region = NormalizedRegion(r.x/self.width, r.y/self.height, (r.x+r.width)/self.width, (r.y+r.height)/self.height)
                 else: region = NormalizedRegion(0,0,1,1)
                 result = self.vision.match(screen, TemplateSpec(f"{scene.id}:{index}", anchor.file, scene.id, region, anchor.threshold))
-                if result is None: break
-                scores.append(result.confidence)
-            if len(scores) == len(scene.anchors): matched[scene.id] = min(scores)
+                if result is not None:scores.append(result.confidence)
+                elif scene.anchor_mode=='all':break
+            if scores and (scene.anchor_mode=='any' or len(scores)==len(scene.anchors)):
+                matched[scene.id]=min(scores) if scene.anchor_mode=='all' else max(scores)
         leaves = [sid for sid in matched if not any(other != sid and sid in self.catalog.ancestors(other) for other in matched)]
         candidates = []
         for sid in leaves:

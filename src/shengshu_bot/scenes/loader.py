@@ -32,6 +32,7 @@ class SceneDefinition:
     anchors: tuple[SceneAnchor, ...]
     return_workflow: str | None = None
     route_task: "TaskDefinition | None" = None
+    anchor_mode: str = "all"
 
 
 @dataclass(frozen=True)
@@ -70,10 +71,9 @@ class SceneLoader:
                 if not route_path.resolve().is_relative_to(path.parent.resolve()):raise SceneError('Scene 返回流程路径越界')
                 from ..workflow import TaskDefinitionLoader
                 route_task = TaskDefinitionLoader().load_file(route_path)
-            scenes[scene_id] = SceneDefinition(
-                scene_id, name, str(parent) if parent else None, tuple(anchors),
-                raw.get("return_workflow"), route_task,
-            )
+            anchor_mode=str(raw.get('anchor_mode','all')).lower()
+            if anchor_mode not in {'all','any'}:raise SceneError(f'{path}: anchor_mode 必须为 all 或 any')
+            scenes[scene_id] = SceneDefinition(scene_id,name,str(parent) if parent else None,tuple(anchors),raw.get('return_workflow'),route_task,anchor_mode)
         for scene in scenes.values():
             if scene.parent and scene.parent not in scenes: raise SceneError(f"场景 {scene.id} 父场景不存在: {scene.parent}")
             visited = {scene.id}; current = scene

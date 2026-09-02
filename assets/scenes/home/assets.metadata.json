@@ -1,0 +1,6 @@
+{
+  "anchors/home-anchor.png": {
+    "kind": "scene-anchor",
+    "name": "主页"
+  }
+}

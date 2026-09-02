@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Callable
 
 
 class ValueType(StrEnum):
@@ -28,17 +28,22 @@ class VariableDefinition:
     name: str
     type: ValueType
     default: Any = None
+    static: bool = False
+    has_default: bool = True
 
 
 class VariableError(ValueError): pass
 
 
 class VariableStore:
-    def __init__(self, definitions: dict[str, VariableDefinition]):
+    def __init__(self, definitions: dict[str, VariableDefinition], initial: dict[str, Any] | None = None,
+                 on_set: Callable[[str, Any], None] | None = None):
         self.definitions = definitions
         self._values: dict[str, Any] = {}
         for name, definition in definitions.items():
-            self.set(name, definition.default)
+            if definition.has_default:self.set(name, definition.default)
+        for name, value in (initial or {}).items():self.set(name, value)
+        self._on_set = on_set
 
     @staticmethod
     def _valid(value: Any, kind: ValueType) -> bool:
@@ -56,10 +61,12 @@ class VariableStore:
         kind = self.definitions[name].type
         if not self._valid(value, kind): raise VariableError(f"变量 {name} 需要 {kind.value}，实际为 {type(value).__name__}")
         self._values[name] = value
+        callback=getattr(self,"_on_set",None)
+        if callback:callback(name,value)
 
     def get(self, name: str) -> Any:
+        if name in self.definitions and name not in self._values:raise VariableError(f"变量未初始化: {name}")
         if name not in self._values: raise VariableError(f"变量不存在: {name}")
         return self._values[name]
 
     def snapshot(self) -> dict[str, Any]: return dict(self._values)
-

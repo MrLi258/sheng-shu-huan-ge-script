@@ -37,5 +37,6 @@ def test_wrong_resolution_is_rejected(tmp_path: Path):
 
 def test_region_coordinate_conversion_and_validation():
     assert NormalizedRegion(0.25, 0.25, 0.75, 0.75).pixels(720, 1280) == (180, 320, 540, 960)
+    assert NormalizedRegion(258 / 720, 942 / 1280, 460 / 720, 999 / 1280).pixels(720, 1280) == (258, 942, 460, 999)
     with pytest.raises(ValueError):
         NormalizedRegion(0.8, 0, 0.2, 1).pixels(720, 1280)

@@ -33,8 +33,10 @@ def test_semantic_rename_references_aliases_and_copy(tmp_path):
     other=service.duplicate('demo','other','其他');before_other=(tmp_path/'tasks/other/task.yaml').read_bytes()
     assets=client.get('/api/v1/assets/task/demo').json();file=assets['items'][0]['file']
     assert {r['node_id'] for r in assets['items'][0]['references']}=={'entry','tap'}
-    for operation in ('delete','unregister','parameters'):
+    for operation in ('delete','unregister'):
         assert change(client,{'operation':operation,'file':file,'parameters':{'threshold':.5}}).status_code==422
+    assert change(client,{'operation':'parameters','file':file,'parameters':{'threshold':.5}}).status_code==200
+    assert service.load('demo').raw['templates']['entry']['threshold']==.5
     changed=change(client,{'operation':'rename','file':file,'template_id':'entry','new_id':'renamed'})
     assert changed.status_code==200,changed.text
     saved=service.load('demo').raw
@@ -59,7 +61,7 @@ def test_capture_and_document_old_writers_cannot_bypass_reference_guard(tmp_path
     assert response.status_code==400 and '另存' in response.json()['message']
     doc=service.load('demo');doc.raw['templates']['entry']['threshold']=.4
     response=client.post('/api/v1/tasks/demo/preview',json={'source_revision':doc.revision,'yaml_text':yaml.safe_dump(doc.raw)})
-    assert response.status_code==400
+    assert response.status_code==200
     assert client.request('DELETE','/api/v1/tasks/demo/assets',json={'file':'states/entry.png'}).status_code==409
 
 
