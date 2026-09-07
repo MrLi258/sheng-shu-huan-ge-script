@@ -1,8 +1,8 @@
 from __future__ import annotations
 import threading, time, uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
-from ..runtime import RunMode
+from ..runtime import RunMode, TaskStatus
 from ..workflow import TaskDefinitionLoader, WorkflowExecutor
 from .debug import DebugController, RuntimeEventSink
 from .security import DeviceLease
@@ -60,9 +60,10 @@ class RunManager:
         self._lock=threading.RLock();self._active=None;self.sessions={}
         self.lease=lease or DeviceLease()
         self.config=config
-    def start(self,task_id:str,mode:str,breakpoints:set[str]|None=None,execute_unlock:str|None=None,inputs=None,workflow='main',interrupts=None,as_workflow=False,document_kind='task')->RunSession:
+    def start(self,task_id:str,mode:str,breakpoints:set[str]|None=None,execute_unlock:str|None=None,inputs=None,workflow='main',interrupts=None,as_workflow=False,document_kind='task',ensure_home_before=True,ensure_home_after=True)->RunSession:
         run_mode=RunMode(mode)
         if run_mode==RunMode.EXECUTE and execute_unlock!=task_id:raise ValueError("execute 模式必须再次输入完整任务 ID")
+        if type(ensure_home_before) is not bool or type(ensure_home_after) is not bool:raise ValueError('Scene 归家开关必须为 boolean')
         from ..workflow.library import WorkflowLibrary
         from ..workflow.parameters import main_arguments
         library=WorkflowLibrary(self.tasks_root)
@@ -121,12 +122,14 @@ class RunManager:
                 from ..orchestration import TaskRunner
                 if scene:
                     session.result=WorkflowExecutor().run(task,context,workflow,function_inputs=inputs or {})
-                    if run_mode!=RunMode.DRY_RUN and session.result.status.value in {'success','completed'}:
+                    if session.result.status==TaskStatus.SKIPPED:
+                        session.result=replace(session.result,status=TaskStatus.FAILED,message=session.result.message or 'Scene 恢复流程跳过本次，无法确认安全页面',home_verified=False)
+                    elif run_mode!=RunMode.DRY_RUN and session.result.status.value in {'success','completed'}:
                         from ..scenes import SceneLoader,SceneRecognizer
                         observation=SceneRecognizer(context.vision,SceneLoader().load(self.config.scenes_path)).recognize(context.screenshot())
                         if observation.ambiguous or observation.primary!=(scene.parent or scene.id):raise ValueError('返回流程结束但未确认到达父场景')
                 elif workflow!='main' or as_workflow:session.result=WorkflowExecutor().run(task,context,workflow,function_inputs=inputs or {})
-                else:session.result=TaskRunner(context).run(task,inputs=inputs)
+                else:session.result=TaskRunner(context,recover_before=ensure_home_before,recover_after=ensure_home_after).run(task,inputs=inputs)
                 session.status=session.result.status.value
             except Exception as exc:
                 session.status="failed";session.result={"message":str(exc)}

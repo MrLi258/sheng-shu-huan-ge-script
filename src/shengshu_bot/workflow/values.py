@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Callable
+from ..vision import MatchResult
 
 
 class ValueType(StrEnum):
@@ -53,8 +54,9 @@ class VariableStore:
         if kind == ValueType.FLOAT: return isinstance(value, float)
         if kind == ValueType.STRING: return isinstance(value, str)
         if kind == ValueType.POINT: return isinstance(value, ScreenPoint)
-        if kind == ValueType.MATCH_LIST: return isinstance(value, (list, tuple))
-        return True
+        if kind == ValueType.MATCH: return isinstance(value, MatchResult)
+        if kind == ValueType.MATCH_LIST: return isinstance(value, (list, tuple)) and all(isinstance(item, MatchResult) for item in value)
+        return False
 
     def set(self, name: str, value: Any) -> None:
         if name not in self.definitions: raise VariableError(f"变量未声明: {name}")

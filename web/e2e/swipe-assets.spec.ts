@@ -76,6 +76,9 @@ test('滑动采集真实流仿真、回放、独立参数应用和引用保护',
  expect(node.tap_at_end).toBe(false);expect(node.release_point).toEqual({x:40,y:500});expect(node.release_duration_ms).toBe(300);expect(node.end_hold_ms).toBe(200);expect(asset.swipe.end_hold_ms).toBe(200);
  expect(doc.raw.workflows.main.steps.filter((n:any)=>n.type==='click')).toHaveLength(1);
  expect(doc.layout.nodes[node.id].swipe_source.file).toBe(asset.file);
+ await page.reload();await page.locator(`.react-flow__node[data-id="${node.id}"]`).click();
+ await expect(page.getByLabel('滑动动作素材',{exact:true})).toHaveValue(asset.file);
+ await expect(page.locator('.swipe-preset')).toContainText('当前绑定：');
  const protect=await request.post('/api/v1/assets/task/demo/preview',{headers,data:{file:asset.file,operation:'delete'}});expect(protect.status()).toBe(422);
  await page.getByRole('button',{name:'解除来源关联',exact:true}).click();
  await page.getByRole('button',{name:'撤销',exact:true}).click();

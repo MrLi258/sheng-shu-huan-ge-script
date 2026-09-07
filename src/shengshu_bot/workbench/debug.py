@@ -1,9 +1,15 @@
 from __future__ import annotations
 import queue, threading, time
 import logging
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from typing import Any
 from ..runtime import TaskCancelled
+
+def _jsonable(value: Any) -> Any:
+    if is_dataclass(value):return _jsonable(asdict(value))
+    if isinstance(value,dict):return {str(key):_jsonable(item) for key,item in value.items()}
+    if isinstance(value,(list,tuple)):return [_jsonable(item) for item in value]
+    return value
 
 @dataclass(frozen=True)
 class RuntimeEvent:
@@ -19,6 +25,7 @@ class RuntimeEventSink:
         self._popup_stack=[]
     def publish(self,event_type:str,**payload:Any)->RuntimeEvent:
         with self._lock:
+            payload=_jsonable(payload)
             if self._stack:
                 payload={**{k:v for k,v in self._stack[-1].items() if k in {'task_id','workflow','frame_id'}},**payload}
             self._sequence+=1;event=RuntimeEvent(self._sequence,event_type,time.time(),payload)

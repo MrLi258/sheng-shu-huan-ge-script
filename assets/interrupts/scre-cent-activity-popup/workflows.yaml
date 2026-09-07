@@ -1,0 +1,26 @@
+schema_version: 2
+id: scre-cent-activity-popup-popup
+name: 屏幕中心活动弹窗处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  scre-cent-acti-close-btn-action:
+    file: actions/scre-cent-acti-close-btn-action.png
+    threshold: 0.95
+    region:
+      x: 549
+      y: 349
+      width: 42
+      height: 37
+workflows:
+  main:
+    steps:
+    - id: click-close-btn
+      type: click
+      target:
+        template: scre-cent-acti-close-btn-action
+    - id: sleep
+      type: sleep
+      seconds: 1

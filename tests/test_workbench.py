@@ -28,7 +28,7 @@ def task_yaml(task_id: str = "demo") -> str:
 def test_every_runtime_node_has_complete_descriptor():
     registry = NodeTypeRegistry()
     expected = {"set", "ocr", "regex", "match", "click", "input-text", "swipe", "sleep", "assert", "wait-until",
-                "if", "while", "break", "continue", "call-workflow", "call", "return", "fail", "noop"}
+                "if", "while", "for-each-match", "break", "continue", "call-workflow", "call", "return", "fail", "noop"}
     assert {item.type for item in registry.list()} == expected
     for node in registry.public():
         assert node["label"] and node["description"]
@@ -76,7 +76,8 @@ def test_workbench_api_token_catalog_and_task(tmp_path: Path):
     task_root.mkdir(parents=True)
     (task_root / "task.yaml").write_text(task_yaml(), encoding="utf-8")
     config = AppConfig("fake", "adb", 720, 1280, "game", None, RunMode.CONFIRM, .5, .86,
-        tmp_path / "tasks", tmp_path / "logs", tmp_path / "failures", [], scenes_path=tmp_path / "scenes")
+        tmp_path / "tasks", tmp_path / "logs", tmp_path / "failures", [], automation_path=tmp_path / "automation.yaml",
+        scenes_path=tmp_path / "scenes", interrupts_path=tmp_path / "interrupts")
     client = TestClient(create_app(config, token="secret"))
     assert client.get("/api/v1/tasks").status_code == 401
     headers = {"X-Workbench-Token": "secret"}

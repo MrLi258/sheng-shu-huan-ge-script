@@ -8,7 +8,7 @@ variables: {}
 templates:
   bot-rig-event-popup-close-btn:
     file: actions/bot-rig-event-popup-close-btn.png
-    threshold: 0.93
+    threshold: 0.96
     region:
       x: 628
       y: 782

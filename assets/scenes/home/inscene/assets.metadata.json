@@ -1,0 +1,18 @@
+{
+  "anchors/scene-out-btn.png": {
+    "kind": "scene-anchor",
+    "name": "场景内部退出按钮"
+  },
+  "actions/scene-out-btn.png": {
+    "kind": "scene-template",
+    "name": "场景内部退出按钮"
+  },
+  "actions/out-ensure-btn.png": {
+    "kind": "scene-template",
+    "name": "退出弹窗确认按钮"
+  },
+  "states/out-popup.png": {
+    "kind": "scene-template",
+    "name": "退出弹窗"
+  }
+}

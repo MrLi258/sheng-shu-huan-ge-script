@@ -1,0 +1,63 @@
+{
+  "actions/boss-entry.png": {
+    "kind": "task-template",
+    "name": "boss-entry"
+  },
+  "states/boss-entered.png": {
+    "kind": "task-template",
+    "name": "boss-entered"
+  },
+  "actions/boss-national.png": {
+    "kind": "task-template",
+    "name": "boss-national"
+  },
+  "states/boss-national-selected.png": {
+    "kind": "task-template",
+    "name": "boss-national-selected-old",
+    "description": ""
+  },
+  "actions/boss-national-forbidden.png": {
+    "kind": "task-template",
+    "name": "boss-national-forbidden"
+  },
+  "states/forbidden-selected.png": {
+    "kind": "task-template",
+    "name": "forbidden-selected"
+  },
+  "actions/forbidden-boss-refreshed.png": {
+    "kind": "task-template",
+    "name": "刷新了的魔王"
+  },
+  "states/national-selected-old.png": {
+    "kind": "task-template",
+    "name": "boss-national-selected"
+  },
+  "actions/go-btn.png": {
+    "kind": "task-template",
+    "name": "go-btn"
+  },
+  "actions/consume-scroll-ensure.png": {
+    "kind": "task-template",
+    "name": "consume-scroll-ensure"
+  },
+  "states/consume-scroll-popup.png": {
+    "kind": "task-template",
+    "name": "consume-scroll-popup"
+  },
+  "actions/boss-refreshed-in-scene.png": {
+    "kind": "task-template",
+    "name": "boss-refreshed-in-scene"
+  },
+  "actions/goout-btn.png": {
+    "kind": "task-template",
+    "name": "goout-btn"
+  },
+  "states/gointo-state.png": {
+    "kind": "task-template",
+    "name": "gointo-state"
+  },
+  "states/home.png": {
+    "kind": "task-template",
+    "name": "home"
+  }
+}

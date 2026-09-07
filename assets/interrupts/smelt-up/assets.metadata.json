@@ -1,0 +1,24 @@
+{
+  "anchors/smelt-up.png": {
+    "kind": "popup-anchor",
+    "name": "熔炼升级",
+    "threshold": 0.97,
+    "region": {
+      "x": 239,
+      "y": 285,
+      "width": 242,
+      "height": 71
+    }
+  },
+  "actions/outside-close.png": {
+    "kind": "popup-template",
+    "name": "熔炼升级",
+    "threshold": 0.8,
+    "region": {
+      "x": 263,
+      "y": 1003,
+      "width": 201,
+      "height": 55
+    }
+  }
+}

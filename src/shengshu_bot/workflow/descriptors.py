@@ -38,7 +38,7 @@ class NodeDescriptor:
                 "fields":[x.public() for x in self.fields],"children":list(self.children),"scope":self.scope,"example":self.example}
 
 def f(name:str,label:str,kind:str,**kwargs:Any)->FieldDescriptor: return FieldDescriptor(name,label,kind,**kwargs)
-TARGET=f("target","目标","target",required=True,description="模板或 point 变量；所有嵌套参数见 schema",schema={"template":{"type":"template","required":False},"variable":{"type":"point-variable","required":False},"selection.order":{"type":"enum","default":"confidence-desc","choices":["confidence-desc","top-to-bottom","bottom-to-top","left-to-right","right-to-left"]},"selection.index":{"type":"integer","default":0,"minimum":0}})
+TARGET=f("target","目标","target",required=True,description="Template、OCR 配方、point 或 Match 变量；所有嵌套参数见 schema",schema={"template":{"type":"template","required":False},"ocr":{"type":"ocr-recipe","required":False},"variable":{"type":"variable","required":False},"within.match":{"type":"variable","required":False,"variable_types":["match"]},"selection.order":{"type":"enum","default":"confidence-desc","choices":["confidence-desc","top-to-bottom","bottom-to-top","left-to-right","right-to-left"]},"selection.index":{"type":"integer","default":0,"minimum":0}})
 CONDITION=f("condition","条件","expression",required=True,description="安全表达式 DSL")
 
 def _items()->tuple[NodeDescriptor,...]:
@@ -47,7 +47,7 @@ def _items()->tuple[NodeDescriptor,...]:
       NodeDescriptor("ocr","OCR识别","视觉","输出原文、置信度和阈值状态",(f("region","识别区域","region",default=None,description="省略为全图",schema={"x":"integer","y":"integer","width":"positive-integer","height":"positive-integer"}),f("output","文字输出","variable",required=True,reference="variable",variable_types=("string",)),f("confidence_output","置信度输出","variable",required=True,reference="variable",variable_types=("float",)),f("accepted_output","阈值状态","variable",required=True,reference="variable",variable_types=("boolean",)),f("minimum_confidence","最低置信度","float",default=.8,minimum=0,maximum=1),f("preprocess","预处理","ocr-preprocess",default={},schema={"grayscale":{"default":True},"scale":{"default":2,"minimum":0.01},"threshold":{"default":None,"values":["none","otsu","0..255"]},"invert":{"default":False}}))),
       NodeDescriptor("regex","正则提取","变量","提取命名捕获组",(f("input","输入表达式","expression",required=True),f("pattern","Python正则","regex",required=True),f("matched_output","匹配状态","variable",required=True,reference="variable",variable_types=("boolean",)),f("groups","命名组映射","regex-groups",default={},schema={"<group>.output":{"required":True,"type":"string-variable"},"<group>.default":{"required":False,"type":"string"}}))),
       NodeDescriptor("match","模板查找","视觉","查找一个或多个模板结果",(TARGET,f("output","结果变量","variable",required=True,reference="variable",variable_types=("match","match-list")))),
-      NodeDescriptor("click","点击","动作","定位模板或 point 变量并点击",(TARGET,)),
+      NodeDescriptor("click","点击","动作","定位模板、OCR 配方区域或 point 变量并点击",(TARGET,f("recheck_ocr","点击前重新 OCR","boolean",default=True,description="仅 OCR 目标使用；关闭后使用此前 OCR/Regex 节点写入的真实变量。"),f("condition","OCR 点击条件","ocr-condition",default="accepted and matched",description="重新 OCR 时使用 accepted、matched；关闭重检时使用配方真实输出变量。"))),
       NodeDescriptor("input-text","文本输入","动作","向当前已聚焦的 Android 输入框写入文本",(f("value","文本表达式","expression",required=True,description="结果必须为 string；可使用字符串常量或当前作用域 string 变量。"),f("clear_existing","输入前清空","boolean",default=True,description="发送 KEYCODE_CLEAR 后再输入。"),f("submit","输入后提交","string",default="none",choices=("none","enter","tab"),description="输入后不操作，或发送 Enter/Tab。"))),
       NodeDescriptor("swipe","滑动","动作","执行固定像素滑动",(f("start","起点","point",required=True),f("end","终点","point",required=True),f("duration_ms","持续毫秒","integer",default=500,minimum=1),f("tap_at_end","滑动后点击终点","boolean",default=False,description="默认关闭。开启后滑动结束立即追加一次终点点击，尝试打断惯性；可能误触按钮，不能保证无延迟或完全消除惯性。"),f("end_hold_ms","终点按住时长（毫秒）","integer",default=0,minimum=0,maximum=10000,description="仅在滑动后点击终点开启时生效。0 为普通点击；正数为重新按住终点再松开，可能触发游戏长按。"),f("release_point","安全释放点","point",description="第二段从主滑动终点拖至此处释放，与终点点击互斥。"),f("release_duration_ms","释放拖动时长（毫秒）","integer",default=500,minimum=1,maximum=10000))),
       NodeDescriptor("sleep","延时","控制","可中断延时",(f("seconds","秒数","float",default=0,minimum=0),)),
@@ -55,8 +55,9 @@ def _items()->tuple[NodeDescriptor,...]:
       NodeDescriptor("wait-until","等待条件","控制","先等待一个轮询间隔，再周期性观察直到成立",(CONDITION,f("timeout_seconds","超时秒数","float",default=10,minimum=.01),f("poll_interval_seconds","轮询间隔","float",default=.5,minimum=.01))),
       NodeDescriptor("if","条件分支","控制流","执行 then 或 else",(CONDITION,),("then","else")),
       NodeDescriptor("while","条件循环","控制流","具有迭代和时长双上限",(f("condition","条件","expression",default="true",description="省略等价于 true"),f("max_iterations","最大迭代","integer",required=True,minimum=1),f("max_duration_seconds","最长秒数","float",required=True,minimum=.01)),("body",)),
-      NodeDescriptor("break","退出循环","控制流","退出最近 while",scope="loop"),
-      NodeDescriptor("continue","继续循环","控制流","继续最近 while",scope="loop"),
+      NodeDescriptor("for-each-match","遍历候选","控制流","按 Match 列表顺序处理每个候选",(f("items","候选列表","variable",required=True,reference="variable",variable_types=("match-list",)),f("item","当前候选","variable",required=True,reference="variable",variable_types=("match",)),f("index","候选序号","variable",required=True,reference="variable",variable_types=("integer",)),f("on_missing","候选丢失时","string",default="fail",choices=("fail","skip")),f("relocalize_radius_pixels","重新定位半径","integer",default=24,minimum=0,maximum=200),f("max_iterations","最大迭代","integer",required=True,minimum=1),f("max_duration_seconds","最长秒数","float",required=True,minimum=.01)),("body",)),
+      NodeDescriptor("break","退出循环","控制流","退出最近循环",scope="loop"),
+      NodeDescriptor("continue","继续循环","控制流","继续最近循环",scope="loop"),
       NodeDescriptor("call-workflow","调用工作流","复用","调用本地或跨任务工作流；每次调用使用独立变量作用域",(f("task","目标任务","string",description="省略为当前任务"),f("workflow","工作流","workflow",required=True,reference="workflow"),f("inputs","输入映射","expression-map",default={}),f("outputs","输出映射","variable-map",default={}))),
       NodeDescriptor("call","视觉扩展","视觉","调用注册的只读视觉函数",(f("function","函数","vision-function",required=True,reference="vision-function"),f("inputs","输入映射","expression-map",default={}),f("outputs","输出映射","variable-map",default={}))),
       NodeDescriptor("return","返回","结束","退出当前函数；根工作流返回任务状态",(f("value","返回值","return-value",default={"status":"success"},schema={"status":{"default":"success","choices":["success","completed","waiting","skipped","failed"]},"retry_after_seconds":{"required":False,"type":"expression"},"message":{"required":False,"default":""}}),)),
@@ -82,23 +83,40 @@ def _enrich(node: NodeDescriptor) -> NodeDescriptor:
     point={"x":{"type":"integer","required":True,"minimum":0,"maximum":719,"description":"横坐标（像素）"},"y":{"type":"integer","required":True,"minimum":0,"maximum":1279,"description":"纵坐标（像素）"}}
     schemas={
         "point":point,
-        "region":{**point,"width":{"type":"integer","required":True,"minimum":1,"maximum":720,"description":"搜索宽度（像素）"},"height":{"type":"integer","required":True,"minimum":1,"maximum":1280,"description":"搜索高度（像素），整体不能越界"}},
-        "ocr-preprocess":{"grayscale":{"type":"boolean","default":True,"description":"转灰度"},"scale":{"type":"float","default":2,"minimum":.01,"maximum":16,"description":"缩放倍率"},"threshold":{"type":"ocr-threshold","default":None,"description":"留空/none、otsu 或0至255整数"},"invert":{"type":"boolean","default":False,"description":"反色"}},
-        "target":{"template":{"type":"template","required":node.type=="match","description":"任务 templates 中的模板 ID"},"selection.order":{"type":"string","default":"confidence-desc","choices":["confidence-desc","top-to-bottom","bottom-to-top","left-to-right","right-to-left"],"description":"多结果排序；match-list 返回全部排序结果"},"selection.index":{"type":"integer","default":0,"minimum":0,"description":"从0开始的点击索引；match-list 不截取"}},
+        "region":{**point,"width":{"type":"integer","required":True,"minimum":1,"maximum":720,"description":"搜索宽度（像素）"},"height":{"type":"integer","required":True,"minimum":1,"maximum":1280,"description":"搜索高度（像素），整体不能越界"},"match":{"type":"variable","variable_types":["match"],"description":"使用 Match 候选的完整矩形"}},
+        "ocr-preprocess":{"grayscale":{"type":"boolean","default":True,"description":"转灰度"},"scale":{"type":"float","default":2,"minimum":.01,"maximum":16,"description":"缩放倍率"},"threshold":{"type":"ocr-threshold","default":None,"description":"留空/none、otsu 或0至255整数"},"invert":{"type":"boolean","default":False,"description":"反色"},"color_filter":{"type":"mapping","description":"可选 RGB 颜色过滤；启用时只保留接近目标颜色的像素","schema":{"enabled":{"type":"boolean","default":False},"r":{"type":"integer","minimum":0,"maximum":255},"g":{"type":"integer","minimum":0,"maximum":255},"b":{"type":"integer","minimum":0,"maximum":255},"tolerance":{"type":"integer","default":25,"minimum":0,"maximum":255},"tolerance_r":{"type":"integer","minimum":0,"maximum":255},"tolerance_g":{"type":"integer","minimum":0,"maximum":255},"tolerance_b":{"type":"integer","minimum":0,"maximum":255}}}},
+        "target":{"template":{"type":"template","required":node.type=="match","description":"任务 templates 中的模板 ID"},"within.match":{"type":"variable","variable_types":["match"],"description":"可选：只在此候选矩形内查找"},"selection.order":{"type":"string","default":"confidence-desc","choices":["confidence-desc","top-to-bottom","bottom-to-top","left-to-right","right-to-left"],"description":"多结果排序；match-list 返回全部排序结果"},"selection.index":{"type":"integer","default":0,"minimum":0,"description":"从0开始的点击索引；match-list 不截取"}},
         "return-value":{"outputs":{"type":"expression-map","description":"函数返回字段的表达式映射"},"status":{"type":"string","default":"success","choices":["success","completed","waiting","skipped","failed"],"description":"completed 标记完成；waiting 重新排队"},"retry_after_seconds":{"type":"expression","description":"waiting 重试秒数的 DSL 表达式，可省略"},"message":{"type":"string","default":"","description":"结果说明"}},
     }
-    if node.type=="click":schemas["target"]["variable"]={"type":"variable","variable_types":["point"],"description":"point 变量，与 template 二选一；截图版本过期时拒绝点击"}
+    if node.type=="click":
+        schemas["target"]["variable"]={"type":"variable","variable_types":["point","match"],"description":"point 或 Match 变量，与 template、ocr 三选一；Match 可按节点配置复验、重新定位或直接使用"}
+        schemas["target"]["ocr"]={"type":"ocr-recipe","description":"当前文档 OCR 配方 ID；条件成立后点击固定识别区域中心"}
     fields=[]
     for item in node.fields:
         default=item.default
         if item.name=="message":default="断言失败: {node_id}" if node.type=="assert" else "节点 {node_id} 主动失败"
         fields.append(replace(item,default=default,description=item.description or descriptions.get(item.name,item.label),schema=schemas.get(item.type,item.schema)))
+    if node.type in {"ocr", "match", "click"}:
+        fields.append(f("candidate_validation", "候选使用时验证", "string", default="recheck",
+                        choices=("recheck", "relocalize", "none"),
+                        description="候选 Match 的使用策略；仅候选区域/候选变量目标生效。"))
+        fields.append(f("candidate_relocalize_radius_pixels", "候选重新定位半径", "integer", default=24,
+                        minimum=0, maximum=200, description="relocalize 策略允许候选中心移动的像素半径。"))
+    if node.type in {"click", "match", "regex"}:
+        schema={"max_retries":{"type":"integer","required":True,"minimum":1,"maximum":20,"description":"首次失败后的额外尝试次数"},
+                "interval_seconds":{"type":"float","required":True,"minimum":.05,"maximum":60,"description":"两次尝试之间的等待秒数"}}
+        if node.type=="regex":schema["until"]={"type":"expression","required":True,"description":"OCR 与 Regex 联合重试的停止条件"}
+        fields.append(f("retry", "内置抗波动重试", "retry-policy", schema=schema,
+                        description="省略表示关闭；开启后按固定次数和间隔重新获取视觉结果。"))
+    fields.append(f("on_error", "执行失败处理", "string", default="fail",
+                    choices=("fail", "skip-node", "skip-task"),
+                    description="节点失败时停止任务、跳过当前节点或跳过当前任务。"))
     examples={
         "set":{"variable":"remaining","value":"int(remaining_text)"},"ocr":{"region":{"x":250,"y":800,"width":160,"height":32},"output":"raw_text","confidence_output":"confidence","accepted_output":"accepted"},
         "regex":{"input":"raw_text","pattern":r'(?P<remaining>\d+)/(?P<total>\d+)',"matched_output":"matched","groups":{"remaining":{"output":"remaining_text","default":"0"}}},
-        "match":{"target":{"template":"entry"},"output":"candidates"},"click":{"target":{"template":"entry","selection":{"index":0}}},"input-text":{"value":"account","clear_existing":True,"submit":"tab"},"swipe":{"start":{"x":350,"y":900},"end":{"x":350,"y":300}},
+        "match":{"target":{"template":"entry"},"output":"candidates"},"click":{"target":{"ocr":"failure-confirm"},"recheck_ocr":True,"condition":"accepted and matched"},"input-text":{"value":"account","clear_existing":True,"submit":"tab"},"swipe":{"start":{"x":350,"y":900},"end":{"x":350,"y":300}},
         "sleep":{"seconds":1},"assert":{"condition":'contains("scene.home")'},"wait-until":{"condition":'matches("entry")'},"if":{"condition":"remaining > 0","then":[],"else":[]},
-        "while":{"max_iterations":60,"max_duration_seconds":900,"body":[]},"call-workflow":{"workflow":"recover-home"},"call":{"function":"locate-target","inputs":{},"outputs":{"point":"target_point"}},"return":{"value":{"status":"waiting","retry_after_seconds":"60"}},"fail":{"message":"任务条件不满足"},
+        "while":{"max_iterations":60,"max_duration_seconds":900,"body":[]},"for-each-match":{"items":"candidates","item":"current_candidate","index":"candidate_index","max_iterations":100,"max_duration_seconds":60,"body":[]},"call-workflow":{"workflow":"recover-home"},"call":{"function":"locate-target","inputs":{},"outputs":{"point":"target_point"}},"return":{"value":{"status":"waiting","retry_after_seconds":"60"}},"fail":{"message":"任务条件不满足"},
     }
     return replace(node,fields=tuple(fields),example={"id":"example-"+node.type,"type":node.type,**examples.get(node.type,{})})
 
@@ -156,7 +174,16 @@ class NodeTypeRegistry:
                     subkeys={key.split('.')[1] for key in schema if key.startswith(root+'.')}
                     if subkeys and isinstance(value.get(root),dict) and set(value[root])-subkeys:errors.append(f"{path}.{root} 存在未知参数")
         for descriptor in self.get(type_id).fields:
-            if descriptor.name in data:check(data[descriptor.name],descriptor.public(),descriptor.name)
+            if descriptor.name not in data:continue
+            if type_id=="ocr" and descriptor.name=="region" and isinstance(data["region"],dict) and "match" in data["region"]:
+                if set(data["region"])!={"match"}:errors.append("region 使用 match 时不能同时配置固定坐标")
+                else:check(data["region"]["match"],{"type":"variable","variable_types":["match"]},"region.match")
+                continue
+            check(data[descriptor.name],descriptor.public(),descriptor.name)
+        if type_id=="ocr":
+            color=(data.get("preprocess") or {}).get("color_filter") or {}
+            if isinstance(color,dict) and color.get("enabled") and any(name not in color for name in ("r","g","b")):
+                errors.append("preprocess.color_filter 启用时必须提供 r、g、b")
         return errors
 NODE_TYPES=frozenset(item.type for item in NodeTypeRegistry().list())
 

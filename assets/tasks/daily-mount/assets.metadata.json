@@ -1,0 +1,26 @@
+{
+  "actions/daily-dungeon.png": {
+    "kind": "task-template",
+    "name": "daily-dungeon"
+  },
+  "states/daily-dungeon-selecteed.png": {
+    "kind": "task-template",
+    "name": "daily-dungeon-selecteed"
+  },
+  "actions/daily-dungeon-chal.png": {
+    "kind": "task-template",
+    "name": "daily-dungeon-chal"
+  },
+  "states/dungeon-chal.png": {
+    "kind": "task-template",
+    "name": "dungeon-chal"
+  },
+  "actions/go-btn.png": {
+    "kind": "task-template",
+    "name": "go-btn"
+  },
+  "actions/purchase-entry.png": {
+    "kind": "task-template",
+    "name": "purchase-entry"
+  }
+}

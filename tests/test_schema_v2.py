@@ -2,6 +2,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import copy
 import pytest
 import yaml
 
@@ -27,6 +28,26 @@ def write_task(root: Path, steps: str, variables: str = "") -> Path:
         encoding="utf-8",
     )
     return root
+
+
+def write_ocr_recipe(root: Path, recipe_id: str = "confirm") -> None:
+    directory=root/"ocr";directory.mkdir(exist_ok=True)
+    (directory/f"{recipe_id}.yaml").write_text("""schema_version: 2
+id: confirm
+name: 确认文字
+screen: {width: 720, height: 1280}
+variables:
+  raw: {type: string, default: ""}
+  confidence: {type: float, default: 0.0}
+  accepted: {type: boolean, default: false}
+  matched: {type: boolean, default: false}
+templates: {}
+workflows:
+  main:
+    steps:
+      - {id: read, type: ocr, region: {x: 100, y: 200, width: 80, height: 40}, output: raw, confidence_output: confidence, accepted_output: accepted, minimum_confidence: 0.8}
+      - {id: check, type: regex, input: raw, pattern: '确认', matched_output: matched, groups: {}}
+""",encoding="utf-8")
 
 
 def context(screen=None, *, ocr=None, registry=None):
@@ -105,6 +126,90 @@ def test_ocr_regex_defaults_and_conversion(tmp_path):
     assert result.status == TaskStatus.COMPLETED
     assert ctx.variables.get("matched") is False
     assert ctx.variables.get("number") == 7
+
+
+def test_loader_rejects_blank_regex(tmp_path):
+    variables = """  raw: {type: string, default: ""}
+  matched: {type: boolean, default: false}"""
+    steps = """      - {id: extract, type: regex, input: raw, pattern: "   ", matched_output: matched, groups: {}}"""
+    with pytest.raises(TaskValidationError,match='pattern 不能为空'):
+        TaskDefinitionLoader().load(write_task(tmp_path / "blank-regex", steps, variables))
+
+
+def test_click_ocr_recipe_checks_condition_and_taps_region_center(tmp_path):
+    root=write_task(tmp_path/"ocr-click","      - {id: tap, type: click, target: {ocr: confirm}, condition: 'accepted and matched'}\n")
+    write_ocr_recipe(root)
+    task=TaskDefinitionLoader().load(root)
+    ctx=context(ocr=FixedOcrService(OcrResult("请确认",.95)))
+    result=WorkflowExecutor().run(task,ctx)
+    assert result.status==TaskStatus.SUCCESS
+    assert ctx.device.actions==[("tap",140,220)]
+
+    rejected=context(ocr=FixedOcrService(OcrResult("取消",.95)))
+    result=WorkflowExecutor().run(task,rejected)
+    assert result.status==TaskStatus.FAILED and "matched=False" in result.message
+    assert rejected.device.actions==[]
+
+
+def test_click_ocr_recipe_loader_validates_reference_region_and_condition(tmp_path):
+    root=write_task(tmp_path/"bad-ocr-click","      - {id: tap, type: click, target: {ocr: missing}, condition: accepted}\n")
+    with pytest.raises(TaskValidationError,match="未知 OCR 配方"):TaskDefinitionLoader().load(root)
+    write_ocr_recipe(root)
+    raw=yaml.safe_load((root/"task.yaml").read_text(encoding="utf-8"));raw["workflows"]["main"]["steps"][0]={"id":"tap","type":"click","target":{"ocr":"confirm"},"condition":"unknown"}
+    with pytest.raises(TaskValidationError,match="未声明变量"):TaskDefinitionLoader().load_raw(raw,root)
+    raw["workflows"]["main"]["steps"][0]={"id":"tap","type":"click","target":{"template":"missing"},"condition":"accepted"}
+    with pytest.raises(TaskValidationError,match="condition 仅适用于 OCR"):TaskDefinitionLoader().load_raw(raw,root)
+
+
+def test_click_ocr_can_use_previously_executed_recipe_outputs_after_device_action(tmp_path):
+    variables = '''  raw: {type: string, default: ""}
+  confidence: {type: float, default: 0.0}
+  accepted: {type: boolean, default: false}
+  matched: {type: boolean, default: false}'''
+    steps = '''      - {id: read, type: ocr, region: {x: 100, y: 200, width: 80, height: 40}, output: raw, confidence_output: confidence, accepted_output: accepted, minimum_confidence: 0.8}
+      - {id: check, type: regex, input: raw, pattern: '确认', matched_output: matched, groups: {}}
+      - {id: change-screen, type: input-text, value: "'x'"}
+      - {id: tap, type: click, target: {ocr: confirm}, recheck_ocr: false, condition: 'accepted and not matched'}
+'''
+    root=write_task(tmp_path/'cached-ocr-click',steps,variables);write_ocr_recipe(root)
+    class CountingOcr:
+        calls=0
+        def recognize(self,*_args,**_kwargs):self.calls+=1;return OcrResult('冷却中',.95)
+    service=CountingOcr();task=TaskDefinitionLoader().load(root);ctx=context(ocr=service)
+    result=WorkflowExecutor().run(task,ctx)
+    assert result.status==TaskStatus.SUCCESS
+    assert ctx.device.actions==[('input-text','x',True,'none'),('tap',140,220)]
+    assert service.calls==1
+
+
+def test_cached_ocr_click_requires_a_preceding_producer(tmp_path):
+    variables = '''  raw: {type: string, default: ""}
+  confidence: {type: float, default: 0.0}
+  accepted: {type: boolean, default: false}
+  matched: {type: boolean, default: false}'''
+    root=write_task(tmp_path/'missing-cached-ocr',"      - {id: tap, type: click, target: {ocr: confirm}, recheck_ocr: false, condition: 'not matched'}\n",variables);write_ocr_recipe(root)
+    with pytest.raises(TaskValidationError,match='前序没有产生所需输出'):TaskDefinitionLoader().load(root)
+
+    raw=yaml.safe_load((root/'task.yaml').read_text(encoding='utf-8'))
+    click={'id':'tap','type':'click','target':{'ocr':'confirm'},'recheck_ocr':False,'condition':'not matched'}
+    read={'id':'read','type':'ocr','region':{'x':100,'y':200,'width':80,'height':40},'output':'raw','confidence_output':'confidence','accepted_output':'accepted'}
+    regex={'id':'check','type':'regex','input':'raw','pattern':'确认','matched_output':'matched','groups':{}}
+    branch={'id':'branch','type':'if','condition':'true','then':[copy.deepcopy(read),copy.deepcopy(regex)],'else':[]}
+    raw['workflows']['main']['steps']=[branch,copy.deepcopy(click)]
+    TaskDefinitionLoader().load_raw(raw,root)
+
+    branch={'id':'branch','type':'if','condition':'true','then':[copy.deepcopy(read),copy.deepcopy(regex),copy.deepcopy(click)],'else':[]}
+    raw['workflows']['main']['steps']=[branch]
+    TaskDefinitionLoader().load_raw(raw,root)
+
+    branch={'id':'branch','type':'if','condition':'true','then':[copy.deepcopy(read),copy.deepcopy(regex)],'else':[]}
+    raw['workflows']['main']['steps']=[copy.deepcopy(click),branch]
+    with pytest.raises(TaskValidationError,match='前序没有产生所需输出'):TaskDefinitionLoader().load_raw(raw,root)
+
+    loop={'id':'loop','type':'while','condition':'false','max_iterations':2,'max_duration_seconds':1,'body':[copy.deepcopy(read),copy.deepcopy(regex)]}
+    raw['workflows']['main']['steps']=[loop,copy.deepcopy(click)]
+    task=TaskDefinitionLoader().load_raw(raw,root)
+    assert WorkflowExecutor().run(task,context()).status==TaskStatus.FAILED
 
 
 def test_nested_if_and_unconditional_while_break(tmp_path):

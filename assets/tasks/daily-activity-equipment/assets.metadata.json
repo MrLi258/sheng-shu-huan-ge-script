@@ -1,0 +1,30 @@
+{
+  "actions/purchase-entry.png": {
+    "kind": "task-template",
+    "name": "purchase-entry"
+  },
+  "actions/continue-chal.png": {
+    "kind": "task-template",
+    "name": "继续挑战"
+  },
+  "states/over-popup.png": {
+    "kind": "task-template",
+    "name": "结束弹窗"
+  },
+  "states/daily-dung.png": {
+    "kind": "task-template",
+    "name": "daily-dung"
+  },
+  "states/daily-dung-sel.png": {
+    "kind": "task-template",
+    "name": "daily-dung-sel"
+  },
+  "actions/dailly-dung-adv.png": {
+    "kind": "task-template",
+    "name": "dailly-dung-adv"
+  },
+  "states/dailly-dung-adv-sel.png": {
+    "kind": "task-template",
+    "name": "dailly-dung-adv-sel"
+  }
+}

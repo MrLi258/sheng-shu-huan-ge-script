@@ -1,0 +1,26 @@
+schema_version: 2
+id: smelt-up-popup
+name: 熔炼升级处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  outside-close:
+    file: actions/outside-close.png
+    threshold: 0.8
+    region:
+      x: 263
+      y: 1003
+      width: 201
+      height: 55
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: outside-close
+    - id: sleep
+      type: sleep
+      seconds: 1

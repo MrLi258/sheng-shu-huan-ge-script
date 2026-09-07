@@ -154,7 +154,7 @@ test('Popup 自包含素材、ANY/ALL 设置与共享工作流调试入口',asyn
   await expect(page.getByLabel('文档类型')).toHaveValue('popup');
   await page.getByText('弹窗设置',{exact:true}).click();
   await page.getByLabel('Popup Anchor 命中规则').selectOption('any');
-  await page.getByLabel('处理工作流').selectOption('main');
+  await page.getByLabel('处理工作流').fill('main');
   await page.locator('#popup-settings .anchor-card input').check();
   await page.getByRole('button',{name:'预览弹窗设置'}).click();await page.getByRole('button',{name:'确认保存弹窗设置'}).click();
   await page.getByRole('button',{name:'任务与素材'}).click();await page.getByRole('button',{name:'采集素材'}).click();

@@ -65,7 +65,7 @@ class Scheduler:
         self._running_definition=definition
         try:
             result=self._run(definition.task,None,'random',definition.priority)
-            self._routine_silent(definition)
+            self._routine_silent(definition, allow_complete=result.status != TaskStatus.SKIPPED)
             return result
         finally:self._running_definition=None
 
@@ -80,10 +80,11 @@ class Scheduler:
                 self._run_random(found);return True
         return False
 
-    def _routine_silent(self,definition):
+    def _routine_silent(self,definition,allow_complete=True):
         current=self.state.get(definition.task)
         if current and current.status==RuntimeTaskStatus.COMPLETED:return True
-        outcome=self.complete(definition) if definition.complete_when else False
+        if current and current.status==RuntimeTaskStatus.SKIPPED:allow_complete=False
+        outcome=self.complete(definition) if definition.complete_when and allow_complete else False
         if outcome is True:
             self.state.update(definition.task,at=self.clock.now(),priority=getattr(definition,'priority',0),complete_when=definition.complete_when,status=RuntimeTaskStatus.COMPLETED,silent=True,completion_reason='complete_when 已满足',completion_source='condition',next_eligible_at=None,last_error='');return True
         reason='等待 static 变量初始化' if outcome is None else ''
@@ -100,7 +101,7 @@ class Scheduler:
         self.arbiter.begin_handling()
         try:result=self._run(definition.task,deadline,'scheduled',definition.priority)
         finally:self._running_schedule=None;self._running_definition=None;self.arbiter.end_handling()
-        outcome=self.complete(definition) if definition.complete_when and result.status not in {TaskStatus.TIMEOUT,TaskStatus.PREEMPTED,TaskStatus.CANCELLED} else False
+        outcome=self.complete(definition) if definition.complete_when and result.status not in {TaskStatus.TIMEOUT,TaskStatus.PREEMPTED,TaskStatus.CANCELLED,TaskStatus.SKIPPED} else False
         if result.status==TaskStatus.COMPLETED or outcome is True:
             self._daily_completed[definition.id]=today;reason='return completed' if result.status==TaskStatus.COMPLETED else '当日 complete_when 已满足'
             self.state.update(definition.task,at=self.clock.now(),status=RuntimeTaskStatus.COMPLETED,silent=True,complete_when=definition.complete_when,completion_reason=reason,completion_source='workflow-return' if result.status==TaskStatus.COMPLETED else 'condition',last_error='')
@@ -140,7 +141,7 @@ class Scheduler:
             self._running_definition=definition
             try:self._run(task_id,None,'routine',definition.priority)
             finally:self._running_definition=None
-            self._routine_silent(definition);return True
+            self._routine_silent(definition, allow_complete=self.state.get(definition.task).status != RuntimeTaskStatus.SKIPPED);return True
         routine=sorted((item for item in self.profile.routine if item.enabled and not self._routine_silent(item)),key=lambda item:(-item.priority,item.task))
         if routine and all(item.task in self._round_seen for item in routine):
             if self.profile.mode=='once':self._stop.set();return False
@@ -152,7 +153,7 @@ class Scheduler:
             self._round_seen.add(definition.task);self._running_definition=definition
             try:self._run(definition.task,None,'routine',definition.priority)
             finally:self._running_definition=None
-            self._routine_silent(definition);return True
+            self._routine_silent(definition, allow_complete=self.state.get(definition.task).status != RuntimeTaskStatus.SKIPPED);return True
         if not routine and self.profile.mode=='once':self._stop.set()
         return False
 

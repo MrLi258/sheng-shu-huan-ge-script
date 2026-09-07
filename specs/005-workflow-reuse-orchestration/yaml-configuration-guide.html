@@ -312,7 +312,7 @@ anchors:
 <tr><td>ocr</td><td>output、confidence_output、accepted_output</td><td>截图并输出原文 string、置信度 float、是否达到 minimum_confidence 的 boolean。region 可选。</td></tr>
 <tr><td>regex</td><td>input、pattern、matched_output、groups</td><td>对字符串执行正则；捕获值或 default 写入 string 变量。</td></tr>
 <tr><td>match</td><td>target.template、output</td><td>截图匹配并写入 match 或 match-list 变量。</td></tr>
-<tr><td>click</td><td>target.template 或 target.variable</td><td>点击模板中心或 point 变量。</td></tr>
+<tr><td>click</td><td>target.template、target.ocr 或 target.variable</td><td>点击模板中心、OCR 配方固定区域中心或 point 变量。</td></tr>
 <tr><td>swipe</td><td>start、end</td><td>固定像素坐标滑动；duration_ms 默认 500。</td></tr>
 <tr><td>sleep</td><td>seconds</td><td>可中断等待；不截图、不验证页面。</td></tr>
 <tr><td>assert</td><td>condition</td><td>条件为 false 时失败；message 可自定义错误。</td></tr>
@@ -464,7 +464,7 @@ uv run shengshu-bot run open-boss --mode confirm</pre>
 <tr><td>parent</td><td>根场景否，子场景是</td><td>填写父场景的完整 ID。父场景必须存在，不能形成循环，最大层级为 16。</td></tr>
 <tr><td>anchors</td><td>是</td><td>非空列表。一个场景的全部 anchor 都匹配成功，该场景才命中。</td></tr>
 <tr><td>anchors[].file</td><td>是</td><td>相对于当前 scene.yaml 所在目录的 PNG 文件。</td></tr>
-<tr><td>anchors[].threshold</td><td>否</td><td>模板置信度阈值，省略时为 0.86。</td></tr>
+<tr><td>anchors[].threshold</td><td>否</td><td>模板置信度阈值，省略时为 0.86（采集新素材的默认值为 0.97）。</td></tr>
 <tr><td>anchors[].region</td><td>否</td><td>像素搜索区域。省略时在 720×1280 全图搜索。</td></tr>
 <tr><td>return_workflow</td><td>否</td><td>返回主页工作流名称；从当前场景目录相邻的 workflows.yaml 中查找。</td></tr>
 </tbody>
@@ -742,18 +742,23 @@ context.scene_matcher = SceneRecognizer(
     selection: {order: top-to-bottom}
   output: boss_entry_matches</pre>
 <p>target.template 引用顶层 templates。执行器调用 VisionEngine.find_all()，再按 confidence-desc、top-to-bottom、bottom-to-top、left-to-right 或 right-to-left 排序。output 声明为 match 时保存第一项或 null，声明为 match-list 时保存全部结果。</p>
-<p class="warn">当前 click 的变量目标只接受 point，不能直接点击 match/match-list。直接点击模板请用 click.target.template；复杂定位应由视觉 call 返回 point。</p>
+<p class="warn">click 的变量目标可引用 point 或 match；match 点击候选中心，并保留源 Template 的点击偏移。match-list 必须先用遍历候选或受限下标取得单个 match。</p>
 <h3>8.5 click：执行一次点击</h3>
+<p>属性面板先选择互斥的 Template、OCR 或坐标变量类型，再显示对应参数。资源 ID 使用可输入组合框：右侧箭头列出当前文档候选，也可手工键入已有 ID；未知引用不能保存。</p>
 <pre>- id: click-second-entry
   type: click
   target:
     template: boss-entry
-    selection: {order: left-to-right, index: 1}
+    selection: {selection: {order: left-to-right, index: 1}}
 - id: click-signin-point
   type: click
-  target: {variable: signin_point}</pre>
-<p>模板方式重新截图、匹配、排序并选择 index；index 从 0 开始，默认 0，越界失败。变量方式仅接受带当前截图版本的 point，设备动作或中断后旧 point 失效。点击前检查任务级和全局禁区。</p>
-<p>dry-run 只定位；confirm 显示坐标并询问；execute 调用 AndroidDevice.tap()。当前 confirm 在确认前定位，输入 y 后不会再次定位，因此确认期间不要改变页面。真实点击后旧截图和视觉坐标失效。</p>
+  target: {variable: signin_point}
+- id: click-ocr-confirm
+  type: click
+  target: {ocr: failure-confirm}
+  condition: accepted and matched</pre>
+<p>模板方式重新截图、匹配、排序并选择 index；变量方式接受当前截图版本的 point 或 match。OCR 配方必须配置固定 region，点击位置始终是该 region 中心。<code>recheck_ocr</code> 默认 true：点击前重新执行 OCR 和 Regex，condition 使用临时 accepted、matched。设为 false 时不截图、不重新 OCR，condition 改用当前作用域中该配方的真实输出变量；变量默认值不算执行结果，Click 前方必须存在相应 OCR/Regex 生产节点。生产节点可以位于前序循环或条件分支中，是否实际执行由运行时核对。已经取得的信息变量不会因后续页面变化失效，但不会跨工作流调用或下一次运行共享。</p>
+<p>dry-run 完成定位和 OCR 条件校验但不点击；confirm 显示坐标并询问，确认后重新识别，条件仍成立才点击；execute 直接调用 AndroidDevice.tap()。点击前检查禁区，真实点击后旧截图和视觉坐标失效。OCR 条件不成立时节点失败并报告文字、置信度和条件状态；需要跳过时请使用 OCR、Regex、if 和普通 click 组合。</p>
 <h3>8.6 swipe：执行一次滑动</h3>
 <pre>- id: scroll-boss-list
   type: swipe
@@ -937,10 +942,10 @@ def locate_current_signin_cell(context, inputs):
             value: {status: waiting, retry_after_seconds: '600', message: 体力不足}</pre>
 <p>这个组合让 assert 只判断、click 只点击、wait-until 只验证、ocr 只读原文、regex 只提取字符串、set 只转换赋值、if 只分支、return 只报告结果。任何失败都能定位到具体节点 ID。</p>
 </section>
-<section id="visual-editor"><h2>Spec 04：可视化编辑器与 YAML 参数一一对应</h2><p>工作台的节点属性面板由后端 <code>NodeTypeRegistry</code> 动态生成。执行器支持的每一个字段都必须在属性面板显示：中文名称、YAML 字段名、当前值、必填/可选、有效默认值、类型、范围和说明。</p><p>可选参数选择“使用默认值”时，YAML 可以省略该键，但界面仍显示运行时采用的默认值。例如 <code>wait-until.timeout_seconds</code> 默认 10，<code>poll_interval_seconds</code> 默认 0.5，<code>swipe.duration_ms</code> 默认 500。</p><pre>uv run shengshu-bot workbench --task daily-activity-exp</pre><p>画布只编辑业务语义并生成 task.yaml；task.workflow.json 只保存位置、折叠和视口。保存依次经过正式 Loader 校验、差异确认、历史备份和原子替换。详细操作见 <a href="workbench-user-guide.html#editor">可视化编辑器指南</a>。</p></section><section id="descriptor-reference"><h2>当前完整节点参数注册表</h2><p>以下内容与当前 <code>NodeTypeRegistry</code> 一一核对；表达式、变量、素材和跨字段规则仍须通过正式 Loader 校验。</p><article id="descriptor-set"><h3>变量赋值 · set</h3><p>计算表达式并写入变量；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>variable</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>接收表达式结果的已声明变量，赋值必须与变量类型一致。 </td></tr><tr><td><code>value</code></td><td>expression</td><td>必填</td><td>无固定默认</td><td>set 使用 DSL 表达式；return 使用结构化任务结果。 </td></tr></table><h4>具体示例</h4><pre>id: example-set
+<section id="visual-editor"><h2>Spec 04：可视化编辑器与 YAML 参数一一对应</h2><p>工作流名称使用 kebab-case，只允许小写字母、数字和连字符。工作台在新增和重命名前立即校验；非 <code>main</code> 工作流可直接重命名或删除，重命名会同步当前文档的本地 <code>call-workflow</code>，仍被引用时禁止删除，<code>main</code> 不能重命名或删除。</p><p>工作台的节点属性面板由后端 <code>NodeTypeRegistry</code> 动态生成。执行器支持的每一个字段都必须在属性面板显示：中文名称、YAML 字段名、当前值、必填/可选、有效默认值、类型、范围和说明。</p><p>可选参数选择“使用默认值”时，YAML 可以省略该键，但界面仍显示运行时采用的默认值。例如 <code>wait-until.timeout_seconds</code> 默认 10，<code>poll_interval_seconds</code> 默认 0.5，<code>swipe.duration_ms</code> 默认 500。</p><pre>uv run shengshu-bot workbench --task daily-activity-exp</pre><p>画布只编辑业务语义并生成 task.yaml；task.workflow.json 只保存位置、折叠和视口。保存依次经过正式 Loader 校验、差异确认、历史备份和原子替换。详细操作见 <a href="workbench-user-guide.html#editor">可视化编辑器指南</a>。</p></section><section id="descriptor-reference"><h2>当前完整节点参数注册表</h2><p>以下内容与当前 <code>NodeTypeRegistry</code> 一一核对；表达式、变量、素材和跨字段规则仍须通过正式 Loader 校验。</p><article id="descriptor-set"><h3>变量赋值 · set</h3><p>计算表达式并写入变量；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>variable</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>接收表达式结果的已声明变量，赋值必须与变量类型一致。 </td></tr><tr><td><code>value</code></td><td>expression</td><td>必填</td><td>无固定默认</td><td>set 使用 DSL 表达式；return 使用结构化任务结果。 </td></tr></table><h4>具体示例</h4><pre>id: example-set
 type: set
 variable: remaining
-value: int(remaining_text)</pre></article><article id="descriptor-ocr"><h3>OCR识别 · ocr</h3><p>输出原文、置信度和阈值状态；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>region</code></td><td>region</td><td>可选</td><td>null</td><td>省略为全图 子字段：<code>{&quot;x&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;required&quot;:true,&quot;minimum&quot;:0,&quot;maximum&quot;:719,&quot;description&quot;:&quot;横坐标（像素）&quot;},&quot;y&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;required&quot;:true,&quot;minimum&quot;:0,&quot;maximum&quot;:1279,&quot;description&quot;:&quot;纵坐标（像素）&quot;},&quot;width&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;required&quot;:true,&quot;minimum&quot;:1,&quot;maximum&quot;:720,&quot;description&quot;:&quot;搜索宽度（像素）&quot;},&quot;height&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;required&quot;:true,&quot;minimum&quot;:1,&quot;maximum&quot;:1280,&quot;description&quot;:&quot;搜索高度（像素），整体不能越界&quot;}}</code>；嵌套路径：region.x、region.y、region.width、region.height</td></tr><tr><td><code>output</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>输出变量必须预声明，类型需与当前节点输出一致。 </td></tr><tr><td><code>confidence_output</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>保存 OCR 最低置信度，float 类型。 </td></tr><tr><td><code>accepted_output</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>保存 OCR 是否达到 minimum_confidence，boolean 类型。 </td></tr><tr><td><code>minimum_confidence</code></td><td>float</td><td>可选</td><td>0.8</td><td>0 到 1；低于阈值仍保留 OCR 原文，由后续 if 决策。 最小：0；最大：1</td></tr><tr><td><code>preprocess</code></td><td>ocr-preprocess</td><td>可选</td><td>{}</td><td>图像预处理，不改变原截图坐标；省略时灰度、2倍缩放、无二值化、不反色。 子字段：<code>{&quot;grayscale&quot;:{&quot;type&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;description&quot;:&quot;转灰度&quot;},&quot;scale&quot;:{&quot;type&quot;:&quot;float&quot;,&quot;default&quot;:2,&quot;minimum&quot;:0.01,&quot;maximum&quot;:16,&quot;description&quot;:&quot;缩放倍率&quot;},&quot;threshold&quot;:{&quot;type&quot;:&quot;ocr-threshold&quot;,&quot;default&quot;:null,&quot;description&quot;:&quot;留空/none、otsu 或0至255整数&quot;},&quot;invert&quot;:{&quot;type&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;description&quot;:&quot;反色&quot;}}</code>；嵌套路径：preprocess.grayscale、preprocess.scale、preprocess.threshold、preprocess.invert</td></tr></table><h4>具体示例</h4><pre>id: example-ocr
+value: int(remaining_text)</pre></article><article id="descriptor-ocr"><h3>OCR识别 · ocr</h3><p>输出原文、置信度和阈值状态；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>region</code></td><td>region</td><td>可选</td><td>null</td><td>省略为全图 子字段：<code>{&quot;x&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;required&quot;:true,&quot;minimum&quot;:0,&quot;maximum&quot;:719,&quot;description&quot;:&quot;横坐标（像素）&quot;},&quot;y&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;required&quot;:true,&quot;minimum&quot;:0,&quot;maximum&quot;:1279,&quot;description&quot;:&quot;纵坐标（像素）&quot;},&quot;width&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;required&quot;:true,&quot;minimum&quot;:1,&quot;maximum&quot;:720,&quot;description&quot;:&quot;搜索宽度（像素）&quot;},&quot;height&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;required&quot;:true,&quot;minimum&quot;:1,&quot;maximum&quot;:1280,&quot;description&quot;:&quot;搜索高度（像素），整体不能越界&quot;}}</code>；嵌套路径：region.x、region.y、region.width、region.height</td></tr><tr><td><code>output</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>输出变量必须预声明，类型需与当前节点输出一致。 </td></tr><tr><td><code>confidence_output</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>保存 OCR 最低置信度，float 类型。 </td></tr><tr><td><code>accepted_output</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>保存 OCR 是否达到 minimum_confidence，boolean 类型。 </td></tr><tr><td><code>minimum_confidence</code></td><td>float</td><td>可选</td><td>0.8</td><td>0 到 1；低于阈值仍保留 OCR 原文，由后续 if 决策。 最小：0；最大：1</td></tr><tr><td><code>preprocess</code></td><td>ocr-preprocess</td><td>可选</td><td>{}</td><td>图像预处理，不改变原截图坐标；省略时灰度、2倍缩放、无二值化、不反色；颜色过滤默认关闭。 子字段：<code>{&quot;grayscale&quot;:{&quot;type&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;description&quot;:&quot;转灰度&quot;},&quot;scale&quot;:{&quot;type&quot;:&quot;float&quot;,&quot;default&quot;:2,&quot;minimum&quot;:0.01,&quot;maximum&quot;:16,&quot;description&quot;:&quot;缩放倍率&quot;},&quot;threshold&quot;:{&quot;type&quot;:&quot;ocr-threshold&quot;,&quot;default&quot;:null,&quot;description&quot;:&quot;留空/none、otsu 或0至255整数&quot;},&quot;invert&quot;:{&quot;type&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;description&quot;:&quot;反色&quot;}}</code>；嵌套路径：preprocess.grayscale、preprocess.scale、preprocess.threshold、preprocess.invert、preprocess.color_filter、preprocess.color_filter.enabled、preprocess.color_filter.r、preprocess.color_filter.g、preprocess.color_filter.b、preprocess.color_filter.tolerance、preprocess.color_filter.tolerance_r、preprocess.color_filter.tolerance_g、preprocess.color_filter.tolerance_b</td></tr></table><h4>具体示例</h4><pre>id: example-ocr
 type: ocr
 region:
   x: 250
@@ -957,12 +962,13 @@ matched_output: matched
 groups:
   remaining:
     output: remaining_text
-    default: &#x27;0&#x27;</pre></article><article id="descriptor-match"><h3>模板查找 · match</h3><p>查找一个或多个模板结果；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>target</code></td><td>target</td><td>必填</td><td>无固定默认</td><td>模板或 point 变量；所有嵌套参数见 schema 子字段：<code>{&quot;template&quot;:{&quot;type&quot;:&quot;template&quot;,&quot;required&quot;:true,&quot;description&quot;:&quot;任务 templates 中的模板 ID&quot;},&quot;selection.order&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;default&quot;:&quot;confidence-desc&quot;,&quot;choices&quot;:[&quot;confidence-desc&quot;,&quot;top-to-bottom&quot;,&quot;bottom-to-top&quot;,&quot;left-to-right&quot;,&quot;right-to-left&quot;],&quot;description&quot;:&quot;多结果排序；match-list 返回全部排序结果&quot;},&quot;selection.index&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;default&quot;:0,&quot;minimum&quot;:0,&quot;description&quot;:&quot;从0开始的点击索引；match-list 不截取&quot;}}</code>；嵌套路径：target.template、target.selection.order、target.selection.index</td></tr><tr><td><code>output</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>输出变量必须预声明，类型需与当前节点输出一致。 </td></tr></table><h4>具体示例</h4><pre>id: example-match
+    default: &#x27;0&#x27;</pre></article><article id="descriptor-match"><h3>模板查找 · match</h3><p>查找一个或多个模板结果；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>target</code></td><td>target</td><td>必填</td><td>无固定默认</td><td>Template、OCR 配方、point 或 Match 变量；所有嵌套参数见 schema 子字段：<code>{&quot;template&quot;:{&quot;type&quot;:&quot;template&quot;,&quot;required&quot;:true,&quot;description&quot;:&quot;任务 templates 中的模板 ID&quot;},&quot;selection.order&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;default&quot;:&quot;confidence-desc&quot;,&quot;choices&quot;:[&quot;confidence-desc&quot;,&quot;top-to-bottom&quot;,&quot;bottom-to-top&quot;,&quot;left-to-right&quot;,&quot;right-to-left&quot;],&quot;description&quot;:&quot;多结果排序；match-list 返回全部排序结果&quot;},&quot;selection.index&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;default&quot;:0,&quot;minimum&quot;:0,&quot;description&quot;:&quot;从0开始的点击索引；match-list 不截取&quot;}}</code>；嵌套路径：target.template、target.selection.order、target.selection.index</td></tr><tr><td><code>output</code></td><td>variable</td><td>必填</td><td>无固定默认</td><td>输出变量必须预声明，类型需与当前节点输出一致。 </td></tr></table><h4>具体示例</h4><pre>id: example-match
 type: match
 target:
   template: entry
-output: candidates</pre></article><article id="descriptor-click"><h3>点击 · click</h3><p>定位模板或 point 变量并点击；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>target</code></td><td>target</td><td>必填</td><td>无固定默认</td><td>模板或 point 变量；所有嵌套参数见 schema 子字段：<code>{&quot;template&quot;:{&quot;type&quot;:&quot;template&quot;,&quot;required&quot;:false,&quot;description&quot;:&quot;任务 templates 中的模板 ID&quot;},&quot;selection.order&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;default&quot;:&quot;confidence-desc&quot;,&quot;choices&quot;:[&quot;confidence-desc&quot;,&quot;top-to-bottom&quot;,&quot;bottom-to-top&quot;,&quot;left-to-right&quot;,&quot;right-to-left&quot;],&quot;description&quot;:&quot;多结果排序；match-list 返回全部排序结果&quot;},&quot;selection.index&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;default&quot;:0,&quot;minimum&quot;:0,&quot;description&quot;:&quot;从0开始的点击索引；match-list 不截取&quot;},&quot;variable&quot;:{&quot;type&quot;:&quot;variable&quot;,&quot;variable_types&quot;:[&quot;point&quot;],&quot;description&quot;:&quot;point 变量，与 template 二选一；截图版本过期时拒绝点击&quot;}}</code>；嵌套路径：target.template、target.selection.order、target.selection.index、target.variable</td></tr></table><h4>具体示例</h4><pre>id: example-click
+output: candidates</pre></article><article id="descriptor-click"><h3>点击 · click</h3><p>定位模板、OCR 配方区域、point 或 Match 变量并点击；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>target</code></td><td>target</td><td>必填</td><td>无固定默认</td><td>Template、OCR 配方、point 或 Match 变量；所有嵌套参数见 schema 子字段：<code>{&quot;template&quot;:{&quot;type&quot;:&quot;template&quot;,&quot;required&quot;:false,&quot;description&quot;:&quot;任务 templates 中的模板 ID&quot;},&quot;selection.order&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;default&quot;:&quot;confidence-desc&quot;,&quot;choices&quot;:[&quot;confidence-desc&quot;,&quot;top-to-bottom&quot;,&quot;bottom-to-top&quot;,&quot;left-to-right&quot;,&quot;right-to-left&quot;],&quot;description&quot;:&quot;多结果排序；match-list 返回全部排序结果&quot;},&quot;selection.index&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;default&quot;:0,&quot;minimum&quot;:0,&quot;description&quot;:&quot;从0开始的点击索引；match-list 不截取&quot;},&quot;ocr&quot;:{&quot;type&quot;:&quot;ocr-recipe&quot;,&quot;description&quot;:&quot;当前文档 OCR 配方 ID；点击固定识别区域中心&quot;},&quot;variable&quot;:{&quot;type&quot;:&quot;variable&quot;,&quot;variable_types&quot;:[&quot;point&quot;,&quot;match&quot;],&quot;description&quot;:&quot;point 或 Match 变量，与 template、ocr 三选一；Match 可按 candidate_validation 复验、重新定位或直接使用&quot;}}</code>；嵌套路径：target.template、target.ocr、target.selection.order、target.selection.index、target.variable</td></tr><tr><td><code>recheck_ocr</code></td><td>boolean</td><td>可选</td><td>true</td><td>仅 OCR 目标使用。true 时点击前重新 OCR；false 时使用本次工作流调用内已经写入的配方输出变量。</td></tr><tr><td><code>condition</code></td><td>ocr-condition</td><td>可选</td><td>accepted and matched</td><td>重检开启时引用临时 accepted/matched；关闭时必须引用所选配方至少一个真实输出变量并返回 boolean。</td></tr></table><h4>具体示例</h4><pre>id: example-click
 type: click
+condition: accepted and matched
 target:
   template: entry
   selection:
@@ -991,8 +997,8 @@ else: []</pre></article><article id="descriptor-while"><h3>条件循环 · while
 type: while
 max_iterations: 60
 max_duration_seconds: 900
-body: []</pre></article><article id="descriptor-break"><h3>退出循环 · break</h3><p>退出最近 while；作用域：loop；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr></table><h4>具体示例</h4><pre>id: example-break
-type: break</pre></article><article id="descriptor-continue"><h3>继续循环 · continue</h3><p>继续最近 while；作用域：loop；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr></table><h4>具体示例</h4><pre>id: example-continue
+body: []</pre></article><article id="descriptor-break"><h3>退出循环 · break</h3><p>退出最近的 while 或 for-each-match；作用域：loop；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr></table><h4>具体示例</h4><pre>id: example-break
+type: break</pre></article><article id="descriptor-continue"><h3>继续循环 · continue</h3><p>继续最近的 while 或 for-each-match；作用域：loop；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr></table><h4>具体示例</h4><pre>id: example-continue
 type: continue</pre></article><article id="descriptor-call-workflow"><h3>调用工作流 · call-workflow</h3><p>调用本地或跨任务工作流；每次调用使用独立变量作用域；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>task</code></td><td>string</td><td>可选</td><td>无固定默认</td><td>省略为当前任务 </td></tr><tr><td><code>workflow</code></td><td>workflow</td><td>必填</td><td>无固定默认</td><td>当前任务内命名工作流，不允许递归调用。 </td></tr><tr><td><code>inputs</code></td><td>expression-map</td><td>可选</td><td>{}</td><td>函数输入名对应 DSL 表达式。 </td></tr><tr><td><code>outputs</code></td><td>variable-map</td><td>可选</td><td>{}</td><td>函数输出名对应当前作用域内已声明且类型兼容的变量。 </td></tr></table><h4>具体示例</h4><pre>id: example-call-workflow
 type: call-workflow
 workflow: recover-home</pre></article><article id="descriptor-call"><h3>视觉扩展 · call</h3><p>调用注册的只读视觉函数；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>function</code></td><td>vision-function</td><td>必填</td><td>无固定默认</td><td>当前任务已注册的只读视觉函数 ID，不接受模块路径或代码。 </td></tr><tr><td><code>inputs</code></td><td>expression-map</td><td>可选</td><td>{}</td><td>函数输入名对应 DSL 表达式。 </td></tr><tr><td><code>outputs</code></td><td>variable-map</td><td>可选</td><td>{}</td><td>函数输出名对应当前作用域内已声明且类型兼容的变量。 </td></tr></table><h4>具体示例</h4><pre>id: example-call
@@ -1067,8 +1073,120 @@ duration_ms: 500</pre>
 <p>节点运行只使用上面的动作参数，不读取 swipes/scroll-up.yaml。编辑器布局的 nodes.scroll-dungeon-list.swipe_source 记录 file: swipes/scroll-up.yaml 与 version（这组动作参数规范化 JSON 的 SHA-256）；它不属于执行 YAML。手调节点不会改素材；重新应用素材可一次撤销，并保留节点 ID、备注和其他字段。</p>
 <h3>保存与保护</h3><p>有来源关联的素材禁止原地改参数或删除，使用另存后主动替换。修改未关联素材参数会清除旧测试摘要；改名称不影响执行。ID 改名不移动物理文件，来源使用稳定路径，因而无需改写节点参数。另存创建独立背景和预设文件；同参数的已确认测试摘要可以保留，旧素材不变。工作台保存有版本检查、引用检查、共享写锁和失败回滚。</p>
 <h3>录屏与验收限制</h3><p>FFmpeg 使用 PATH 或 SHENGSHU_FFMPEG 配置。独立 Android screenrecord H.264 通道并行于滑动动作，实时帧和回放都来自解码图像；回放使用电脑接收帧的时间，不保证 Android 精确时间或无丢帧。录像在内存临时保留（最多 8 会话 / 单会话 80 MB、1800 帧 / 约 10 分钟过期），不写入素材文件。缺少中间画面、明显缺口或录制失败不能确认完整测试；设备静止画面不出帧也可能触发保守失败。真实设备测试需用户明确点击确认，不自动复原或重试。</p>
-<p><a href="workbench-user-guide.html#capture-swipe">查看截图、字段解释与完整使用示例</a></p></section></main>
+<p><a href="workbench-user-guide.html#capture-swipe">查看截图、字段解释与完整使用示例</a></p></section><section id="ocr-color-yaml"><h2>OCR RGB 颜色过滤</h2><pre>preprocess:
+  grayscale: true
+  scale: 2
+  threshold: otsu
+  invert: false
+  color_filter:
+    enabled: true
+    r: 245
+    g: 220
+    b: 80
+    tolerance: 25
+    tolerance_r: 20
+    tolerance_g: 30
+    tolerance_b: 25</pre><p>颜色过滤默认关闭；启用后只保留接近目标 RGB 的像素。RGB 和容差为 0–255 整数，通道容差省略时继承统一 tolerance。取色器的 1×1、3×3、5×5 采样设置不写入 YAML。</p></section>
+<section id="click-ocr-yaml"><h2>Click 点击 OCR 配方</h2><pre>- id: click-refresh
+  type: click
+  target:
+    ocr: boss-refresh
+  condition: accepted and matched</pre><p>OCR 配方的固定 region 中心是点击位置；accepted 表示置信度达标，matched 表示已配置 Regex 且实际匹配。Regex 为空时 matched=false。Template、OCR 和 point 目标不能同时存在。</p></section><section id="click-ocr-cache-yaml"><h2>复用已经执行的 OCR 结果</h2><pre>- id: read-refresh
+  type: ocr
+  region: {x: 100, y: 200, width: 240, height: 48}
+  output: boss_refresh_raw
+  confidence_output: boss_refresh_confidence
+  accepted_output: boss_refresh_accepted
+- id: match-refresh
+  type: regex
+  input: boss_refresh_raw
+  pattern: '冷却中'
+  matched_output: boss_refresh_matched
+  groups: {}
+- id: click-ready-boss
+  type: click
+  target: {ocr: boss-refresh}
+  recheck_ocr: false
+  condition: boss_refresh_accepted and not boss_refresh_matched</pre><p>关闭重检后，Loader 检查 Click 前方是否存在相应 OCR/Regex 生产节点；前序循环或条件分支中的生产节点允许通过。执行器会继续检查本次调用是否实际成功写出所需输出；Click 后方或完全不存在的生产节点会被拒绝。</p></section><section id="recognize-geometry-yaml"><h2>模板识别页原地更新框选</h2><p>“允许编辑框选”只控制前端交互，不新增 YAML 字段。Template/Anchor 的目标框用于从当前完整截图重新生成原 PNG；持久化配置仍只有既有 <code>templates.&lt;id&gt;.region</code> 或 <code>anchors[].region</code> 搜索区域，全屏搜索时省略 region。OCR 新框继续写入配方的 <code>ocr.region</code>。专用差异预览保持素材 ID、路径和节点引用不变，并在确认后原子提交；普通素材接口不能借此绕过引用保护。</p></section><section id="capture-match-yaml"><h2>素材采集即时 Match</h2><p>采集页面新建模板或锚点默认使用 0.97；OCR minimum_confidence 仍默认 0.80。即时复验只读取截图、template_rect、search_mode、padding、search_rect 和当前 threshold，不写入 YAML；最终清单仍只保存既有 template/anchor 字段。</p></section><section id="match-list-yaml"><h2>多候选 Match 与遍历</h2><pre>variables:
+  boss_candidates: {type: match-list}
+  current_boss: {type: match}
+  boss_index: {type: integer, default: 0}
+workflows:
+  main:
+    steps:
+      - id: find-bosses
+        type: match
+        target:
+          template: boss-slot
+          selection: {order: top-to-bottom}
+        output: boss_candidates
+      - id: inspect-bosses
+        type: for-each-match
+        items: boss_candidates
+        item: current_boss
+        index: boss_index
+        on_missing: fail
+        relocalize_radius_pixels: 24
+        max_iterations: 100
+        max_duration_seconds: 60
+        body:
+          - id: read
+            type: ocr
+            region: {match: current_boss}
+            output: text
+            confidence_output: confidence
+            accepted_output: accepted
+          - id: click
+            type: click
+            target: {variable: current_boss}</pre><p>match-list 保留全部达标候选；selection.index 对它无效。<code>len(boss_candidates)</code>、<code>boss_candidates[0]</code>、<code>boss_candidates[boss_index]</code> 和 <code>boss_candidates[-1]</code> 返回受限值；下标只接受整数或 integer 变量，越界会失败。</p></section><article id="descriptor-for-each-match"><h3>遍历候选 · for-each-match</h3><p>按 Match 列表顺序处理每个候选；作用域：workflow；子画布：body。</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明</th></tr><tr><td><code>items</code></td><td>variable</td><td>必填</td><td>无</td><td>match-list 变量。</td></tr><tr><td><code>item</code></td><td>variable</td><td>必填</td><td>无</td><td>match 变量。</td></tr><tr><td><code>index</code></td><td>variable</td><td>必填</td><td>无</td><td>integer 变量。</td></tr><tr><td><code>on_missing</code></td><td>string</td><td>可选</td><td>fail</td><td>fail 或 skip。</td></tr><tr><td><code>relocalize_radius_pixels</code></td><td>integer</td><td>可选</td><td>24</td><td>0–200。</td></tr><tr><td><code>max_iterations</code></td><td>integer</td><td>必填</td><td>无</td><td>最小 1。</td></tr><tr><td><code>max_duration_seconds</code></td><td>float</td><td>必填</td><td>无</td><td>最小 0.01。</td></tr></table><h4>具体示例</h4><pre>id: inspect-bosses
+type: for-each-match
+items: boss_candidates
+item: current_boss
+index: boss_index
+max_iterations: 100
+max_duration_seconds: 60
+body: []</pre></article>
+<section id="candidate-validation-policy" aria-labelledby="candidate-validation-title"><nav aria-label="策略导航"><a href="#candidate-validation-policy">候选验证</a> · <a href="#node-error-policy">节点失败处理</a> · <a href="#error-boundaries">恢复与事件</a></nav><h2 id="candidate-validation-title">候选验证字段</h2><p>Click、候选 OCR 和候选内二次 Match 支持 <code>candidate_validation</code>，省略默认 <code>recheck</code>。<code>recheck</code> 在原候选矩形使用来源 Template 与阈值复验；<code>relocalize</code> 在原中心附近找同一 Template；<code>none</code> 不额外验证，直接使用候选保存的中心或矩形。<code>candidate_relocalize_radius_pixels</code> 仅用于重新定位，范围 0–200，默认 24。</p><table><tr><th>值</th><th>行为</th></tr><tr><td><code>recheck</code></td><td>缓存截图仍有效时复用已有证明；否则重新截图，只计算原矩形置信度，低于来源阈值产生业务错误。</td></tr><tr><td><code>relocalize</code></td><td>按距离、置信度、坐标稳定排序，选取半径内结果；for-each-match 继续一对一绑定和冻结顺序。</td></tr><tr><td><code>none</code></td><td>Click 直接点击保存坐标；OCR / Match 仍获得其正常执行所需画面，不绕过禁区或 OCR / Template 阈值。</td></tr></table><pre>candidate_validation: relocalize<br>candidate_relocalize_radius_pixels: 32</pre><p><code>screen_revision</code> 只用于判断能否复用当前截图证明与调试诊断，不再单独导致候选过期。验证失败属于节点业务错误，交由 <code>on_error</code> 处理。</p></section>
+<section id="node-error-policy" aria-labelledby="node-error-policy-title"><h2 id="node-error-policy-title">所有节点的 on_error</h2><p>每个节点都可写 <code>on_error</code>，省略等价于 <code>fail</code>。编辑器属性面板始终显示“执行失败后”三选一；非默认值在节点卡片显示失败后跳过节点或任务标记。</p><table><tr><th>字段值</th><th>边界行为</th></tr><tr><td><code>on_error: fail</code></td><td>业务错误向上层结构传播；无处理结构时任务失败。</td></tr><tr><td><code>on_error: skip-node</code></td><td>普通节点跳过自身；if 终止分支；while / for-each-match 结束整个循环；call-workflow 结束本次子工作流调用。</td></tr><tr><td><code>on_error: skip-task</code></td><td>穿透全部分支、循环和调用帧，当前任务结果为 <code>TaskStatus.SKIPPED</code>。</td></tr></table><p>最近的非默认策略优先；子节点已处理的错误不再传给父容器。<code>skip-node</code> 不回滚动作或变量，后续读取未初始化输出仍失败。<code>return</code>、<code>break</code>、<code>continue</code> 是正常控制信号，<code>return.status: failed</code> 仍是显式结果。</p><p>策略只处理可预期业务错误：匹配未命中、候选复验、OCR / Regex / 表达式、等待超时、断言和 <code>fail</code>。Loader/schema 校验错误、取消、调试停止、调度抢占、任务窗口超时、ADB / Popup 基础故障、<code>automation_blocked</code> 和未预期程序错误始终绕过 <code>on_error</code>。</p></section>
+<section id="error-boundaries" aria-labelledby="error-boundaries-title"><h2 id="error-boundaries-title">跳过任务、恢复与事件</h2><p><code>skip-task</code> 只跳过当前执行次数，不标记任务完成；<code>SKIPPED</code> 不参与 <code>complete_when</code> 判定。TaskRunner 仍恢复主页，恢复成功后 Scheduler 继续下一任务；连续模式后续轮次或 <code>round_sequence</code> 可再次执行。主页恢复失败转为安全失败并停止方案，不在未知页面继续。Popup 处理与 Scene 恢复中的 <code>skip-task</code> 按恢复失败处理。</p><p>调试事件保留原始失败节点，并新增 <code>node-error-handled</code>，包含原始节点、处理边界、策略与错误文本；已处理错误显示“失败已跳过”，父容器不重复记录独立失败。</p><p>运行结果标签：已跳过本次。</p></section>
+
+<section id="candidate-yaml-reference"><h2>Match 列表与候选操作（schema v2）</h2><nav aria-label="候选 YAML 节点目录"><a href="#descriptor-match">match</a> · <a href="#descriptor-for-each-match">for-each-match</a> · <a href="#descriptor-ocr">ocr</a> · <a href="#descriptor-click">click</a></nav><p>以下字段以 Loader 为准：OCR 的 <code>region</code> 为固定 <code>x/y/width/height</code> 或唯一的 <code>match</code>；<code>preprocess.color_filter</code> 可包含 <code>enabled</code>、RGB 目标色、统一 <code>tolerance</code> 与独立三通道容差。Match 必须有 <code>target.template</code>，可用 <code>target.within.match</code> 限定搜索区域。Click 的 target 恰好是 <code>template</code>、<code>ocr</code>、类型为 <code>point</code> 的 <code>variable</code> 或类型为 <code>match</code> 的 <code>variable</code>；<code>condition</code> 仅随 <code>ocr</code> 使用。</p><pre>variables:
+  boss_candidates: {type: match-list}
+  current_boss: {type: match}
+  boss_index: {type: integer, default: 0}
+  cooldown: {type: string, default: ''}
+  cooldown_confidence: {type: float, default: 0}
+  cooldown_accepted: {type: boolean, default: false}
+workflows:
+  main:
+    steps:
+      - id: find-bosses
+        type: match
+        target: {template: boss-slot, selection: {order: top-to-bottom}}
+        output: boss_candidates
+      - id: inspect-bosses
+        type: for-each-match
+        items: boss_candidates
+        item: current_boss
+        index: boss_index
+        on_missing: fail
+        relocalize_radius_pixels: 24
+        max_iterations: 100
+        max_duration_seconds: 60
+        body:
+          - id: read-cooldown
+            type: ocr
+            region: {match: current_boss}
+            output: cooldown
+            confidence_output: cooldown_confidence
+            accepted_output: cooldown_accepted
+          - id: find-ready-mark
+            type: match
+            target: {template: ready-mark, within: {match: current_boss}}
+            output: current_boss
+          - id: open-boss
+            type: click
+            target: {variable: current_boss}</pre><p><code>match</code> 未命中写入 <code>null</code>；<code>match-list</code> 未命中写入空序列，未初始化变量不能冒充空列表。安全 DSL 支持 <code>len(boss_candidates)</code>、<code>boss_candidates[0]</code>、<code>boss_candidates[boss_index]</code>、<code>boss_candidates[-1]</code>；禁止切片、属性访问和修改。</p></section>
+<nav aria-label="全部节点 YAML 索引"><a href="#descriptor-set">set</a> <a href="#descriptor-ocr">ocr</a> <a href="#descriptor-regex">regex</a> <a href="#descriptor-match">match</a> <a href="#descriptor-click">click</a> <a href="#descriptor-input-text">input-text</a> <a href="#descriptor-swipe">swipe</a> <a href="#descriptor-sleep">sleep</a> <a href="#descriptor-assert">assert</a> <a href="#descriptor-wait-until">wait-until</a> <a href="#descriptor-if">if</a> <a href="#descriptor-while">while</a> <a href="#descriptor-for-each-match">for-each-match</a> <a href="#descriptor-break">break</a> <a href="#descriptor-continue">continue</a> <a href="#descriptor-call-workflow">call-workflow</a> <a href="#descriptor-call">call</a> <a href="#descriptor-return">return</a> <a href="#descriptor-fail">fail</a> <a href="#descriptor-noop">noop</a></nav><p>调试状态会显示 <code>candidate-progress</code>；候选 OCR 的字段路径为 <code>region.match</code>，候选内二次 Match 的路径为 <code>target.within.match</code>。</p>
+<section id="document-trash-yaml"><h2>删除文档不会改写 YAML</h2><p>删除、恢复和永久清理是工作台文件操作，不增加 YAML 字段，也不改变 schema v2。系统不会为了删除文档自动移除 <code>call-workflow.task</code>、执行方案任务、Popup 白名单或 Scene 父关系；存在这些引用时必须先显式修改并保存引用方。</p><p>回收站恢复的是删除时的完整目录。若恢复期间依赖已经变化，文档可能以配置错误或草稿状态重新出现，应按现有 Loader 提示修复。</p></section></main>
 <p><a href="workflow-constraints-guide.html">函数契约与工作流约束指南</a>：新增输出必须覆盖所有正常返回路径；旧的跨作用域变量需整理后才能运行。</p></body></html>
-
-
-

@@ -1,0 +1,10 @@
+{
+  "actions/invite-to-barg.png": {
+    "kind": "task-template",
+    "name": "invite-to-barg"
+  },
+  "states/guild-entered.png": {
+    "kind": "task-template",
+    "name": "guild-entered"
+  }
+}

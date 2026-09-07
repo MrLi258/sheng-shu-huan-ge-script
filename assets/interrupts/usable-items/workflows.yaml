@@ -8,7 +8,7 @@ variables: {}
 templates:
   close-btn:
     file: actions/close-btn.png
-    threshold: 0.98
+    threshold: 0.95
     region:
       x: 638
       y: 789
@@ -21,3 +21,5 @@ workflows:
       type: click
       target:
         template: close-btn
+    - id: sleep
+      type: sleep

@@ -115,3 +115,24 @@ def test_explicit_sequence_random_once_per_round_and_post_delay():
     assert seen==['event','a','a','a','a','b','c','b','c','c','d','e']
     assert not scheduler.run_once();clock.advance(5)
     assert scheduler.run_once() and seen[-1]=='event'
+
+def test_skipped_task_continues_and_does_not_complete_when_condition_is_true():
+    from shengshu_bot.orchestration.clock import FakeRuntimeClock
+    raw={'schema_version':2,'profiles':{'default':{'mode':'continuous','default_retry_seconds':10,
+        'routine':[{'task':'a','complete_when':'done'},{'task':'b'}]}}}
+    profile=parse_automation_config(raw).profiles['default'];clock=FakeRuntimeClock(datetime(2026,8,31,7))
+    seen=[]
+    def run(task,_):
+        seen.append(task);return TaskResult(TaskStatus.SKIPPED if task=='a' else TaskStatus.SUCCESS,'skip',home_verified=True)
+    scheduler=Scheduler(profile,run,RuntimeArbiter(PreemptionToken()),clock=clock,complete=lambda _:bool(seen))
+    assert scheduler.run_once() and scheduler.run_once() and seen==['a','b']
+    assert scheduler.state.get('a').status.name.lower()=='skipped'
+    clock.advance(10)
+    assert scheduler.run_once() and seen[-1]=='a'
+
+def test_skipped_task_with_unverified_home_stops_scheduler():
+    raw={'schema_version':2,'profiles':{'default':{'mode':'continuous','routine':[{'task':'a'},{'task':'b'}]}}}
+    profile=parse_automation_config(raw).profiles['default'];seen=[]
+    scheduler=Scheduler(profile,lambda task,_:(seen.append(task) or TaskResult(TaskStatus.SKIPPED,'blocked',home_verified=False)),RuntimeArbiter(PreemptionToken()))
+    assert scheduler.run_once() and seen==['a']
+    assert not scheduler.run_once()

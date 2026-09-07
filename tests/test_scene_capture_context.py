@@ -20,7 +20,7 @@ from shengshu_bot.workbench.server import create_app
 @pytest.mark.parametrize('broken',['empty-anchor','malformed-scene'])
 def test_device_features_and_independent_debug_do_not_load_scenes(tmp_path,broken,monkeypatch):
     config=AppConfig('fake','unused',720,1280,'fake',None,RunMode.DRY_RUN,.01,.86,
-        tmp_path/'tasks',tmp_path/'logs',tmp_path/'failures',[],scenes_path=tmp_path/'scenes',interrupts_path=tmp_path/'interrupts')
+        tmp_path/'tasks',tmp_path/'logs',tmp_path/'failures',[],automation_path=tmp_path/'automation.yaml',scenes_path=tmp_path/'scenes',interrupts_path=tmp_path/'interrupts')
     scenes=SceneDocumentService(config.scenes_path,config.tasks_path)
     scenes.create('scene.home','草稿主页')
     tasks=TaskDocumentService(config.tasks_path)

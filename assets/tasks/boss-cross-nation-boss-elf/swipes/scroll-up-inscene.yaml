@@ -1,0 +1,14 @@
+schema_version: 1
+kind: swipe
+id: scroll-up-inscene
+resolution:
+  width: 720
+  height: 1280
+background: swipes/scroll-up-inscene.png
+start:
+  x: 217
+  y: 979
+end:
+  x: 217
+  y: 826
+duration_ms: 200

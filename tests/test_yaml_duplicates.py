@@ -22,7 +22,7 @@ def test_preview_rejects_duplicate_before_comment_merge():
 
 def test_task_api_rejects_load_preview_and_save_without_writes(tmp_path):
     service=TaskDocumentService(tmp_path/'tasks');doc=service.create('demo','测试')
-    config=AppConfig('fake','adb',720,1280,'game',None,RunMode.CONFIRM,.5,.86,tmp_path/'tasks',tmp_path/'logs',tmp_path/'failures',[],scenes_path=tmp_path/'scenes')
+    config=AppConfig('fake','adb',720,1280,'game',None,RunMode.CONFIRM,.5,.86,tmp_path/'tasks',tmp_path/'logs',tmp_path/'failures',[],automation_path=tmp_path/'automation.yaml',scenes_path=tmp_path/'scenes',interrupts_path=tmp_path/'interrupts')
     headers={'X-Workbench-Token':'secret'}
     with TestClient(create_app(config,token='secret')) as client:
         invalid=doc.yaml_text+'name: 重复名称\n'

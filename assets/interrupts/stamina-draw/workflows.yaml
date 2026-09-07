@@ -30,6 +30,22 @@ templates:
       y: 192
       width: 64
       height: 61
+  dinner-stamina:
+    file: actions/dinner-stamina.png
+    threshold: 0.93
+    region:
+      x: 447
+      y: 887
+      width: 129
+      height: 59
+  dinner-stamina-over:
+    file: states/dinner-stamina-over.png
+    threshold: 0.93
+    region:
+      x: 447
+      y: 886
+      width: 119
+      height: 55
 workflows:
   main:
     steps:
@@ -43,10 +59,27 @@ workflows:
         inputs: {}
         outputs: {}
       else: []
+    - id: if-dinner
+      type: if
+      condition: matches("dinner-stamina")
+      then:
+      - id: call-dinner
+        type: call-workflow
+        workflow: dinner-stamina-draw
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: wait-close-btn
+      type: wait-until
+      condition: matches("close-btn")
+      on_error: skip-node
     - id: click-close
       type: click
       target:
         template: close-btn
+    - id: sleep
+      type: sleep
+      seconds: 1
   noon-stamina-draw:
     steps:
     - id: click-noon-stamina
@@ -56,5 +89,16 @@ workflows:
     - id: wait-geted-state
       type: wait-until
       condition: matches("noon-stamina-get")
+    interface:
+      locals: {}
+  dinner-stamina-draw:
+    steps:
+    - id: click-dinner-stamina
+      type: click
+      target:
+        template: dinner-stamina
+    - id: wait-dinner-stamina-drawed
+      type: wait-until
+      condition: matches("dinner-stamina-over")
     interface:
       locals: {}

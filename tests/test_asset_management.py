@@ -65,6 +65,44 @@ def test_capture_and_document_old_writers_cannot_bypass_reference_guard(tmp_path
     assert client.request('DELETE','/api/v1/tasks/demo/assets',json={'file':'states/entry.png'}).status_code==409
 
 
+def test_referenced_template_geometry_preview_and_commit(tmp_path):
+    client,image=client_image(tmp_path)
+    capture(client,image)
+    service=TaskDocumentService(tmp_path/'tasks');doc=service.load('demo');raw=doc.raw
+    raw['workflows']['main']['steps']=[{'id':'tap','type':'click','target':{'template':'entry'}}]
+    service.commit('demo',doc.revision,yaml.safe_dump(raw),{})
+    root=tmp_path/'tasks/demo';path=root/'states/entry.png';before=path.read_bytes()
+    request={'operation':'template-geometry','file':'states/entry.png','target_type':'workflow-template','template_id':'entry','screen_image':image,'template_rect':[50,60,100,120],'region':{'x':40,'y':50,'width':100,'height':100},'threshold':.97}
+    preview=client.post('/api/v1/assets/task/demo/preview',json=request)
+    assert preview.status_code==200,preview.text
+    assert path.read_bytes()==before
+    assert preview.json()['geometry']['affected_templates']==['entry']
+    result=client.post('/api/v1/assets/task/demo/commit',json={'confirmed':True,'preview_token':preview.json()['preview_token']})
+    assert result.status_code==200,result.text
+    saved=service.load('demo').raw
+    assert saved['templates']['entry']['region']==request['region']
+    assert saved['templates']['entry']['threshold']==.97
+    assert saved['workflows']['main']['steps'][0]['target']['template']=='entry'
+    assert path.read_bytes()!=before
+
+
+def test_popup_anchor_geometry_uses_popup_validation(tmp_path):
+    client,image=client_image(tmp_path)
+    popup_id='geometry-'+str(abs(hash(str(tmp_path))))
+    assert client.post(f'/api/v1/popups/{popup_id}/document',json={'name':'提示弹窗'}).status_code==200
+    preview=client.post('/api/v1/capture/popup-anchor/preview',json={'kind':'popup','popup':popup_id,'image':image,'capture':{'anchor_id':'entry','template_rect':[10,20,40,60]}})
+    assert preview.status_code==200,preview.text
+    assert client.post('/api/v1/capture/commit',json={'preview_token':preview.json()['preview_token']}).status_code==200
+    props=client.get(f'/api/v1/popups/{popup_id}/properties').json();props['raw'].update(workflow='main',anchors=[{'file':'anchors/entry.png','threshold':.9}])
+    proposal=client.post(f'/api/v1/popups/{popup_id}/properties/preview',json={'source_revision':props['revision'],'raw':props['raw']})
+    assert proposal.status_code==200,proposal.text
+    assert client.put(f'/api/v1/popups/{popup_id}/properties',json={'source_revision':props['revision'],'raw':props['raw'],'preview_token':proposal.json()['preview_token'],'confirmed':True}).status_code==200
+    request={'operation':'template-geometry','file':'anchors/entry.png','target_type':'anchor','threshold':.97,'region':{'x':0,'y':0,'width':100,'height':100}}
+    result=change(client,request,'popup',popup_id)
+    assert result.status_code==200,result.text
+    assert client.get(f'/api/v1/popups/{popup_id}/properties').json()['raw']['anchors'][0]['region']==request['region']
+
+
 def test_scene_creation_pending_anchor_bind_and_ocr_recipe_only(tmp_path):
     client,image=client_image(tmp_path)
     assert client.post('/api/v1/scenes/scene.home/document',json={'name':'主页'}).status_code==200

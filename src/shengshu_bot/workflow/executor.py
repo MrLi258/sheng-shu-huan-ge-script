@@ -4,26 +4,29 @@ import re
 import time
 import logging
 import uuid
-from dataclasses import dataclass,asdict
+from dataclasses import dataclass,asdict,replace
 from typing import Any
 
 import numpy as np
 
 from ..extensions import VisionFunctionContext
+from ..device import DeviceError
 from ..geometry import NormalizedRegion, PixelRegion, Point
 from ..ocr import OcrError
 from ..runtime import PreemptionRequested, RunMode, TaskContext, TaskResult, TaskStatus, TaskCancelled,TaskDeadlineExceeded
-from ..vision import MatchResult, TemplateSpec
+from ..vision import MatchResult, TemplateSpec, VisionError
 from .expressions import ExpressionEvaluator, ExpressionError
 from .models import NodeDefinition, TaskDefinition, WorkflowReturn
-from .values import ScreenPoint, ValueType, VariableError, VariableStore
+from .values import ScreenPoint, ValueType, VariableDefinition, VariableError, VariableStore
 
 
 class WorkflowError(RuntimeError): pass
 class _Break(Exception): pass
 class _Continue(Exception): pass
+class _CandidateMissing(WorkflowError): pass
 class _Returned(Exception):
     def __init__(self, value: WorkflowReturn): self.value = value
+class _SkipTask(Exception): pass
 
 
 def _template_spec(task: TaskDefinition, template_id: str) -> TemplateSpec:
@@ -42,6 +45,17 @@ def _intersects(start: Point, end: Point, region: PixelRegion) -> bool:
 class _ExpressionFrame:
     screen: np.ndarray | None = None
 
+@dataclass
+class _CandidateLoop:
+    node_id: str
+    item_name: str
+    source: tuple[MatchResult, ...]
+    radius: int
+    on_missing: str
+    current: dict[int, MatchResult]
+    processed: set[int]
+    active_index: int = -1
+
 
 class WorkflowExecutor:
     def __init__(self, clock: Any | None = None):
@@ -52,6 +66,20 @@ class WorkflowExecutor:
         self._call_depth = 0
         self._visual_producers: dict[str,NodeDefinition] = {}
         self._last_target_match=None
+        self._last_ocr_target=None
+        self._candidate_loops: list[_CandidateLoop] = []
+        self._executed_ocr_outputs: set[str] = set()
+        self._previous_node: NodeDefinition | None = None
+        self._retry_attempts: dict[str,int] = {}
+
+    def _retry(self, node: NodeDefinition, attempt: int, reason: str) -> bool:
+        retry=node.data.get("retry")
+        if not retry or attempt>=int(retry["max_retries"]):
+            if retry and self.context.event_sink:self.context.event_sink.publish("retry-exhausted",node_id=node.id,attempt=attempt+1,total_attempts=int(retry["max_retries"])+1,reason=reason)
+            return False
+        interval=float(retry["interval_seconds"])
+        if self.context.event_sink:self.context.event_sink.publish("node-retry",node_id=node.id,attempt=attempt+2,total_attempts=int(retry["max_retries"])+1,interval_seconds=interval,reason=reason)
+        self._sleep(interval);return True
 
     @property
     def task(self) -> TaskDefinition: assert self._task is not None; return self._task
@@ -84,9 +112,14 @@ class WorkflowExecutor:
     def _screen(self) -> np.ndarray:
         screen = self.context.screenshot(); self.context.vision.validate_screen(screen); return screen
 
-    def _matches(self, screen: np.ndarray, template_id: str) -> list[MatchResult]:
+    def _current_screen(self) -> np.ndarray:
+        if self.context.last_screen is not None:return self.context.last_screen
+        return self._screen()
+
+    def _matches(self, screen: np.ndarray, template_id: str, region: PixelRegion | None = None) -> list[MatchResult]:
         if template_id not in self.task.templates: raise WorkflowError(f"未知模板: {template_id}")
-        matches=self.context.vision.find_all(screen, _template_spec(self.task, template_id))
+        search=(region.x,region.y,region.x+region.width,region.y+region.height) if region is not None else None
+        matches=[replace(item,screen_revision=self.context.screen_revision) for item in self.context.vision.find_all(screen, _template_spec(self.task, template_id),region=search)]
         if self.context.event_sink:self.context.event_sink.publish("matches",template_id=template_id,matches=[asdict(m) for m in matches])
         return matches
 
@@ -125,18 +158,113 @@ class WorkflowExecutor:
             output.append(PixelRegion(x1,y1,x2-x1,y2-y1))
         return output
 
+    def _loop_for(self, name: str) -> _CandidateLoop | None:
+        return next((loop for loop in reversed(self._candidate_loops) if loop.item_name==name),None)
+
+    def _refresh_candidates(self, loop: _CandidateLoop, radius: int | None = None) -> None:
+        screen=self._current_screen()
+        candidates=self._matches(screen,loop.source[0].template_name)
+        radius=loop.radius if radius is None else radius
+        unused=set(range(len(candidates)))
+        refreshed: dict[int,MatchResult]={}
+        expected={index:loop.current.get(index,loop.source[index]).center for index in range(len(loop.source)) if index not in loop.processed}
+        for index in range(len(loop.source)):
+            if index in loop.processed:continue
+            center=expected[index]
+            choices=[i for i in unused if (candidates[i].center[0]-center[0])**2+(candidates[i].center[1]-center[1])**2<=radius**2]
+            if not choices:continue
+            chosen=min(choices,key=lambda i:((candidates[i].center[0]-center[0])**2+(candidates[i].center[1]-center[1])**2,-candidates[i].confidence,candidates[i].center))
+            unused.remove(chosen);refreshed[index]=candidates[chosen]
+        for index in expected:loop.current.pop(index,None)
+        loop.current.update(refreshed)
+
+    def _candidate(self, name: str, validation: str = "recheck", radius: int = 24) -> MatchResult:
+        value=self.context.variables.get(name)
+        if not isinstance(value,MatchResult):raise WorkflowError(f"候选变量 {name} 未包含匹配结果")
+        if validation not in {"recheck", "relocalize", "none"}:
+            raise WorkflowError(f"候选验证策略无效: {validation}")
+        if validation == "none": return value
+        if value.screen_revision == self.context.screen_revision and self.context.last_screen is not None:
+            return value
+        loop=self._loop_for(name)
+        if validation == "relocalize":
+            if loop is not None:
+                self._refresh_candidates(loop,radius)
+                value=loop.current.get(loop.active_index)
+            else:
+                screen=self._screen(); candidates=self._matches(screen,value.template_name)
+                choices=[item for item in candidates if (item.center[0]-value.center[0])**2+(item.center[1]-value.center[1])**2<=radius**2]
+                value=min(choices,key=lambda item:((item.center[0]-value.center[0])**2+(item.center[1]-value.center[1])**2,-item.confidence,item.center)) if choices else None
+            if value is None:
+                message=f"候选 {name} 在中心半径 {radius} 像素内未重新定位"
+                if loop is None: raise WorkflowError(message)
+                raise _CandidateMissing(message)
+        else:
+            threshold=self.task.templates[value.template_name].threshold
+            screen=self._screen()
+            matches=self._matches(screen,value.template_name,self._match_region(value))
+            value=matches[0] if matches else None
+            if value is None:
+                message=f"候选 {name} 原位置信度低于来源模板阈值 {threshold:.3f}"
+                if loop is None: raise WorkflowError(message)
+                raise _CandidateMissing(message)
+        self.context.variables.set(name,value)
+        if self.context.event_sink and loop is not None and validation=="relocalize":self.context.event_sink.publish("candidate-relocalized",node_id=loop.node_id,index=loop.active_index,total=len(loop.source),bounds=value.bounds,confidence=value.confidence)
+        return value
+
+    @staticmethod
+    def _match_region(value: MatchResult) -> PixelRegion:
+        x1,y1,x2,y2=value.bounds
+        return PixelRegion(x1,y1,x2-x1,y2-y1)
+
     def _point(self, node: NodeDefinition) -> ScreenPoint:
-        self._last_target_match=None
+        self._last_target_match=self._last_ocr_target=None
         target = node.data.get("target") or {}
         if "variable" in target:
             name=str(target["variable"])
             point = self.context.variables.get(name)
+            if isinstance(point,MatchResult):
+                match=self._candidate(name,str(node.data.get("candidate_validation","recheck")),int(node.data.get("candidate_relocalize_radius_pixels",24)));self._last_target_match=match
+                return ScreenPoint(*match.center,self.context.screen_revision)
             if not isinstance(point, ScreenPoint): raise WorkflowError(f"节点 {node.id} 目标变量不是 point")
             if point.screen_revision!=self.context.screen_revision and name in self._visual_producers:
                 self._execute_node(self._visual_producers[name],0)
                 point=self.context.variables.get(name)
             if point.screen_revision != self.context.screen_revision: raise WorkflowError(f"节点 {node.id} 坐标已过期")
             return point
+        if "ocr" in target:
+            from .loader import TaskDefinitionLoader
+            recipe_id=str(target["ocr"]);recipe=TaskDefinitionLoader().load_file(self.task.root/"ocr"/f"{recipe_id}.yaml")
+            steps=recipe.workflows["main"].steps
+            ocr=next((item for item in steps if item.type=="ocr"),None)
+            regex=next((item for item in steps if item.type=="regex"),None)
+            if ocr is None or ocr.data.get("region") is None:raise WorkflowError(f"OCR 配方 {recipe_id} 没有固定识别区域")
+            condition=str(node.data.get("condition","accepted and matched"))
+            if not node.data.get("recheck_ocr",True):
+                recipe_outputs={str(ocr.data.get(key,"")) for key in ("output","confidence_output","accepted_output")}
+                if regex:
+                    recipe_outputs.add(str(regex.data.get("matched_output","")))
+                    recipe_outputs.update(str(spec.get("output","")) for spec in (regex.data.get("groups") or {}).values())
+                referenced=ExpressionEvaluator.variable_names(condition);required={str(ocr.data.get("accepted_output",""))}|(referenced&recipe_outputs)
+                missing=sorted(required-self._executed_ocr_outputs)
+                if missing:raise WorkflowError(f"OCR 配方 {recipe_id} 尚未在当前工作流调用中执行完成；缺少输出: {', '.join(missing)}。请开启点击前重新 OCR，或将该配方的 OCR/Regex 节点放到 Click 之前")
+                passed=bool(self._evaluate(condition));values={name:self.context.variables.get(name) for name in sorted(referenced&recipe_outputs)}
+                self._last_ocr_target={"recipe":recipe_id,"cached":True,"condition":condition,"passed":passed,"values":values}
+                if self.context.event_sink:self.context.event_sink.publish("ocr-click-check",node_id=node.id,**self._last_ocr_target)
+                if not passed:raise WorkflowError(f"OCR 已有结果点击条件不成立: values={values!r}, condition={condition!r}")
+                region=ocr.data["region"]
+                return ScreenPoint(region.x+region.width//2,region.y+region.height//2,self.context.screen_revision)
+            if self.context.ocr_service is None:raise WorkflowError("未配置 OCR 服务")
+            result=self.context.ocr_service.recognize(self._screen(),ocr.data["region"],ocr.data.get("preprocess") or {})
+            accepted=result.confidence>=float(ocr.data.get("minimum_confidence",.8))
+            matched=bool(regex and re.search(str(regex.data["pattern"]),result.text))
+            definitions={name:VariableDefinition(name,ValueType.BOOLEAN,value) for name,value in {"accepted":accepted,"matched":matched}.items()}
+            passed=ExpressionEvaluator(VariableStore(definitions)).evaluate(condition)
+            self._last_ocr_target={"recipe":recipe_id,"text":result.text,"confidence":result.confidence,"accepted":accepted,"matched":matched,"condition":condition,"passed":passed}
+            if self.context.event_sink:self.context.event_sink.publish("ocr-click-check",node_id=node.id,**self._last_ocr_target)
+            if not passed:raise WorkflowError(f"OCR 点击条件不成立: text={result.text!r}, confidence={result.confidence:.3f}, accepted={accepted}, matched={matched}, condition={condition!r}")
+            region=ocr.data["region"]
+            return ScreenPoint(region.x+region.width//2,region.y+region.height//2,self.context.screen_revision)
         template_id = str(target.get("template", ""))
         screen = self._screen(); matches = self._matches(screen, template_id)
         selection = target.get("selection") or {}; matches = self._sort(matches, str(selection.get("order", "confidence-desc")))
@@ -175,6 +303,35 @@ class WorkflowExecutor:
                 except _Continue: continue
                 except _Break: return
             raise WorkflowError(f"循环 {node.id} 达到安全上限")
+        if kind == "for-each-match":
+            items=self.context.variables.get(str(node.data["items"]))
+            if not isinstance(items,(list,tuple)):raise WorkflowError(f"节点 {node.id}.items 未产生 match-list")
+            if len(items)>int(node.data["max_iterations"]):raise WorkflowError(f"循环 {node.id} 候选数超过安全上限")
+            loop=_CandidateLoop(node.id,str(node.data["item"]),tuple(items),int(node.data.get("relocalize_radius_pixels",24)),str(node.data.get("on_missing","fail")),{},set())
+            started=self._now();self._candidate_loops.append(loop)
+            try:
+                for index,original in enumerate(loop.source):
+                    if self._now()-started>=float(node.data["max_duration_seconds"]):raise WorkflowError(f"循环 {node.id} 达到安全上限")
+                    loop.active_index=index
+                    self.context.variables.set(str(node.data["item"]),loop.current.get(index,original))
+                    # The loop's historical behavior is local re-localization; body consumers may opt into another strategy.
+                    try:current=self._candidate(loop.item_name,"relocalize",loop.radius)
+                    except _CandidateMissing as exc:
+                        if loop.on_missing=="skip":
+                            if self.context.event_sink:self.context.event_sink.publish("candidate-skipped",node_id=node.id,index=index,total=len(loop.source),message=str(exc))
+                            loop.processed.add(index);continue
+                        raise
+                    self.context.variables.set(str(node.data["item"]),current);self.context.variables.set(str(node.data["index"]),index)
+                    if self.context.event_sink:self.context.event_sink.publish("candidate-progress",node_id=node.id,index=index,total=len(loop.source),bounds=current.bounds,confidence=current.confidence,relocalized=current is not original)
+                    try:self._execute_nodes(node.children["body"],loop_depth+1)
+                    except _Continue:pass
+                    except _Break:return
+                    except _CandidateMissing as exc:
+                        if loop.on_missing!="skip":raise
+                        if self.context.event_sink:self.context.event_sink.publish("candidate-skipped",node_id=node.id,index=index,total=len(loop.source),message=str(exc))
+                    finally:loop.processed.add(index)
+            finally:self._candidate_loops.pop()
+            return
         if kind == "break": raise _Break()
         if kind == "continue": raise _Continue()
         if kind == "call-workflow":
@@ -186,16 +343,22 @@ class WorkflowExecutor:
             return
         if kind == "ocr":
             if self.context.ocr_service is None: raise WorkflowError("未配置 OCR 服务")
-            screen = self._screen()
-            result = self.context.ocr_service.recognize(screen, node.data.get("region"), node.data.get("preprocess") or {})
+            raw_region=node.data.get("region")
+            if isinstance(raw_region,dict) and "match" in raw_region:
+                match=self._candidate(str(raw_region["match"]),str(node.data.get("candidate_validation","recheck")),int(node.data.get("candidate_relocalize_radius_pixels",24)));screen=self._current_screen();ocr_region=self._match_region(match)
+            else:screen=self._screen();ocr_region=raw_region
+            result = self.context.ocr_service.recognize(screen, ocr_region, node.data.get("preprocess") or {})
             if self.context.event_sink:
                 self.context.event_sink.publish("ocr", node_id=node.id, text=result.text, confidence=result.confidence)
             self.context.variables.set(str(node.data["output"]), result.text)
             self.context.variables.set(str(node.data["confidence_output"]), float(result.confidence))
             self.context.variables.set(str(node.data["accepted_output"]), result.confidence >= float(node.data.get("minimum_confidence", .8)))
+            self._executed_ocr_outputs.update(str(node.data[key]) for key in ("output","confidence_output","accepted_output"))
             return
         if kind == "regex":
-            source = self._evaluate(node.data.get("input")); match = re.search(str(node.data.get("pattern", "")), str(source))
+            pattern=node.data.get("pattern")
+            if not isinstance(pattern,str) or not pattern.strip():raise WorkflowError(f"节点 {node.id} 正则不能为空")
+            source = self._evaluate(node.data.get("input")); match = re.search(pattern, str(source))
             self.context.variables.set(str(node.data["matched_output"]), match is not None)
             for group, spec in (node.data.get("groups") or {}).items():
                 spec = spec or {}; value = match.group(group) if match is not None else None
@@ -203,12 +366,34 @@ class WorkflowExecutor:
                     if "default" not in spec: raise WorkflowError(f"节点 {node.id} 捕获组 {group} 无值且没有 default")
                     value = str(spec["default"])
                 self.context.variables.set(str(spec["output"]), str(value))
+            self._executed_ocr_outputs.add(str(node.data["matched_output"]));self._executed_ocr_outputs.update(str(spec["output"]) for spec in (node.data.get("groups") or {}).values())
+            retry=node.data.get("retry")
+            if retry:
+                passed=self._evaluate(retry["until"])
+                if type(passed) is not bool:raise WorkflowError(f"节点 {node.id}.retry.until 必须返回 boolean")
+                attempt=self._retry_attempts.get(node.id,0)
+                if not passed and self._retry(node,attempt,f"停止条件未满足: {retry['until']}"):
+                    previous=self._previous_node
+                    if previous is None or previous.type!="ocr":raise WorkflowError(f"节点 {node.id} 联合重试缺少紧邻 OCR")
+                    self.context.invalidate_visual_state();self._execute_node(previous,0)
+                    self._retry_attempts[node.id]=attempt+1
+                    try:return self._execute_node(node,0)
+                    finally:self._retry_attempts.pop(node.id,None)
             return
         if kind == "match":
-            target = node.data.get("target") or {}; screen = self._screen()
-            matches = self._sort(self._matches(screen, str(target.get("template"))), str((target.get("selection") or {}).get("order", "confidence-desc")))
+            target = node.data.get("target") or {}; within=(target.get("within") or {}).get("match")
+            if within:
+                match=self._candidate(str(within),str(node.data.get("candidate_validation","recheck")),int(node.data.get("candidate_relocalize_radius_pixels",24)));screen=self._current_screen();matches=self._matches(screen,str(target.get("template")),self._match_region(match))
+            else:screen = self._screen();matches=self._matches(screen, str(target.get("template")))
+            matches = self._sort(matches, str((target.get("selection") or {}).get("order", "confidence-desc")))
             name = str(node.data["output"]); definition = self.context.variables.definitions[name]
             index=int((target.get("selection") or {}).get("index",0))
+            retry=node.data.get("retry");ready=(bool(matches) if definition.type==ValueType.MATCH_LIST else index<len(matches))
+            attempt=self._retry_attempts.get(node.id,0)
+            if not ready and retry and self._retry(node,attempt,f"当前候选数 {len(matches)}，需要索引 {index}"):
+                self.context.invalidate_visual_state();self._retry_attempts[node.id]=attempt+1
+                try:return self._execute_node(node,loop_depth)
+                finally:self._retry_attempts.pop(node.id,None)
             if definition.type==ValueType.MATCH_LIST:value=tuple(matches)
             elif not matches and index==0:value=None
             elif not 0<=index<len(matches):raise WorkflowError(f"节点 {node.id} 匹配索引越界: {index}/{len(matches)}")
@@ -229,12 +414,17 @@ class WorkflowExecutor:
                 if isinstance(result.outputs[returned],ScreenPoint):self._visual_producers[str(variable)]=node
             return
         if kind == "click":
-            self._action_allowed(); point = self._point(node)
+            self._action_allowed();attempt=0
+            while True:
+                try:point = self._point(node);break
+                except (_CandidateMissing,WorkflowError) as exc:
+                    if not self._retry(node,attempt,str(exc)):raise
+                    attempt+=1;self.context.invalidate_visual_state()
             if any(item.contains(Point(point.x, point.y)) for item in self._forbidden()): raise WorkflowError(f"点击 ({point.x},{point.y}) 位于禁区")
             if self.context.mode == RunMode.DRY_RUN: return
             if self.context.event_sink:
                 self.context.event_sink.publish("action-proposed",node_id=node.id,kind="click",point={"x":point.x,"y":point.y},forbidden=False,
-                    template=asdict(self._last_target_match) if self._last_target_match else None,forbidden_regions=[asdict(r) for r in self._forbidden()])
+                    template=asdict(self._last_target_match) if self._last_target_match else None,ocr=self._last_ocr_target,forbidden_regions=[asdict(r) for r in self._forbidden()])
             if self.context.mode == RunMode.CONFIRM and not self.context.confirm(f"任务 {self.task.id} 节点 {node.id} 点击 ({point.x},{point.y})，是否执行？[y/N] "): raise TaskCancelled("用户取消")
             if self.context.mode == RunMode.CONFIRM:
                 self._checkpoint()
@@ -247,7 +437,8 @@ class WorkflowExecutor:
             from ..device import validate_input_text
             self._action_allowed();value=self._evaluate(node.data["value"])
             clear=node.data.get("clear_existing",True);submit=str(node.data.get("submit","none"))
-            validate_input_text(value,submit)
+            try:validate_input_text(value,submit)
+            except ValueError as exc:raise WorkflowError(str(exc)) from exc
             if self.context.mode == RunMode.DRY_RUN:return
             if self.context.event_sink:self.context.event_sink.publish("action-proposed",node_id=node.id,kind="input-text",text=value,length=len(value),clear_existing=clear,submit=submit)
             if self.context.mode == RunMode.CONFIRM and not self.context.confirm(f"任务 {self.task.id} 节点 {node.id} 输入 {value!r}，是否执行？[y/N] "):raise TaskCancelled("用户取消")
@@ -306,14 +497,32 @@ class WorkflowExecutor:
             if controller and controller.before_node(node.id, node.type, self.context.variables.snapshot()):
                 self.context.invalidate_visual_state()
             try:
+                self._previous_node=getattr(self,"_current_node",None);self._current_node=node
                 self._execute_node(node, loop_depth)
             except (_Returned, _Break, _Continue):
                 if controller: controller.after_node(node.id, node.type, self.context.variables.snapshot())
                 raise
-            except Exception as exc:
-                if self.context.event_sink:
-                    self.context.event_sink.publish("node-failed", node_id=node.id, message=str(exc))
+            except _SkipTask:
                 raise
+            except Exception as exc:
+                origin=getattr(exc,"_shengshu_origin_node_id",node.id)
+                setattr(exc,"_shengshu_origin_node_id",origin)
+                if self.context.event_sink and not getattr(exc,"_shengshu_failure_published",False):
+                    setattr(exc,"_shengshu_failure_published",True)
+                    self.context.event_sink.publish("node-failed", node_id=origin, message=str(exc))
+                strategy=str(node.data.get("on_error", "fail"))
+                business=isinstance(exc,(WorkflowError,ExpressionError,VariableError,OcrError))
+                if not business or self.context.automation_blocked or isinstance(exc, (DeviceError, TaskCancelled, PreemptionRequested, TaskDeadlineExceeded, VisionError)) or strategy == "fail":
+                    raise
+                if strategy == "skip-task":
+                    if self.context.event_sink:self.context.event_sink.publish("node-error-handled",origin_node_id=origin,boundary_node_id=node.id,strategy=strategy,message=str(exc))
+                    raise _SkipTask(str(exc)) from exc
+                if strategy == "skip-node":
+                    if self.context.event_sink:
+                        self.context.event_sink.publish("node-error-handled",origin_node_id=origin,boundary_node_id=node.id,strategy=strategy,message=str(exc))
+                        self.context.event_sink.publish("node-skipped",node_id=node.id,message=str(exc),on_error=strategy)
+                    continue
+                raise WorkflowError(f"节点 {node.id}.on_error 无效: {strategy}") from exc
             else:
                 if controller: controller.after_node(node.id, node.type, self.context.variables.snapshot())
 
@@ -334,8 +543,8 @@ class WorkflowExecutor:
         signature=task.workflows[name].interface or {}
         definitions=workflow_variables(task.variables,name,signature)
         values=bind_inputs(signature.get('inputs',{}),inputs or {})
-        saved=self._task,self.context.variables,self._visual_producers
-        self._task=task;self.context.variables=VariableStore(definitions);self._visual_producers={}
+        saved=self._task,self.context.variables,self._visual_producers,self._executed_ocr_outputs
+        self._task=task;self.context.variables=VariableStore(definitions);self._visual_producers={};self._executed_ocr_outputs=set()
         try:
             for key,value in values.items():self.context.variables.set(key,value)
             try:self._call_workflow(name);returned=WorkflowReturn('success')
@@ -345,7 +554,7 @@ class WorkflowExecutor:
             if set(returned.outputs)!=set(outputs):raise WorkflowError('子工作流返回字段与声明不一致')
             return {k:scalar(returned.outputs[k],v['type'],k) for k,v in outputs.items()}
         finally:
-            self._task,self.context.variables,self._visual_producers=saved
+            self._task,self.context.variables,self._visual_producers,self._executed_ocr_outputs=saved
 
     def run(self, task: TaskDefinition, context: TaskContext, workflow: str = "main", inputs=None, function_inputs=None,
             variable_values=None,on_variable_set=None) -> TaskResult:
@@ -357,6 +566,8 @@ class WorkflowExecutor:
         context.workflow_library.validate(task,workflow)
         self._task, self._context, self._steps, self._call_depth = task, context, [], 0
         self._visual_producers={}
+        self._candidate_loops=[]
+        self._executed_ocr_outputs=set()
         context.variables = VariableStore(workflow_variables(task.variables,workflow,task.workflows[workflow].interface),variable_values,on_variable_set); context.screen_revision = 0; context.last_screen = None
         for key,value in injected.items():context.variables.set(key,value)
         try:
@@ -371,6 +582,7 @@ class WorkflowExecutor:
             status=TaskStatus.CANCELLED if exc.reason=='workbench-stop' else TaskStatus.PREEMPTED
             return TaskResult(status,str(exc),workflow,len(self._steps),tuple(self._steps))
         except TaskDeadlineExceeded as exc:return TaskResult(TaskStatus.TIMEOUT,str(exc),workflow,len(self._steps),tuple(self._steps))
+        except _SkipTask as exc:return TaskResult(TaskStatus.SKIPPED,str(exc),workflow,len(self._steps),tuple(self._steps))
         except (WorkflowError, ExpressionError, VariableError, OcrError, KeyError, ValueError, TypeError, RuntimeError) as exc:
             path=None
             try:

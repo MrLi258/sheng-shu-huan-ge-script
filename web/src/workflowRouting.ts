@@ -23,5 +23,5 @@ export function routeAround(preferred:Point[],obstacles:Rect[]):Point[]{
       const cost=costs.get(id)!+Math.abs(a.x-b.x)+Math.abs(a.y-b.y)+turn;if(cost>=(costs.get(next)??Infinity))continue;
       costs.set(next,cost);prev.set(next,id);push(next,cost+Math.abs(b.x-end.x)+Math.abs(b.y-end.y));
     }
-  }throw new Error('无法在节点之间找到连线路径');
+  }return simplify(preferred);
 }

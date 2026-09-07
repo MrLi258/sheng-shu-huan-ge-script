@@ -2,5 +2,9 @@
   "anchors/home-anchor.png": {
     "kind": "scene-anchor",
     "name": "主页"
+  },
+  "anchors/home-mission.png": {
+    "kind": "scene-anchor",
+    "name": "主页任务标识"
   }
 }

@@ -44,5 +44,27 @@
       "width": 64,
       "height": 61
     }
+  },
+  "actions/dinner-stamina.png": {
+    "kind": "popup-template",
+    "name": "晚餐体力",
+    "threshold": 0.93,
+    "region": {
+      "x": 447,
+      "y": 887,
+      "width": 129,
+      "height": 59
+    }
+  },
+  "states/dinner-stamina-over.png": {
+    "kind": "popup-template",
+    "name": "晚餐体力",
+    "threshold": 0.93,
+    "region": {
+      "x": 447,
+      "y": 886,
+      "width": 119,
+      "height": 55
+    }
   }
 }

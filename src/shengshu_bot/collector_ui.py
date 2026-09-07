@@ -146,7 +146,7 @@ class _TemplateFields(_CanvasCollector):
 
 
 class TaskTemplateCollector(_TemplateFields):
-    def __init__(self, screen: np.ndarray, task_id: str, default_threshold: float = .86,
+    def __init__(self, screen: np.ndarray, task_id: str, default_threshold: float = .97,
                  default_directory: str = "states", title: str | None = None):
         super().__init__(screen, title or f"采集任务模板 · {task_id}", default_threshold)
         tk, ttk, row = self.tk, self.ttk, self.next_row
@@ -180,7 +180,7 @@ class TaskTemplateCollector(_TemplateFields):
 
 
 class SceneAnchorCollector(_TemplateFields):
-    def __init__(self, screen: np.ndarray, scene_id: str, default_threshold: float = .86, existing: dict[str, Any] | None = None):
+    def __init__(self, screen: np.ndarray, scene_id: str, default_threshold: float = .97, existing: dict[str, Any] | None = None):
         super().__init__(screen, f"采集场景锚点 · {scene_id}", default_threshold)
         tk,ttk,row=self.tk,self.ttk,self.next_row
         self.scene_id=scene_id

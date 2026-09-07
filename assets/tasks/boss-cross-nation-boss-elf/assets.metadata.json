@@ -1,0 +1,125 @@
+{
+  "actions/boss-entry.png": {
+    "kind": "task-template",
+    "name": "boss-entry"
+  },
+  "states/boss-entered.png": {
+    "kind": "task-template",
+    "name": "boss-entered"
+  },
+  "actions/boss-crs-nat.png": {
+    "kind": "task-template",
+    "name": "boss-crs-nat"
+  },
+  "states/boss-crs-nat-selected.png": {
+    "kind": "task-template",
+    "name": "boss-crs-nat-selected"
+  },
+  "actions/boss-crs-nat-elf.png": {
+    "kind": "task-template",
+    "name": "boss-crs-nat-elf"
+  },
+  "states/boss-crs-nat-elf-selected.png": {
+    "kind": "task-template",
+    "name": "boss-crs-nat-elf-selected"
+  },
+  "states/go-btn.png": {
+    "kind": "task-template",
+    "name": "go-btn"
+  },
+  "swipes/boss-scroll-up.yaml": {
+    "kind": "swipe",
+    "name": "boss-scroll-up",
+    "description": ""
+  },
+  "states/ready-boss.png": {
+    "kind": "task-template",
+    "name": "ready-boss"
+  },
+  "actions/crystal1.png": {
+    "kind": "task-template",
+    "name": "crystal1"
+  },
+  "states/crystal1-ing.png": {
+    "kind": "task-template",
+    "name": "crystal1-ing"
+  },
+  "states/gointo-comfirmed.png": {
+    "kind": "task-template",
+    "name": "gointo-comfirmed"
+  },
+  "states/crystal1-over.png": {
+    "kind": "task-template",
+    "name": "crystal1-over"
+  },
+  "actions/crystal2.png": {
+    "kind": "task-template",
+    "name": "crystal2"
+  },
+  "actions/crystal3.png": {
+    "kind": "task-template",
+    "name": "crystal3"
+  },
+  "actions/goout-btn.png": {
+    "kind": "task-template",
+    "name": "goout-btn"
+  },
+  "states/goout-popup.png": {
+    "kind": "task-template",
+    "name": "goout-popup"
+  },
+  "actions/goout-ensure.png": {
+    "kind": "task-template",
+    "name": "goout-ensure"
+  },
+  "swipes/scroll-down-for-crystal-entry.yaml": {
+    "kind": "swipe",
+    "name": "scroll-down-for-crystal-entry",
+    "description": ""
+  },
+  "actions/crystal-go-draw-btn.png": {
+    "kind": "task-template",
+    "name": "crystal-go-draw-btn"
+  },
+  "states/crystal-enry.png": {
+    "kind": "task-template",
+    "name": "crystal-enry"
+  },
+  "states/go-out-popup.png": {
+    "kind": "task-template",
+    "name": "go-out-popup"
+  },
+  "actions/go-out-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "go-out-ensure-btn"
+  },
+  "actions/boss-go-times-purchase-entry.png": {
+    "kind": "task-template",
+    "name": "boss-go-times-purchase-entry"
+  },
+  "states/boss-times-purchase-popop.png": {
+    "kind": "task-template",
+    "name": "boss-times-purchase-popop"
+  },
+  "actions/boss-times-purchase-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "boss-times-purchase-ensure-btn"
+  },
+  "actions/boss-times-purchase-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "boss-times-purchase-popup-close-btn"
+  },
+  "actions/boss-refreshed-check.png": {
+    "kind": "task-template",
+    "name": "boss-refreshed-check"
+  },
+  "actions/boss-gointo-btn.png": {
+    "kind": "task-template",
+    "name": "boss-gointo-btn"
+  },
+  "swipes/scroll-up-inscene.yaml": {
+    "kind": "swipe",
+    "name": "scroll-up-inscene",
+    "description": ""
+  }
+}

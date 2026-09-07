@@ -12,7 +12,8 @@ from shengshu_bot.workbench.documents import TaskDocumentService
 
 def client_image(tmp_path):
     config=AppConfig('fake','adb',720,1280,'game',None,RunMode.CONFIRM,.5,.86,
-        tmp_path/'tasks',tmp_path/'logs',tmp_path/'failures',[],scenes_path=tmp_path/'scenes')
+        tmp_path/'tasks',tmp_path/'logs',tmp_path/'failures',[],automation_path=tmp_path/'automation.yaml',
+        scenes_path=tmp_path/'scenes',interrupts_path=tmp_path/'interrupts')
     TaskDocumentService(config.tasks_path).create('demo','演示')
     screen=np.random.default_rng(42).integers(0,255,(1280,720,3),dtype=np.uint8)
     _,encoded=cv2.imencode('.png',screen)
@@ -49,6 +50,20 @@ def test_capture_rejects_external_change(tmp_path,monkeypatch):
     assert '# external edit' in path.read_text(encoding='utf-8')
 
 
+def test_capture_match_preview_uses_in_memory_template_without_writing(tmp_path,monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    client,image=client_image(tmp_path)
+    result=client.post('/api/v1/capture/task-template/match',json={
+        'template_image':image,'screen_image':image,'template_rect':[10,20,40,60],
+        'search_mode':'full-screen','threshold':.97,
+    })
+    assert result.status_code==200,result.text
+    data=result.json()
+    assert data['matched'] and data['matches'][0]['rectangle']==[10,20,40,60]
+    assert data['best_confidence']>=.99
+    assert not (tmp_path/'tasks/demo/states').exists()
+
+
 def test_ocr_test_defaults(tmp_path,monkeypatch):
     from shengshu_bot.ocr import RapidOcrService, OcrResult
     monkeypatch.setattr(RapidOcrService,'recognize',lambda *args:OcrResult('剩余次数：2/3',.99))
@@ -57,6 +72,17 @@ def test_ocr_test_defaults(tmp_path,monkeypatch):
         'pattern':r'(?P<remain>\d+)/(?P<total>\d+)','defaults':{'remain':'0','total':'0'}})
     assert result.status_code==200,result.text
     assert result.json()['resolved_groups']=={'remain':'2','total':'3'}
+
+def test_ocr_test_treats_blank_regex_as_unconfigured(tmp_path,monkeypatch):
+    from shengshu_bot.ocr import RapidOcrService, OcrResult
+    monkeypatch.setattr(RapidOcrService,'recognize',lambda *args:OcrResult('福利大厅',.99))
+    client,image=client_image(tmp_path)
+    result=client.post('/api/v1/capture/ocr-test',json={'image':image,'region':[0,0,100,50],
+        'pattern':'   ','defaults':{'result':'0'}})
+    assert result.status_code==200,result.text
+    assert result.json()['regex_configured'] is False
+    assert result.json()['matched'] is False
+    assert result.json()['resolved_groups']=={'result':'0'}
 
 def test_scene_anchor_and_route_template_capture(tmp_path,monkeypatch):
     monkeypatch.chdir(tmp_path);client,image=client_image(tmp_path)

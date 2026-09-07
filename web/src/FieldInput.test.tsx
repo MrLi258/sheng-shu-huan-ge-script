@@ -11,3 +11,11 @@ test('嵌套 target 参数全部可见且默认值可选',()=>{
  fireEvent.click(screen.getByRole('checkbox'));
  expect(change).toHaveBeenCalledWith({template:'entry',selection:{index:0}});
 });
+
+test('OCR 点击目标从当前文档配方中选择',()=>{
+ const change=vi.fn();const field:any={name:'target',label:'目标',type:'target',required:true,has_default:false,choices:[],variable_types:[],schema:{ocr:{type:'ocr-recipe',required:true}}};
+ render(<FieldInput field={field} value={{ocr:'confirm'}} raw={{__ocrRecipes:[{id:'confirm'},{id:'reward'}]}} disabled={false} api={vi.fn()} onChange={change}/>);
+ expect(screen.getByLabelText('ocr')).toHaveValue('confirm');
+ fireEvent.change(screen.getByLabelText('ocr'),{target:{value:'reward'}});
+ expect(change).toHaveBeenCalledWith({ocr:'reward'});
+});

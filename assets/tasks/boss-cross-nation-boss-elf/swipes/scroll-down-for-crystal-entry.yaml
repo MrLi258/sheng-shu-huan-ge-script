@@ -1,0 +1,14 @@
+schema_version: 1
+kind: swipe
+id: scroll-down-for-crystal-entry
+resolution:
+  width: 720
+  height: 1280
+background: swipes/scroll-down-for-crystal-entry.png
+start:
+  x: 88
+  y: 109
+end:
+  x: 91
+  y: 470
+duration_ms: 200

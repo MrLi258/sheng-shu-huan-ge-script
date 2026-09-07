@@ -1,0 +1,23 @@
+{
+  "swipes/coutn-scroll-left.yaml": {
+    "kind": "swipe",
+    "name": "批量使用选择1",
+    "description": ""
+  },
+  "states/batch-use-popup.png": {
+    "kind": "task-template",
+    "name": "batch-use-popup"
+  },
+  "actions/batch-use-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "batch-use-popup-close-btn"
+  },
+  "actions/batch-use-popup-ensure.png": {
+    "kind": "task-template",
+    "name": "batch-use-popup-ensure"
+  },
+  "actions/level-up-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "level-up-popup-close-btn"
+  }
+}

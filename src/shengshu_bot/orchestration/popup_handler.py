@@ -41,7 +41,7 @@ class NestedPopupHandler:
                 self.hits[key]=self.hits.get(key,0)+1
                 if key not in self.episodes and self.hits[key]>=definition.stable_hits:
                     self.episodes[key]=self.batch
-                    if getattr(self,'context',None) and self.context.event_sink:self.context.event_sink.publish('popup-candidate-stable',popup_id=key,hits=self.hits[key])
+                    if getattr(self,'context',None) and self.context.event_sink:self.context.event_sink.publish('popup-candidate-stable',popup_id=key,hits=self.hits[key],detected_at=now,pending_batch=self.batch)
                 if key in self.episodes and now>=self.cooldown.get(key,0) and all(key!=active for active,_ in self.stack):
                     self.pending.setdefault(key,self.episodes[key])
 
@@ -76,11 +76,19 @@ class NestedPopupHandler:
     def _handle(self,context,key,invoke,chain_started):
         definition=self.definitions[key]
         if len(self.stack)>=min([definition.max_depth,*[self.definitions[k].max_depth for k,_ in self.stack]]):raise WorkflowError('弹窗嵌套达到安全深度上限')
-        if not self.recognizer.detect(context.screenshot(),self.definitions,(key,)):return False
+        confirmed=self.recognizer.detect(context.screenshot(),self.definitions,(key,))
+        if not confirmed:
+            with self.lock:
+                self.pending.pop(key,None)
+                self.episodes.pop(key,None)
+                self.hits.pop(key,None)
+            if context.event_sink:
+                context.event_sink.publish('popup-stale-discarded',popup_id=key,reason='重新截图时弹窗已消失')
+            return False
         outer=not self.stack;started=self.clock()
         if outer:self.chain_started=chain_started
         self.stack.append((key,started));self.stack_batches.append(self.batch)
-        if context.event_sink:context.event_sink.publish('popup-started',popup_id=key,popup_stack=[k for k,_ in self.stack])
+        if context.event_sink:context.event_sink.publish('popup-started',popup_id=key,popup_stack=[k for k,_ in self.stack],confirmed_at=started,confirmation_source='fresh-screenshot')
         success=False
         try:
             invoke(definition)
@@ -93,7 +101,7 @@ class NestedPopupHandler:
             if not success:context.automation_blocked=True
             self.stack.pop();self.stack_batches.pop();context.invalidate_visual_state()
             if outer:context.interrupt_seconds+=self.clock()-started
-            if context.event_sink:context.event_sink.publish('popup-finished',popup_id=key,success=success,popup_stack=[k for k,_ in self.stack])
+            if context.event_sink:context.event_sink.publish('popup-finished',popup_id=key,success=success,popup_stack=[k for k,_ in self.stack],processing_seconds=max(0,self.clock()-started))
 
     def _drain(self,context,invoke,scan):
         self.context=context;chain_started=self.chain_started if self.stack else self.clock();scanning=scan

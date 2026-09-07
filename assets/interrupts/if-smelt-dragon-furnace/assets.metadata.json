@@ -1,15 +1,4 @@
 {
-  "anchors/smelt-dragon-furnace-popup.png": {
-    "kind": "popup-anchor",
-    "name": "熔炼龙图弹窗",
-    "threshold": 0.86,
-    "region": {
-      "x": 86,
-      "y": 412,
-      "width": 551,
-      "height": 348
-    }
-  },
   "actions/ensure.png": {
     "kind": "popup-template",
     "name": "确定熔炼",
@@ -30,6 +19,39 @@
       "y": 384,
       "width": 60,
       "height": 59
+    }
+  },
+  "anchors/dragon-smelt.png": {
+    "kind": "popup-anchor",
+    "name": "龙炉",
+    "threshold": 0.97,
+    "region": {
+      "x": 118,
+      "y": 538,
+      "width": 493,
+      "height": 35
+    }
+  },
+  "anchors/dragon-smelt2.png": {
+    "kind": "popup-anchor",
+    "name": "龙炉2",
+    "threshold": 0.97,
+    "region": {
+      "x": 321,
+      "y": 570,
+      "width": 67,
+      "height": 34
+    }
+  },
+  "actions/smelt-res-ensure.png": {
+    "kind": "popup-template",
+    "name": "熔炼结果确定按钮",
+    "threshold": 0.93,
+    "region": {
+      "x": 309,
+      "y": 812,
+      "width": 97,
+      "height": 43
     }
   }
 }

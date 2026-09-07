@@ -1,0 +1,46 @@
+{
+  "actions/daily-entry.png": {
+    "kind": "task-template",
+    "name": "daily-entry"
+  },
+  "states/daily-entered.png": {
+    "kind": "task-template",
+    "name": "daily-entered"
+  },
+  "actions/daily-dung.png": {
+    "kind": "task-template",
+    "name": "daily-dung"
+  },
+  "states/daily-dun-sel.png": {
+    "kind": "task-template",
+    "name": "daily-dun-sel"
+  },
+  "actions/daily-dun-adv.png": {
+    "kind": "task-template",
+    "name": "daily-dun-adv"
+  },
+  "states/daily-dun-adv-sel.png": {
+    "kind": "task-template",
+    "name": "daily-dun-adv-sel"
+  },
+  "actions/daily-pet.png": {
+    "kind": "task-template",
+    "name": "daily-pet"
+  },
+  "states/daily-pet-sel.png": {
+    "kind": "task-template",
+    "name": "daily-pet-sel"
+  },
+  "actions/go-btn.png": {
+    "kind": "task-template",
+    "name": "go-btn"
+  },
+  "actions/purchase-entry.png": {
+    "kind": "task-template",
+    "name": "purchase-entry"
+  },
+  "states/home.png": {
+    "kind": "task-template",
+    "name": "home"
+  }
+}

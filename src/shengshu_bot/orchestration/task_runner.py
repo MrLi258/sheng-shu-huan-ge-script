@@ -49,7 +49,9 @@ class TaskRunner:
                 timed_out=deadline is not None and datetime.now(deadline.tzinfo)>=deadline
                 return TaskResult(TaskStatus.TIMEOUT if timed_out else (TaskStatus.DRY_RUN if self.context.mode==RunMode.DRY_RUN else TaskStatus.FAILED),'任务开始前未验证主页闭环',home_verified=False)
             else:result=WorkflowExecutor().run(task,self.context,'main',inputs,variable_values=variable_values,on_variable_set=on_variable_set)
-            if self.context.automation_blocked:return replace(result,home_verified=False)
+            if self.context.automation_blocked:
+                if result.status==TaskStatus.SKIPPED:return replace(result,status=TaskStatus.FAILED,message=result.message or 'Popup 或 Scene 恢复流程跳过，自动化状态不安全',home_verified=False)
+                return replace(result,home_verified=False)
             if result.status==TaskStatus.PREEMPTED:
                 if on_preempt:
                     self.context.preemption.clear();ok=self._home(recovery,'home-preempt-unverified')

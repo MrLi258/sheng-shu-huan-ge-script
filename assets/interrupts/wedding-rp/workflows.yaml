@@ -1,0 +1,67 @@
+schema_version: 2
+id: wedding-rp-popup
+name: 婚礼红包处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  wedding-rp-entry:
+    file: actions/wedding-rp-entry.png
+    threshold: 0.97
+    region:
+      x: 420
+      y: 735
+      width: 47
+      height: 50
+  wedding-rp-next-btn:
+    file: actions/wedding-rp-next-btn.png
+    threshold: 0.97
+    region:
+      x: 302
+      y: 820
+      width: 122
+      height: 40
+  wedding-rp-popup:
+    file: states/wedding-rp-popup.png
+    threshold: 0.97
+    region:
+      x: 217
+      y: 295
+      width: 318
+      height: 69
+  wedding-rp-popup-close-btn:
+    file: actions/wedding-rp-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 621
+      y: 304
+      width: 42
+      height: 37
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: wedding-rp-entry
+    - id: wait-until
+      type: wait-until
+      condition: matches("wedding-rp-popup")
+    - id: while
+      type: while
+      max_iterations: 10
+      max_duration_seconds: 200
+      body:
+      - id: click-next
+        type: click
+        target:
+          template: wedding-rp-next-btn
+      condition: matches("wedding-rp-next-btn")
+    - id: click-close
+      type: click
+      target:
+        template: wedding-rp-popup-close-btn
+    - id: sleep
+      type: sleep
+      seconds: 1

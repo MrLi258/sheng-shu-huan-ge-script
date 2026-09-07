@@ -6,7 +6,7 @@ export function variableOwner(raw:any,workflow:string,name:string){const s=raw.w
 export function pathOutcomes(steps:any[]):Set<string>{
  const result=new Set(['fallthrough']);
  for(const node of steps||[]){if(!result.delete('fallthrough'))break;
-  const next=node.type==='if'?new Set([...pathOutcomes(node.then||[]),...pathOutcomes(node.else||[])]):node.type==='while'?new Set(['fallthrough',...[...pathOutcomes(node.body||[])].filter(x=>['return','fail'].includes(x))]):new Set([['return','fail','break','continue'].includes(node.type)?node.type:'fallthrough']);
+  const next=node.type==='if'?new Set([...pathOutcomes(node.then||[]),...pathOutcomes(node.else||[])]):['while','for-each-match'].includes(node.type)?new Set(['fallthrough',...[...pathOutcomes(node.body||[])].filter(x=>['return','fail'].includes(x))]):new Set([['return','fail','break','continue'].includes(node.type)?node.type:'fallthrough']);
   next.forEach(x=>result.add(x));
  }return result;
 }

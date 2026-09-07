@@ -21,3 +21,6 @@ workflows:
       type: click
       target:
         template: close-btn
+    - id: sleep
+      type: sleep
+      seconds: 1

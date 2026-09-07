@@ -35,7 +35,7 @@ if __name__=="__main__":
         large=service.create("large","400行性能测试");large_raw=large.raw
         large_raw["workflows"]["main"]["steps"]=[{"id":f"node-{i}","type":"noop"} for i in range(200)]
         service.commit("large",large.revision,yaml.safe_dump(large_raw,sort_keys=False),{})
-        automation=root/"automation.yaml";automation.write_text(yaml.safe_dump({"schema_version":2,"profiles":{"default":{"default_retry_seconds":1,"routine":[{"task":"demo","priority":1}]}}}),encoding="utf-8")
+        automation=root/"automation.yaml";automation.write_text(yaml.safe_dump({"schema_version":2,"profiles":{"default":{"default_retry_seconds":1,"routine":[{"task":"demo"}]}}}),encoding="utf-8")
         scene_root=root/'scenes'/'home';scene_root.mkdir(parents=True)
         cv2.imwrite(str(scene_root/'home.png'),image[100:140,100:180])
         (scene_root/'scene.yaml').write_text(yaml.safe_dump({'schema_version':2,'id':'scene.home','name':'仿真主页','anchors':[{'file':'home.png','threshold':.9}]}),encoding='utf-8')

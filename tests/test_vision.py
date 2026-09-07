@@ -35,6 +35,16 @@ def test_wrong_resolution_is_rejected(tmp_path: Path):
         VisionEngine().match(np.zeros((600, 800, 3), dtype=np.uint8), TemplateSpec("x", path, "home"))
 
 
+def test_in_memory_match_returns_candidates_and_best_below_threshold():
+    screen=np.zeros((1280,720,3),dtype=np.uint8);template=patterned_template()
+    screen[100:130,200:240]=template
+    matches,best=VisionEngine().find_all_arrays(screen,template,(0,0,720,1280),.97)
+    assert matches[0].bounds==(200,100,240,130) and best is not None and best>=.99
+    altered=template.copy();altered[:]=255
+    matches,best=VisionEngine().find_all_arrays(screen,altered,(0,0,720,1280),1)
+    assert matches==[] and best is not None and best<1
+
+
 def test_region_coordinate_conversion_and_validation():
     assert NormalizedRegion(0.25, 0.25, 0.75, 0.75).pixels(720, 1280) == (180, 320, 540, 960)
     assert NormalizedRegion(258 / 720, 942 / 1280, 460 / 720, 999 / 1280).pixels(720, 1280) == (258, 942, 460, 999)

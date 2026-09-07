@@ -32,7 +32,7 @@ class TaskTemplateCapture:
     search_mode: SearchRegionMode = SearchRegionMode.PADDING
     padding: int = 80
     search_rect: Rect | None = None
-    threshold: float = .86
+    threshold: float = .97
     offset_x: int = 0
     offset_y: int = 0
     task_name: str = ""
@@ -48,7 +48,7 @@ class SceneAnchorCapture:
     search_mode: SearchRegionMode = SearchRegionMode.PADDING
     padding: int = 80
     search_rect: Rect | None = None
-    threshold: float = .86
+    threshold: float = .97
     return_workflow: str | None = None
 
 

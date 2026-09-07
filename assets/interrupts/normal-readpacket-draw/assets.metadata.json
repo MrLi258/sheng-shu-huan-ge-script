@@ -20,5 +20,16 @@
       "width": 42,
       "height": 37
     }
+  },
+  "actions/normal-redpacket-btn.png": {
+    "kind": "popup-template",
+    "name": "普通红包按钮",
+    "threshold": 0.91,
+    "region": {
+      "x": 423,
+      "y": 658,
+      "width": 214,
+      "height": 209
+    }
   }
 }

@@ -85,6 +85,12 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 if path is None or any(a.file==path for a in scene.anchors) or (scene.route_task and any(s.file==path for s in scene.route_task.templates.values())):return True
         return False
     asset_service=AssetService(service,scene_service,config,resource_busy,popup_service)
+    from .document_trash import DocumentTrashService
+    def document_busy(kind,id):
+        try:return resource_busy(kind,id)
+        except (ValueError,FileNotFoundError):
+            return bool(runs and any(s.thread and s.thread.is_alive() and s.task_id==id for s in runs.sessions.values()))
+    document_trash=DocumentTrashService(service,scene_service,popup_service,config,document_busy)
     from .swipes import SwipeTests, capture_preset
     swipe_tests=SwipeTests(device,lease,asset_service,swipe_source_factory)
     swipe_previews={}
@@ -140,6 +146,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     app.state.capture_previews={}
     app.state.task_previews={}
     app.state.asset_previews={}
+    app.state.document_previews={}
     app.state.assets=asset_service
     app.state.swipe_tests=swipe_tests
     app.state.device_previews={}
@@ -334,6 +341,33 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         return ([{**item,'kind':'task','draft':bool(item.get('invalid')),'can_copy':True} for item in service.list_tasks()]+
                 [{**item,'kind':'scene','can_copy':False} for item in scene_service.list_scenes()]+
                 [{**item,'kind':'popup','can_copy':False} for item in popup_service.list_popups()])
+
+    @app.get('/api/v1/documents/trash')
+    def document_trash_catalog():return document_trash.list()
+
+    @app.post('/api/v1/documents/operations/preview')
+    async def preview_document_operation(request:Request):
+        body=await request.json()
+        with service._write_lock:result=document_trash.preview(body)
+        token=None
+        if result['can_commit']:
+            token=secrets.token_urlsafe(24)
+            if len(app.state.document_previews)>=32:app.state.document_previews.pop(next(iter(app.state.document_previews)))
+            app.state.document_previews[token]=(time.monotonic(),body,result)
+        return {**result,'preview_token':token}
+
+    @app.post('/api/v1/documents/operations/commit')
+    async def commit_document_operation(request:Request):
+        body=await request.json();item=app.state.document_previews.pop(str(body.get('preview_token','')),None)
+        if body.get('confirmed') is not True or item is None or time.monotonic()-item[0]>600:
+            raise ConflictError('文档操作预览不存在或已过期')
+        with service._write_lock:
+            current=document_trash.preview(item[1])
+            if not current['can_commit'] or [(x.get('kind'),x.get('id'),x.get('trash_id'),x.get('fingerprint')) for x in current['items']]!=[(x.get('kind'),x.get('id'),x.get('trash_id'),x.get('fingerprint')) for x in item[2]['items']]:
+                raise ConflictError('文档、回收站或引用在预览后已变化，请重新预览')
+            result=document_trash.commit(current)
+            if daemon and result['operation'] in {'delete','restore'}:daemon.refresh_interrupts()
+            return result
 
     @app.get('/api/v1/assets/{kind}/{document_id}')
     def managed_assets(kind:str,document_id:str):return asset_service.list(kind,document_id)
@@ -607,6 +641,33 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             asset_service.write(kind,document_id,updates)
             return asset_service.list(kind,document_id)
 
+    @app.post("/api/v1/capture/{capture_mode}/match")
+    async def capture_match(capture_mode:str,request:Request):
+        allowed={'task-template','scene-template','scene-anchor','popup-template','popup-anchor'}
+        if capture_mode not in allowed:raise HTTPException(400,"该采集模式不支持即时 Match")
+        body=await request.json()
+        try:
+            from ..collector import SearchRegionMode,region_for,validate_rect
+            from ..vision import VisionEngine
+            if not body.get('template_image') or not body.get('screen_image'):
+                raise ValueError('即时 Match 必须提供模板来源图片和复验截图')
+            template_screen=capture_screen({'image':body.get('template_image')})
+            screen=capture_screen({'image':body.get('screen_image')})
+            rect=tuple(map(int,body['template_rect']));validate_rect(rect,config.width,config.height,'模板区域')
+            mode=SearchRegionMode(str(body.get('search_mode','padding')))
+            padding=int(body.get('padding',80))
+            manual=tuple(map(int,body['search_rect'])) if body.get('search_rect') else None
+            normalized=region_for(mode,rect,padding,manual,config.width,config.height)
+            region=(0,0,config.width,config.height) if normalized is None else (normalized['x'],normalized['y'],normalized['x']+normalized['width'],normalized['y']+normalized['height'])
+            threshold=float(body.get('threshold',.97))
+            if not 0<threshold<=1:raise ValueError('阈值必须在 (0,1] 范围')
+            x1,y1,x2,y2=rect;template=template_screen[y1:y2,x1:x2].copy()
+            matches,best=VisionEngine((config.width,config.height)).find_all_arrays(screen,template,region,threshold)
+            return {'matches':[{'rectangle':list(item.bounds),'center':list(item.center),'confidence':item.confidence} for item in matches],
+                    'best_confidence':best,'threshold':threshold,'search_region':list(region),'template_region':list(rect),
+                    'matched':bool(matches),'verification_source':str(body.get('verification_source') or 'static')}
+        except Exception as exc:return failure(exc)
+
     @app.post("/api/v1/capture/{capture_mode}/preview")
     async def capture_preview(capture_mode:str,request:Request):
         from ..collector import ManifestEditor,CaptureWriter,TaskTemplateCapture,SceneAnchorCapture,OcrRegionCapture,SearchRegionMode
@@ -634,26 +695,27 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 elif search_mode=='padding':
                     padding=int(data.get('padding',80));sx1=max(0,x1-padding);sy1=max(0,y1-padding);sx2=min(config.width,x2+padding);sy2=min(config.height,y2+padding);region_value={'x':sx1,'y':sy1,'width':sx2-sx1,'height':sy2-sy1}
                 if capture_mode=='popup-template':
-                    proposed=json.loads(json.dumps(raw));entry={'file':path.relative_to(root).as_posix(),'threshold':float(data.get('threshold',.86))}
+                    proposed=json.loads(json.dumps(raw));entry={'file':path.relative_to(root).as_posix(),'threshold':float(data.get('threshold',.97))}
                     if region_value:entry['region']=region_value
                     offset={'x':int(data.get('offset_x',0)),'y':int(data.get('offset_y',0))}
                     if offset!={'x':0,'y':0}:entry['offset']=offset
                     proposed.setdefault('templates',{})[item_id]=entry
                     documents._validate(root,yaml.safe_dump(proposed,allow_unicode=True,sort_keys=False),{path});updates[root/documents.filename]=yaml.safe_dump(proposed,allow_unicode=True,sort_keys=False).encode()
-                meta=asset_service.metadata(root);file=path.relative_to(root).as_posix();meta[file]={**meta.get(file,{}),'kind':capture_mode,'name':data.get('name') or item_id,'threshold':float(data.get('threshold',.86)),**({'region':region_value} if region_value else {})};updates[root/'assets.metadata.json']=json.dumps(meta,ensure_ascii=False,indent=2).encode()
+                meta=asset_service.metadata(root);file=path.relative_to(root).as_posix();meta[file]={**meta.get(file,{}),'kind':capture_mode,'name':data.get('name') or item_id,'threshold':float(data.get('threshold',.97)),**({'region':region_value} if region_value else {})};updates[root/'assets.metadata.json']=json.dumps(meta,ensure_ascii=False,indent=2).encode()
                 token=secrets.token_urlsafe(18);app.state.capture_previews[token]=(kind,owner,source,updates,file);remember_capture(token,list(updates))
                 return {'preview_token':token,'summary':f'{capture_mode}: {file}','image':image_url(screen[y1:y2,x1:x2]),'previous_image':'data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode() if path.is_file() else None}
             if capture_mode=="task-template":
-                cap=TaskTemplateCapture(str(data["template_id"]),str(data.get("relative_directory","states")),tuple(data["template_rect"]),SearchRegionMode(data.get("search_mode","padding")),int(data.get("padding",80)),tuple(data["search_rect"]) if data.get("search_rect") else None,float(data.get("threshold",.86)),int(data.get("offset_x",0)),int(data.get("offset_y",0)),str(data.get("task_name","")))
+                cap=TaskTemplateCapture(str(data["template_id"]),str(data.get("relative_directory","states")),tuple(data["template_rect"]),SearchRegionMode(data.get("search_mode","padding")),int(data.get("padding",80)),tuple(data["search_rect"]) if data.get("search_rect") else None,float(data.get("threshold",.97)),int(data.get("offset_x",0)),int(data.get("offset_y",0)),str(data.get("task_name","")))
                 diff=editor.preview_task_template(screen,str(body["task"]),cap)
             elif capture_mode=="scene-anchor":
-                cap=TaskTemplateCapture(str(data['anchor_id']),'anchors',tuple(data['template_rect']),SearchRegionMode(data.get('search_mode','padding')),int(data.get('padding',80)),tuple(data['search_rect']) if data.get('search_rect') else None,float(data.get('threshold',.86)))
+                cap=TaskTemplateCapture(str(data['anchor_id']),'anchors',tuple(data['template_rect']),SearchRegionMode(data.get('search_mode','padding')),int(data.get('padding',80)),tuple(data['search_rect']) if data.get('search_rect') else None,float(data.get('threshold',.97)))
                 diff=editor.preview_scene_template(screen,owner,cap)
             elif capture_mode=="scene-template":
-                cap=TaskTemplateCapture(str(data["template_id"]),str(data.get("relative_directory","actions")),tuple(data["template_rect"]),SearchRegionMode(data.get("search_mode","padding")),int(data.get("padding",80)),tuple(data["search_rect"]) if data.get("search_rect") else None,float(data.get("threshold",.86)),int(data.get("offset_x",0)),int(data.get("offset_y",0)))
+                cap=TaskTemplateCapture(str(data["template_id"]),str(data.get("relative_directory","actions")),tuple(data["template_rect"]),SearchRegionMode(data.get("search_mode","padding")),int(data.get("padding",80)),tuple(data["search_rect"]) if data.get("search_rect") else None,float(data.get("threshold",.97)),int(data.get("offset_x",0)),int(data.get("offset_y",0)))
                 diff=editor.preview_scene_template(screen,str(body["scene"]),cap)
             elif capture_mode=="ocr-region":
-                cap=OcrRegionCapture(str(data["recipe_id"]),tuple(data["region"]),float(data.get("minimum_confidence",.8)),data.get("preprocess") or {},str(data.get("pattern","")),data.get("defaults") or {},str(data.get("sample_text","")),float(data.get("sample_confidence",0)),bool(data.get("sample_matched",False)),data.get("sample_groups") or {},str(data.get("task_name","")))
+                pattern=str(data.get("pattern","")) or "(?!)"
+                cap=OcrRegionCapture(str(data["recipe_id"]),tuple(data["region"]),float(data.get("minimum_confidence",.8)),data.get("preprocess") or {},pattern,data.get("defaults") or {},str(data.get("sample_text","")),float(data.get("sample_confidence",0)),bool(data.get("sample_matched",False)),data.get("sample_groups") or {},str(data.get("task_name","")))
                 doc=documents.load(owner)
                 recipe=writer._ocr_documents(doc.raw['id'],cap,source=doc.raw)[4]
                 TaskDefinitionLoader().load_raw(recipe,root)
@@ -690,7 +752,10 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 raise ValueError("OCR 区域越界或为空")
             with ocr_lock:
                 result=ocr_service.recognize(screen,PixelRegion(x1,y1,x2-x1,y2-y1),body.get("preprocess"))
-            match=re.search(str(body.get("pattern","")),result.text)
+            pattern=body.get("pattern","")
+            if not isinstance(pattern,str):raise ValueError("Python 正则必须是字符串")
+            configured=bool(pattern.strip())
+            match=re.search(pattern,result.text) if configured else None
             groups=match.groupdict() if match else {}
             defaults=body.get("defaults") or {}
             resolved={name:(groups.get(name) if groups.get(name) is not None else default) for name,default in defaults.items()}
@@ -698,7 +763,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             from ..ocr.service import preprocess_image
             crop=screen[y1:y2,x1:x2]
             return {"text":result.text,"confidence":result.confidence,"accepted":result.confidence>=float(body.get("minimum_confidence",.8)),
-                    "matched":match is not None,"groups":groups,"numbered_groups":list(match.groups()) if match else [],"resolved_groups":resolved,
+                    "regex_configured":configured,"matched":match is not None,"groups":groups,"numbered_groups":list(match.groups()) if match else [],"resolved_groups":resolved,
                     "crop":image_url(crop),"processed":image_url(preprocess_image(crop,body.get("preprocess")))}
         except Exception as exc:return failure(exc)
 
@@ -731,6 +796,29 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         documents={'task':service,'scene':scene_service,'popup':popup_service}.get(kind)
         if documents is None:raise HTTPException(400,"未知文档类型")
         task_def=TaskDefinitionLoader().load_file(documents._root(task_id)/documents.filename)
+        if target and target.get('type')=='ocr-recipe':
+            from .assets import nodes
+            file=str(target.get('file') or f"ocr/{target.get('id','')}.yaml")
+            path=(documents._root(task_id)/file).resolve();root=documents._root(task_id)
+            if not path.is_relative_to(root) or path.parent!=root/'ocr' or not path.is_file():raise HTTPException(400,"未知 OCR 配方")
+            recipe=strict_load(path.read_text(encoding='utf-8')) or {}
+            TaskDefinitionLoader().load_raw(recipe,path.parent)
+            ocr_node=next((node for _,node in nodes(recipe) if node.get('type')=='ocr'),None)
+            regex_node=next((node for _,node in nodes(recipe) if node.get('type')=='regex'),None)
+            if ocr_node is None:raise HTTPException(400,"OCR 配方缺少 OCR 节点")
+            region_data=body.get('region',ocr_node.get('region') or {'x':0,'y':0,'width':config.width,'height':config.height})
+            region=PixelRegion(**region_data);region.validate(config.width,config.height)
+            preprocess=body.get('preprocess',ocr_node.get('preprocess') or {})
+            result=ocr_service.recognize(screen,region,preprocess)
+            minimum=float(body.get('threshold',ocr_node.get('minimum_confidence',.8)))
+            pattern=body.get('pattern',regex_node.get('pattern','') if regex_node else '')
+            if not isinstance(pattern,str):raise HTTPException(400,"Python 正则必须是字符串")
+            match=re.search(pattern,result.text) if pattern.strip() else None
+            crop=screen[region.y:region.y+region.height,region.x:region.x+region.width]
+            from ..ocr.service import preprocess_image
+            annotated=screen.copy();cv2.rectangle(annotated,(region.x,region.y),(region.x+region.width-1,region.y+region.height-1),(0,165,255),3)
+            ok,encoded=cv2.imencode('.png',annotated)
+            return {'ocr':{'text':result.text,'confidence':result.confidence,'accepted':result.confidence>=minimum,'regex_configured':bool(pattern.strip()),'matched':match is not None,'groups':match.groupdict() if match else {}},'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,'region':{'x':region.x,'y':region.y,'width':region.width,'height':region.height},'crop':image_url(crop),'processed':image_url(preprocess_image(crop,preprocess))}
         specs={name:_template_spec(task_def,name) for name in task_def.templates}
         if target and target.get('type')=='anchor':
             if kind=='task':raise HTTPException(400,"普通任务没有识别锚点")
@@ -753,6 +841,13 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         result={}
         diagnostics={}
         annotated=screen.copy()
+        temporary_rect=body.get('template_rect')
+        temporary_template=None
+        if temporary_rect is not None:
+            from ..collector import validate_rect
+            if not isinstance(temporary_rect,list) or len(temporary_rect)!=4 or any(type(value) is not int for value in temporary_rect):raise HTTPException(400,'template_rect 必须为四个整数')
+            validate_rect(tuple(temporary_rect),config.width,config.height,'模板区域')
+            tx1,ty1,tx2,ty2=temporary_rect;temporary_template=screen[ty1:ty2,tx1:tx2]
         for template_id in selected:
             if template_id not in specs:raise HTTPException(400,"未知模板 ID")
             spec=specs[str(template_id)]
@@ -768,10 +863,12 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 else:
                     r=PixelRegion(**region);r.validate(config.width,config.height)
                     spec=replace(spec,region=NormalizedRegion(r.x/config.width,r.y/config.height,(r.x+r.width)/config.width,(r.y+r.height)/config.height))
-            matches=vision.find_all(screen,spec)
-            best=vision.match(screen,replace(spec,threshold=0))
             bounds=spec.region.pixels(config.width,config.height)
-            diagnostics[str(template_id)]={"count":len(matches),"best_confidence":best.confidence if best else None,"threshold":spec.threshold,"region":bounds}
+            if temporary_template is None:
+                matches=vision.find_all(screen,spec);best_confidence=vision.best_confidence(screen,spec)
+            else:
+                matches,best_confidence=vision._find_all_arrays(screen,temporary_template,bounds,spec.threshold,.3,spec)
+            diagnostics[str(template_id)]={"count":len(matches),"best_confidence":best_confidence,"threshold":spec.threshold,"region":bounds}
             cv2.rectangle(annotated,bounds[:2],bounds[2:],(255,100,0),1)
             result[str(template_id)]=[{"confidence":m.confidence,"center":m.center,"rectangle":m.bounds,"index":i} for i,m in enumerate(matches)]
             for i,m in enumerate(matches):
@@ -788,7 +885,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         body=await request.json()
         if body.get("mode")=="execute" and body.get("execute_serial")!=config.serial:raise HTTPException(400,"execute 必须确认当前设备 serial")
         try:
-            with service._write_lock:session=runs.start(str(body.get("task")),str(body.get("mode","dry-run")),set(body.get("breakpoints") or []),body.get("execute_unlock"),body.get("inputs"),str(body.get('workflow','main')),body.get('interrupts'),body.get('as_workflow') is True,str(body.get('document_kind','task')))
+            with service._write_lock:session=runs.start(str(body.get("task")),str(body.get("mode","dry-run")),set(body.get("breakpoints") or []),body.get("execute_unlock"),body.get("inputs"),str(body.get('workflow','main')),body.get('interrupts'),body.get('as_workflow') is True,str(body.get('document_kind','task')),body.get('ensure_home_before',True),body.get('ensure_home_after',True))
             return {"id":session.id,"task_id":session.task_id,"mode":session.mode,"status":session.status}
         except Exception as exc:return failure(exc)
 
@@ -798,9 +895,13 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         from ..vision import VisionEngine
         try:
             catalog=SceneLoader().load(config.scenes_path)
-            result=SceneRecognizer(VisionEngine((config.width,config.height)),catalog).recognize(capture_screen(body))
-            return {"primary":result.primary,"ambiguous":result.ambiguous,
-                    "candidates":[asdict(item) for item in result.candidates],"top_three":[asdict(item) for item in result.candidates[:3]]}
+            screen=capture_screen(body);recognizer=SceneRecognizer(VisionEngine((config.width,config.height)),catalog)
+            detailed=recognizer.recognize_detailed(screen);result=detailed["observation"];selected_id=str(body.get("scene_id") or "")
+            if selected_id not in catalog.scenes:raise ValueError("未知 Scene ID")
+            scene=catalog.scenes[selected_id];path=tuple(reversed(catalog.ancestors(selected_id)))+(selected_id,)
+            anchor_details=detailed["details"].get(selected_id,[])
+            selected={"id":scene.id,"name":scene.name,"parent":scene.parent,"path":list(path),"contains":any(selected_id in item.path for item in result.candidates),"anchors":anchor_details}
+            return {"screen":image_url(screen),"selected_scene":selected,"primary":result.primary,"ambiguous":result.ambiguous,"contains":selected["contains"],"candidates":[asdict(item) for item in result.candidates],"top_three":[asdict(item) for item in result.candidates[:3]],"diagnostics":detailed["details"]}
         except Exception as exc:return failure(exc)
 
     @app.get("/api/v1/runs/{run_id}")

@@ -1,0 +1,50 @@
+{
+  "actions/daily-entry.png": {
+    "kind": "task-template",
+    "name": "daily-entry"
+  },
+  "states/daily-entered.png": {
+    "kind": "task-template",
+    "name": "daily-entered"
+  },
+  "actions/daily-dung.png": {
+    "kind": "task-template",
+    "name": "daily-dung"
+  },
+  "states/daily-dung-sel.png": {
+    "kind": "task-template",
+    "name": "daily-dung-sel"
+  },
+  "actions/daily-dung-adv.png": {
+    "kind": "task-template",
+    "name": "daily-dung-adv"
+  },
+  "states/daily-dung-adv-sel.png": {
+    "kind": "task-template",
+    "name": "daily-dung-adv-sel"
+  },
+  "actions/purchase-entry.png": {
+    "kind": "task-template",
+    "name": "purchase-entry"
+  },
+  "states/purchase-popup.png": {
+    "kind": "task-template",
+    "name": "purchase-popup"
+  },
+  "actions/go-btn.png": {
+    "kind": "task-template",
+    "name": "go-btn"
+  },
+  "states/daily-gold-sel.png": {
+    "kind": "task-template",
+    "name": "daily-gold-sel"
+  },
+  "states/home.png": {
+    "kind": "task-template",
+    "name": "home"
+  },
+  "actions/daily-gold-btn.png": {
+    "kind": "task-template",
+    "name": "daily-gold-btn"
+  }
+}

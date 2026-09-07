@@ -29,7 +29,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <div id="search-results" class="search-results" aria-live="polite"></div>
 <nav aria-label="七个模块">
 <a href="#environment"><b>01</b>环境与设备</a>
-<a href="#assets"><b>02</b>任务与素材</a>
+<a href="#assets"><b>02</b>任务与素材</a><a href="#document-trash"><b>02A</b>文档删除与回收站</a>
 <a href="#editor"><b>03</b>工作流编辑器</a>
 <a href="editor-shortcuts.md">画布快捷键与跨任务复制指南</a>
 <a href="#recognize"><b>04</b>模板识别</a>
@@ -44,7 +44,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <div class="eyebrow">PRODUCT DOCUMENTATION · 实际实现版</div>
 <h1>工作台用户使用手册</h1>
 <p class="lead">从第一张素材截图，到可复用的工作流，再到按顺序执行的自动化任务。按照工作台左侧导航逐项说明：在哪里操作、填写什么、什么时候保存，以及如何确认结果。</p>
-<div class="meta"><span class="tag">7 个模块</span><span class="tag">18 种节点</span><span class="tag">图文操作 + 完整示例</span><span class="tag">Spec 05 · 当前代码</span></div>
+<div class="meta"><span class="tag">7 个模块</span><span class="tag">20 种节点</span><span class="tag">图文操作 + 完整示例</span><span class="tag">Spec 05 · 当前代码</span></div>
 <div class="hero-tools"><a href="#environment">开始使用 →</a><a href="#quick-route">查看推荐学习路线</a><button class="plain-button" id="print-guide" type="button">打印 / 保存为 PDF</button></div>
 </header>
 <section aria-labelledby="reading">
@@ -114,7 +114,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <tr><td>上传720×1280图片</td><td>选一张本地完整竖屏截图，后台校验尺寸。</td><td>用于离线采集；小块按钮图不能作为完整屏幕上传。</td></tr>
 <tr><td>名称/ID、中文名称</td><td>ID 必填，作为模板 / 配方标识；显示名称只属于素材，不用于新建或改名所属文档。</td><td><code>challenge-entry</code>；不要以为修改中文名称会重命名已有节点。</td></tr>
 <tr><td>相对目录</td><td>相对任务或 Scene 素材根目录，不填绝对路径或上级目录。</td><td>任务可用 <code>states</code>，Scene 操作可填 <code>actions</code>。切模式后检查值，界面不保证自动改成 actions。</td></tr>
-<tr><td>匹配/最低置信度</td><td>模板匹配阈值或 OCR 置信度门槛，范围 0–1。</td><td>模板初始 0.86、OCR 初始 0.8；不是成功率百分比。应基于正反样本验证。</td></tr>
+<tr><td>匹配/最低置信度</td><td>模板匹配阈值或 OCR 置信度门槛，范围 0–1。</td><td>模板与锚点采集初始 0.97、OCR 初始 0.8；不是成功率百分比。应基于正反样本验证。</td></tr>
 <tr><td>红色模板框</td><td>在截图上拖动，松开确定裁剪区域。选择稳定、独特、尽量不随数字变化的图案。</td><td>合成示例框为左上 (100,100)、右下 (180,140)，大小 80 × 40。</td></tr>
 <tr><td>坐标选区</td><td>输入左上 X/Y、右下 X/Y，再点“应用坐标选区”。</td><td>不能越界或零面积。坐标输入适合精细调整和键盘操作。</td></tr>
 <tr><td>搜索模式</td><td><code>full-screen</code> 全图；<code>padding</code> 在模板框外扩；<code>manual</code> 单独框选蓝色区域。</td><td>padding 初始 80 像素，允许 0，越出屏幕的部分会截到边界。</td></tr>
@@ -123,7 +123,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <tr><td>生成差异预览</td><td>检查待写文件路径、YAML 变化和素材新旧图。</td><td>修改了表单后重新生成，不能确认旧预览并期待新字段生效。</td></tr>
 <tr><td>确认保存此预览 / 取消</td><td>确认立即落盘；取消预览不写入该采集结果。</td><td>预览后文件被其他操作改过，会因版本变化拒绝；重新读取后生成新预览。</td></tr>
 </tbody></table></div>
-<h3 id="capture-template">2.3 示例：采集“挑战入口”并验证点击目标</h3>
+<p class="note"><b>即时 Match 复验：</b>模板或锚点框选松开后会立即匹配。若来源是“ADB 截图”，系统会重新抓取一帧作为复验画面；上传图片则在原图上自匹配。达到当前阈值的候选会以不同颜色绘制并标出序号和置信度；没有达标候选时仍显示搜索范围及最高实际置信度。该复验不写入配置，保存时仍使用首次固定的原始截图。</p><h3 id="capture-template">2.3 示例：采集“挑战入口”并验证点击目标</h3>
 <ol><li>顶部选择经验本任务，先保存已有编辑草稿。将设备停在入口页面，点击“ADB 截图”；也可上传同分辨率截图。</li><li>模式选 <code>task-template</code>，ID 填 <code>challenge-entry</code>，相对目录填 <code>states</code>。</li><li>红框只包含稳定图案；搜索模式先选 padding。不要把头像、倒计时等易变化元素一起裁入。</li><li>生成差异预览，核对所属任务和图片路径，确认保存。</li><li>到“模板识别”选择该模板，检查绿色候选与红色中心。若存在相似按钮，缩小搜索区域并用反例截图验证。</li><li>回到编辑器重新加载保存定义，再添加“点击”，目标模板选择 <code>challenge-entry</code>。用 confirm 调试核对后再确认点击。</li></ol>
 <p><b>预期结果：</b>模板识别命中正确位置，点击节点引用的是模板 ID，不是 PNG 路径。保存素材不等于自动插入点击节点。</p>
 <h3 id="capture-ocr">2.4 OCR 区域、预处理和命名组提取</h3>
@@ -173,7 +173,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <tr><td>重新加载</td><td>从磁盘重新读入当前文档及布局。</td><td>有未保存草稿时先确认处理方式，然后重置撤销历史。适用于素材页或外部编辑器保存后刷新定义。</td></tr>
 <tr><td>撤销 / 重做</td><td>回退 / 恢复前端文档与布局编辑，历史数量有限。</td><td>不是设备动作撤销，也不是磁盘历史恢复。撤销后用“校验并保存”确认持久化；不能撤销已发送的点击。</td></tr>
 <tr><td>手动校验并保存</td><td>点击“校验并保存” → 阅读差异与校验结果 → “确认保存”，或“取消”。</td><td>错误需要先修复；版本冲突时应重新加载并合并，不要强行覆盖别处的新版本。</td></tr>
-<tr><td>自动校验并保存</td><td>普通编辑停止约 700 ms 后自动走校验和保存。</td><td>不再逐次弹出确认；校验失败仍不会保存。输入完成后检查状态提示，不能把“已修改”等同于“已保存”。</td></tr>
+<tr><td>自动校验并保存</td><td>普通编辑停止约 700 ms 后自动走校验和保存。</td><td>不再逐次弹出确认；校验失败仍不会保存。自动保存尚未结束时点击手动“校验并保存”，编辑器会等待自动提交完成并使用最新版本生成手动预览；手动预览确认或取消前暂停新的自动保存。</td></tr>
 <tr><td>YAML预览</td><td>打开文本区；编辑后点击“导入 YAML 草稿”应用到编辑器，再校验保存。</td><td>仅在文本区打字不会自动导入。必须保留 <code>workflows.main</code>。本次启动的调试不会随导入自动更换运行版本。</td></tr>
 </tbody></table></div>
 <div class="warning"><strong>分清各类保存按钮</strong><p>顶部最左侧按钮可收起或展开主导航，浏览器会记住选择；折叠只改变布局，不改变工作流或画布视口。加载、保存和错误提示与文档选择同处工具栏，过长时截断，点击旁边“•••”查看完整提示，Esc 可关闭。</p><p>YAML 同一层级不能包含重复键，即使两个值相同也不允许。非法文档会标记配置错误，加载或预览时显示重复键及首次、再次出现的行号，不会静默采用后一项。修正原文件后重新加载；工作台不会自动删除冲突定义。</p><p>保存确认面板的按钮位于内容滚动区外：长 YAML、差异和引用列表只在内容区滚动，确认与取消无需翻到底部。Scene 预览期间暂时隐藏设置表单，取消后恢复原草稿。</p><p>顶部“确认保存”保存工作流文档与布局；Scene 设置“确认保存 Scene 设置”保存名称、父关系、返回绑定和锚点，不需要截图；素材页“确认保存此预览”保存素材及必要登记，OCR 只保存配方；调度方案 / 弹窗定义分别有自己的确认保存按钮。离开模块前完成该模块的保存，不依赖别的保存按钮兜底。</p></div>
@@ -181,7 +181,9 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 <figure><button class="image-button" type="button" aria-label="放大工作流编辑器截图"><img src="user-guide-images/05-editor.png" alt="工作流编辑器：顶部命名流程和节点库、左侧任务与变量、中央自动布局画布、右侧节点属性" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 05</b> ① 顶部命名工作流和节点库；② 左侧任务 / 接口 / 变量 / 素材；③ 中央画布；④ 右侧所选节点属性。分隔条可以调整面板尺寸。桌面端画布使用剩余窗口高度，侧栏独立滚动；复制、移动、显示和搜索集中在画布工具栏。</figcaption></figure>
 <div class="table-wrap"><table><thead><tr><th>区域 / 操作</th><th>用途</th><th>示例与边界</th></tr></thead><tbody>
 <tr><td>命名工作流标签</td><td>在同一任务的 main 与自定义工作流之间切换。</td><td>普通任务入口是 main；创建了其他流程，并不代表它会自动执行，需要调用或单独调试。</td></tr>
-<tr><td>新增工作流</td><td>输入合法名称创建空工作流。</td><td>如 <code>read-count</code>、<code>back-home</code>。保留必需的 main。</td></tr>
+<tr><td>新增工作流</td><td>输入合法名称创建空工作流；名称在创建前立即校验。</td><td>只允许小写字母、数字和连字符，如 <code>read-count</code>；<code>read_count</code> 会当场拒绝，不会留下无法保存的草稿。</td></tr>
+<tr><td>重命名当前工作流</td><td>修改非 main 工作流名称，并同步当前文档内指向它的调用节点。</td><td>新名称仍须符合 kebab-case 且不能重名；main 不能重命名。</td></tr>
+<tr><td>删除当前工作流</td><td>删除非 main 工作流及其中节点，保存前可撤销。</td><td>仍被当前文档调用时拒绝删除并列出引用节点；main 不能删除。</td></tr>
 <tr><td>标签前移</td><td>调整标签的显示次序。</td><td>仅改变展示顺序，不改变运行时的调用顺序。</td></tr>
 <tr><td>调试当前工作流</td><td>进入调试页，选择当前命名流程作为入口，并开启独立工作流调试。</td><td>先保存；调试读取磁盘定义，不执行尚未保存的草稿，也不自动跑完整任务主页闭环。</td></tr>
 <tr><td>收起低频设置</td><td>Scene 设置默认折叠，摘要保留名称、锚点数量、草稿缺项和未保存状态。点击标题展开，内部独立滚动；折叠不丢弃未保存修改。</td><td>编辑返回工作流时收起设置；从素材引用定位 Scene 锚点时会自动展开设置。</td></tr><tr><td>节点库显隐</td><td>点击“节点库”标题可收起或展开；收起后仍可通过画布插入点添加节点。</td><td>搭建长流程时收起节点库，为画布增加高度。</td></tr><tr><td>节点库搜索</td><td>按中文名称、类型或分类过滤节点。</td><td>搜“视觉”找 OCR / 模板查找；搜 while 找条件循环。</td></tr>
@@ -223,6 +225,7 @@ code,kbd,pre{font-family:Consolas,"Cascadia Code","Microsoft YaHei",monospace}co
 </tbody></table></div>
 <p>连线应按执行语义阅读：普通步骤向下；if 只执行一个分支；break 去最近所属循环的出口，continue 去下一轮；return / fail 就地结束对应路径，不因为视觉上“在后面”就执行后续节点。循环条件不成立可以正常退出；达到次数或时长上限属于失败保护，不能当成相同出口。</p>
 <h3 id="editor-properties">3.5 任务设置、变量与通用节点属性</h3>
+<p><b>资源引用组合框：</b>模板、OCR 配方、变量、命名工作流和视觉函数等已有资源使用可编辑组合框。可以点击输入框右侧箭头选择，也可以直接键入完整 ID；输入会过滤候选，未知 ID 会立即提示并在保存时被正式 Loader 拒绝。固定枚举、运行模式和安全授权仍只能选择。</p><p><b>click 目标：</b>先在“点击类型”选择 Template、OCR、坐标变量或候选 Match，四类互斥。Template 显示排序与序号；坐标变量只显示当前作用域 point 变量；候选 Match 点击当前候选中心。OCR 默认在点击前重新识别，并用临时 <code>accepted</code>/<code>matched</code> 判断；关闭“点击前重新 OCR 判断”（<code>recheck_ocr: false</code>）后，条件改用所选配方真实输出变量。此时页面会列出可用变量，并检查 Click 前方是否存在相应 OCR/Regex 生产节点；生产节点位于前序循环或条件分支中也允许保存，是否在本次调用中实际执行由运行时记录核对。变量已声明不等于配方已执行。已经取得的 OCR 信息不会因后续页面变化失效，但不会跨工作流调用或下一次运行共享。切换类型会清除上一类型字段。</p>
 <div class="table-wrap"><table><thead><tr><th>功能</th><th>填写方法</th><th>使用示例</th></tr></thead><tbody>
 <tr><td>任务设置</td><td>编辑名称；任务 ID 和 720 × 1280 屏幕约束不可任意改写。禁点区域填写像素矩形 JSON。</td><td><code>[{"x":0,"y":0,"width":720,"height":80}]</code> 表示屏幕顶部保护区；不要用矩形右下坐标代替 width / height。</td></tr>
 <tr><td>新增变量</td><td>创建变量，设置合法标识、类型和默认值。表达式中的变量名区分大小写。</td><td><code>remaining</code>，integer，默认 0；<code>raw_text</code>，string，默认空字符串。</td></tr>
@@ -310,7 +313,7 @@ workflows:
 <tr><td>最小值 / 最大值</td><td>用于数值参数约束，输入不合要求会在校验 / 启动时被拒绝。</td></tr>
 <tr><td>取消公开</td><td>移除用户表单字段，不等同于删除任务变量。随后保存，并检查引用该参数的调度方案。</td></tr>
 </tbody></table></div>
-<h3 id="editor-catalog">3.8 素材只读预览、OCR 显式应用与辅助信息</h3><p>左侧素材预览只负责查看图片和选择配方；“前往素材管理”处理采集、参数、登记、删除与安全改名。点击“刷新”获取最新列表。</p><ul><li><strong>插入配方：</strong>展开 OCR 素材配方，点击对应“插入配方”，在当前命名工作流 / 聚焦结构末尾追加 OCR 与 Regex，复制必要变量并选中新 OCR 节点。</li><li><strong>应用到所选节点：</strong>选中 OCR 或紧随其后的 Regex，在属性面板“配方”下拉选择内容。确认区域、输出、置信度、正则和变量后保存。</li><li><strong>来源记录：</strong>新应用的配方在布局元数据记录来源，素材管理能定位其引用；不会自动跟随配方后续变化。已有绑定时配方识别参数不能原地修改。</li><li><strong>辅助信息：</strong>查看 Scene 名称层级、工作流调用和视觉扩展。这里不再提供素材维护入口。</li></ul>
+<h3 id="editor-catalog">3.8 素材只读预览、OCR 显式应用与辅助信息</h3><p>左侧素材预览只负责查看图片和选择配方；“前往素材管理”处理采集、参数、登记、删除与安全改名。点击“刷新”获取最新列表。</p><ul><li><strong>插入配方：</strong>展开 OCR 素材配方，点击对应“插入配方”，在当前命名工作流 / 聚焦结构末尾追加 OCR 与 Regex，复制必要变量并选中新 OCR 节点。</li><li><strong>应用到所选节点：</strong>选中 OCR 或紧随其后的 Regex，在属性面板“配方”下拉选择内容。确认区域、输出、置信度、正则和变量后保存。</li><li><strong>来源记录：</strong>新应用的配方在布局元数据记录来源，素材管理能定位其引用；不会自动跟随配方后续变化。模板识别页可通过专用差异预览原地更新配方，并按冲突列表决定是否覆盖已有节点自定义值。</li><li><strong>辅助信息：</strong>查看 Scene 名称层级、工作流调用和视觉扩展。这里不再提供素材维护入口。</li></ul>
 <h3 id="editor-first-flow">3.9 示例：建立有退出条件的挑战循环</h3>
 <p>按以下结构在同画布搭建。循环内部的图片与次数读取必须使用你自己的素材；本示例展示顺序，不提供可以盲目点击的坐标。</p>
 <pre><code>main
@@ -362,7 +365,7 @@ workflows:
     &quot;maximum&quot;: 1280,
     &quot;description&quot;: &quot;搜索高度（像素），整体不能越界&quot;
   }
-}</code></pre></details></td></tr><tr><td><code>output</code><br>文字输出</td><td>variable · 必填<br>变量类型：string</td><td>输出变量必须预声明，类型需与当前节点输出一致。</td></tr><tr><td><code>confidence_output</code><br>置信度输出</td><td>variable · 必填<br>变量类型：float</td><td>保存 OCR 最低置信度，float 类型。</td></tr><tr><td><code>accepted_output</code><br>阈值状态</td><td>variable · 必填<br>变量类型：boolean</td><td>保存 OCR 是否达到 minimum_confidence，boolean 类型。</td></tr><tr><td><code>minimum_confidence</code><br>最低置信度</td><td>float · 可选<br>省略默认：<code>0.8</code><br>最小：0；最大：1</td><td>0 到 1；低于阈值仍保留 OCR 原文，由后续 if 决策。</td></tr><tr><td><code>preprocess</code><br>预处理</td><td>ocr-preprocess · 可选<br>省略默认：<code>{}</code></td><td>图像预处理，不改变原截图坐标；省略时灰度、2倍缩放、无二值化、不反色。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+}</code></pre></details></td></tr><tr><td><code>output</code><br>文字输出</td><td>variable · 必填<br>变量类型：string</td><td>输出变量必须预声明，类型需与当前节点输出一致。</td></tr><tr><td><code>confidence_output</code><br>置信度输出</td><td>variable · 必填<br>变量类型：float</td><td>保存 OCR 最低置信度，float 类型。</td></tr><tr><td><code>accepted_output</code><br>阈值状态</td><td>variable · 必填<br>变量类型：boolean</td><td>保存 OCR 是否达到 minimum_confidence，boolean 类型。</td></tr><tr><td><code>minimum_confidence</code><br>最低置信度</td><td>float · 可选<br>省略默认：<code>0.8</code><br>最小：0；最大：1</td><td>0 到 1；低于阈值仍保留 OCR 原文，由后续 if 决策。</td></tr><tr><td><code>preprocess</code><br>预处理</td><td>ocr-preprocess · 可选<br>省略默认：<code>{}</code></td><td>图像预处理，不改变原截图坐标；省略时灰度、2倍缩放、无二值化、不反色；颜色过滤默认关闭。<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
   &quot;grayscale&quot;: {
     &quot;type&quot;: &quot;boolean&quot;,
     &quot;default&quot;: true,
@@ -418,7 +421,7 @@ workflows:
       &quot;default&quot;: &quot;0&quot;
     }
   }
-}</code></pre><p><b>使用结果与注意事项：</b>本例仅映射 remaining 组，total 组未存入变量。未匹配且没有需要的默认值可能失败；默认值只处理提取缺失，不等同于可信业务结论。</p></article><article class="node-ref" id="node-match"><h4>4. 模板查找 <code>match</code></h4><p>先登记模板；target.template 选模板 ID；output 选 match 或 match-list 变量。需要多个结果时用 match-list。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>target</code><br>目标</td><td>target · 必填</td><td>模板或 point 变量；所有嵌套参数见 schema<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+}</code></pre><p><b>使用结果与注意事项：</b>本例仅映射 remaining 组，total 组未存入变量。未匹配且没有需要的默认值可能失败；默认值只处理提取缺失，不等同于可信业务结论。</p></article><article class="node-ref" id="node-match"><h4>4. 模板查找 <code>match</code></h4><p>先登记模板；target.template 选模板 ID；output 选 match 或 match-list 变量。需要多个结果时用 match-list。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>target</code><br>目标</td><td>target · 必填</td><td>Template、OCR 配方、point 或 Match 变量；所有嵌套参数见 schema<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
   &quot;template&quot;: {
     &quot;type&quot;: &quot;template&quot;,
     &quot;required&quot;: true,
@@ -449,7 +452,7 @@ workflows:
     &quot;template&quot;: &quot;entry&quot;
   },
   &quot;output&quot;: &quot;candidates&quot;
-}</code></pre><p><b>使用结果与注意事项：</b>selection.order 决定排序，支持置信度、上下、左右；index 从 0 开始。match-list 返回排序后的全部结果，不按 index 截断。</p></article><article class="node-ref" id="node-click"><h4>5. 点击 <code>click</code></h4><p>选择模板或 point 变量作为目标，两者选一。模板可配置候选排序与 index；点击位置结合模板中心和偏移。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>target</code><br>目标</td><td>target · 必填</td><td>模板或 point 变量；所有嵌套参数见 schema<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
+}</code></pre><p><b>使用结果与注意事项：</b>selection.order 决定排序，支持置信度、上下、左右；index 从 0 开始。match-list 返回排序后的全部结果，不按 index 截断。</p></article><article class="node-ref" id="node-click"><h4>5. 点击 <code>click</code></h4><p>目标类型四选一：Template、OCR 配方、坐标变量或候选 Match。OCR 点击配方固定 region 的中心；recheck_ocr 默认开启并使用临时 accepted/matched，关闭后使用已经执行的配方输出变量；Template 保留候选排序和 index。</p><div class="table-wrap"><table><thead><tr><th>参数 / 属性标签</th><th>类型与默认</th><th>说明</th></tr></thead><tbody><tr><td><code>target</code><br>目标</td><td>target · 必填</td><td>Template、OCR 配方、point 或 Match 变量；所有嵌套参数见 schema<details class="field-schema"><summary>展开子字段与约束</summary><pre><code>{
   &quot;template&quot;: {
     &quot;type&quot;: &quot;template&quot;,
     &quot;required&quot;: false,
@@ -478,11 +481,12 @@ workflows:
     &quot;variable_types&quot;: [
       &quot;point&quot;
     ],
-    &quot;description&quot;: &quot;point 变量，与 template 二选一；截图版本过期时拒绝点击&quot;
+    &quot;description&quot;: &quot;point 或 Match 变量，与 template、ocr 三选一；Match 按 candidate_validation 处理；screen_revision 变化本身不单独拒绝使用&quot;
   }
 }</code></pre></details></td></tr></tbody></table></div><p class="code-label">节点字段示例 · 需补齐引用资源</p><pre><code>{
   &quot;id&quot;: &quot;example-click&quot;,
   &quot;type&quot;: &quot;click&quot;,
+  &quot;condition&quot;: &quot;accepted and matched&quot;,
   &quot;target&quot;: {
     &quot;template&quot;: &quot;entry&quot;,
     &quot;selection&quot;: {
@@ -637,7 +641,7 @@ workflows:
 
 <section class="chapter" id="recognize" aria-labelledby="recognize-title">
 <div class="chapter-head"><span class="chapter-number">04</span><h2 id="recognize-title">模板识别</h2></div>
-<p class="goal">用途：在不执行点击的情况下试验模板阈值和搜索区域，观察误检、漏检与定位中心，再决定是否写回任务。</p>
+<p class="goal">用途：在不执行点击的情况下试验模板阈值和搜索区域，观察误检、漏检与定位中心，再决定是否写回任务。</p><p class="note"><b>编辑已有框选：</b>图片默认只读。打开“允许编辑框选”后，Template/Anchor 可重新框选目标模板或手工搜索区域，OCR 可重新框选固定识别区域；取色与框选互斥。关闭开关只锁定图片，不丢弃当前草稿，“恢复已保存区域”可撤销框选。模板旧配置没有保存采集框时，页面以当前最高置信度候选作为参考；没有候选时必须重新框选。</p><p>区域或模板图片发生变化后，“确认生效”会变为“生成变更预览”。预览列出旧图、新图、区域差异、受影响素材和引用，只有点击紧邻预览的确认按钮才写入。Template/Anchor 保持原 ID 与文件路径；同一 PNG 被多个模板 ID 共用时，换图会影响全部共享者。OCR 仍按冲突列表保留节点自定义值，只有明确勾选的节点才覆盖。切换目标、替换截图或保存后自动退出框选模式。</p>
 <div class="chapter-links"><a href="#recognize-controls">图片与参数</a><a href="#recognize-result">读懂结果</a><a href="#recognize-example">实验与保存</a></div>
 <figure><button class="image-button" type="button" aria-label="放大模板识别截图"><img src="user-guide-images/08-recognize.png" alt="模板识别界面：单模板 entry、临时阈值、像素搜索区域、实验按钮及匹配结果图" loading="lazy"></button><figcaption><span class="figure-label">实际界面 · 仿真</span><b>图 08</b> entry 是合成纹理。绿色框表示候选，红色中心表示定位点；实际游戏素材也应检查其是否落在预期目标上。</figcaption></figure>
 <h3 id="recognize-controls">4.1 输入图片与临时参数</h3>
@@ -651,6 +655,7 @@ workflows:
 <tr><td>执行模板识别</td><td>对所选图和参数执行匹配，显示图像与 JSON。</td><td>只读识别，不发送点击或保存实验参数。</td></tr>
 <tr><td>识别场景路径</td><td>使用 Scene 目录识别当前图中的场景信息。</td><td>不是运行 Scene 返回流程，也不是确认已经完成回主页动作。</td></tr>
 </tbody></table></div>
+<p class="note"><b>已有配置回显：</b>选择 Template、Anchor 或 OCR 素材后，“调节并生效”会先读取并显示该素材当前保存的阈值、Regex 与 OCR 预处理参数。仅查看不会写入文件；修改后会提示“存在未保存修改”，确认生效后才提交。配方未显式保存的字段会标注为使用运行时默认值，切换素材时不会把上一个素材的草稿带入新素材。</p>
 <div class="note"><strong>当前使用范围</strong><p>这个页面以普通任务模板为入口；Scene 返回流程有自己的文档与素材归属，不要把 Scene 文档 ID 当作普通任务 ID 在此试验。Scene 的状态识别用“识别场景路径”，路线动作通过 Scene 编辑与单独调试验证。</p></div>
 <h3 id="recognize-result">4.2 读懂识别图与 JSON</h3>
 <div class="table-wrap"><table><thead><tr><th>显示内容</th><th>含义</th><th>怎么用</th></tr></thead><tbody>
@@ -698,7 +703,7 @@ workflows:
 <div class="table-wrap"><table><thead><tr><th>区域</th><th>用法与实际含义</th></tr></thead><tbody>
 <tr><td>调试画布</td><td>复用编辑器的节点形状、字体、分类色、结构投影和连线。只读：没有新增 / 删除 / 拖动改流程，点击节点用于断点；收起结构、折叠详情、聚焦仍可用于阅读。</td></tr>
 <tr><td>命名工作流与聚焦调试结构</td><td>切换所查看的保存流程或内部 then / else / body；只是改变视图，不能更换正在运行的执行位置。</td></tr>
-<tr><td>定位当前节点</td><td>定位最新执行位置并展开祖先结构。普通状态刷新不主动重新 fit 整图。</td></tr>
+<tr><td>当前节点与自动跟随</td><td>节点开始、暂停或失败时自动切换到对应任务和工作流，展开所在分支并将精确节点放到画布中心；当前缩放低于 80% 时提升到 80%，更高缩放保持不变。运行中使用高对比双层光环、方向标记和“正在执行”状态牌，暂停与失败分别使用琥珀色和红色标记；祖先 if / while 只显示轻量执行路径。用户仍可在当前节点执行期间平移画布，“定位当前节点”可随时手动恢复。</td></tr>
 <tr><td>展开 / 折叠全部详情</td><td>调整当前命名工作流详情显示，不会更改 YAML，也不等于收起控制结构。</td></tr>
 <tr><td>运行快照与调用栈按钮</td><td>切换任务的“启动版本”，或点击帧按钮跳到调用中的工作流。跨任务函数与弹窗处理流程按实际归属展示。</td></tr>
 <tr><td>最近运行截图</td><td>显示最近事件截图及定位框 / 点 / 滑动线 / 禁点区域，不是实时视频。</td></tr>
@@ -736,7 +741,7 @@ workflows:
 </tbody></table></div>
 <h4>方案状态与业务完成</h4><p>任务可用 <code>complete_when</code> 引用自身的 static 标量变量。调度中心会自动列出当前 Task 的 static 标量供多选，并按类型生成可编辑模板；多个变量默认用 <code>and</code> 连接，用户可改为 <code>or</code>、调整阈值或添加括号。变量尚未初始化时任务继续运行并显示“等待初始化”；条件为 true 或工作流返回 <code>completed</code> 后，该任务在本次方案运行的后续轮次静默。返回 <code>success</code> 只表示本轮成功。</p><p>启动方案后，调度状态右侧的“方案进度监控”显示全部已启用任务、整体完成比例、每个 static 实时值及条件的未配置、等待、未满足、已满足或错误状态。条件满足和工作流主动返回 completed 都计入完成，并分别标明来源；停止后保留最后快照，启动新方案时重置。</p>
 <h4 id="scheduled-file">定时任务、抢占与固定结束时间</h4>
-<h4>显式轮次序列、随机任务与执行后延时</h4><p>普通任务在 <code>round_sequence</code> 中按组合顺序和重复次数显式展开。例如 <code>A×4、[B,C]×2、[C,D,E]×1</code> 展开为 <code>A A A A B C B C C D E</code>。组合和成员均可拖动排序，也提供键盘上移、下移按钮；repeat 范围为 1～100，同一 Task 可在多个组合中出现。</p><p>创建文档时选择“随机任务”仍创建普通 Task，不自动绑定方案。调度中心从该 Task 的 template 中选择主页入口，并配置数字优先级、参数、完成条件、Popup 权限和主页恢复。随机入口只在方案启动及任务安全边界用新截图检测，不抢占正在执行的普通任务；一旦启动即加入本轮去重集合，普通轮次完成后重置。</p><p>普通、定时、随机任务均支持 <code>post_delay_seconds</code>，默认 0。顺序为工作流结束 → 可选主页恢复 → 执行后延时 → 随机任务检测 → 下一项。Popup 和已到点定时任务可在延时期间优先处理。固定调度优先级为 Popup → 已到点定时任务 → 随机任务 → 普通轮次序列。</p>
+<h4>显式轮次序列、随机任务与执行后延时</h4><p>普通任务在 <code>round_sequence</code> 中按组合顺序和重复次数显式展开。例如 <code>A×4、[B,C]×2、[C,D,E]×1</code> 展开为 <code>A A A A B C B C C D E</code>。组合和成员均可拖动排序，可使用键盘调整顺序；repeat 范围为 1～100，同一 Task 可在多个组合中出现。</p><p>创建文档时选择“随机任务”仍创建普通 Task，不自动绑定方案。调度中心从该 Task 的 template 中选择主页入口，并配置数字优先级、参数、完成条件、Popup 权限和主页恢复。随机入口只在方案启动及任务安全边界用新截图检测，不抢占正在执行的普通任务；一旦启动即加入本轮去重集合，普通轮次完成后重置。</p><p>普通、定时、随机任务均支持 <code>post_delay_seconds</code>，默认 0。顺序为工作流结束 → 可选主页恢复 → 执行后延时 → 随机任务检测 → 下一项。Popup 和已到点定时任务可在延时期间优先处理。固定调度优先级为 Popup → 已到点定时任务 → 随机任务 → 普通轮次序列。</p>
 <p>创建文档时可选择“定时任务”：底层仍创建普通 Task，因此素材采集和工作流编辑完全一致；创建时不绑定执行方案。完成任务内容后，到调度中心选择目标方案，再从已有 Task 添加定时配置。每个卡片可填写整数优先级、多个开始/结束时间、星期、参数、当日完成条件和 Popup 权限。不同定时任务允许相同时间，数字越大越先执行；低优先级任务排队，超过自己的结束时间后记为错过。</p><p>开始时间到达后会在安全检查点抢占普通任务，已发出的 ADB 动作不撤回。结束时间是绝对 deadline，覆盖业务流程和正常返回主页；超时后按“超时后 Scene 检查并返回主页”选项恢复。普通与定时任务均可分别关闭执行前、正常结束后的主页检查，普通任务另有抢占后恢复选项。所有开关默认开启。定时任务完成条件按自然日静默，次日首个时间点重新运行并刷新 static 状态；调度器未运行时错过的时间点不补跑。</p>
 <h3 id="profile-run">6.2 启动、恢复、安全暂停与停止</h3>
 <div class="table-wrap"><table><thead><tr><th>控件 / 状态</th><th>行为</th><th>使用要点</th></tr></thead><tbody>
@@ -833,7 +838,52 @@ workflows:
 <p>文档呈现参考 <a href="https://code.visualstudio.com/docs/editing/userinterface">VS Code 的界面导览</a>与 <a href="https://docs.github.com/en/get-started/start-your-journey/what-is-github">GitHub Docs 的分层帮助导航</a>：按操作组织章节、截图配说明、前提与注意事项就近展示。它们仅是文档设计参考，不作为本项目功能依据。</p>
 <p><a href="#reading">回到阅读说明 ↑</a></p>
 </footer>
-</main>
+<section id="ocr-color-filter"><h2>OCR 颜色过滤与截图取色</h2><p>在“任务与素材 → 采集素材 → OCR 区域”和“模板识别 → OCR 素材”中，可切换框选与取色模式。取色默认使用 3×3 邻域中位数，也可选择 1×1 或 5×5；取色后会自动启用过滤并刷新预览。</p><p>RGB 通道和统一容差范围均为 0–255。展开通道设置后可分别调整 R、G、B 容差。过滤只保留接近目标颜色的像素，随后继续执行灰度、缩放、二值化和反色。取色采样尺寸只属于界面操作，不写入任务 YAML。</p><p>模板识别中间的对比图默认按视口完整等比显示，不会拉伸或裁剪。可用“− / + / 重置”或按住 Ctrl 滚轮调整 50%–400% 的临时查看比例；放大后才允许在图片区域内滚动。取色模式会显示准星和状态提示，按 Esc 可取消。</p><p>识别结果会在整张截图上绘制目标区域：Template 保留全部候选框及序号、置信度，OCR 绘制配方固定区域。即使未命中或 Regex 不匹配，目标区域框仍会显示。</p><p>OCR 结果中的 <code>accepted</code> 表示置信度达到最低阈值；<code>matched</code> 只有在配置的 Regex 实际匹配时才为 true。没有 Regex 时 matched 为 false。</p></section>
+<section id="current-feature-alignment"><h2>当前界面行为说明</h2><p>Click 的目标类型为 Template、OCR 配方、坐标变量或候选 Match 四选一；OCR 目标点击固定识别区域中心，并由 accepted/matched 条件控制。候选 Match 点击候选中心；OCR 候选区域和二次 Match 分别使用 <code>region.match</code>、<code>target.within.match</code>。Popup 处理在启动前和每个 Popup 处理后重新全量扫描，直到当前允许范围内没有 Anchor。设备动作之间不强制插入截图验证，但页面结果影响后续逻辑时仍建议主动验证。</p><p>方案使用 schema v2、显式 round_sequence、定时/随机任务、static 完成条件和方案监控；弹窗、Task 和调试入口使用可折叠选择器与公开参数。Scene 主页恢复支持可配置的总重试次数（Scene 重试次数）；运行与调试可独立开关主页恢复。Swipe 节点保存后会回显来源素材，节点 ID 输入在失焦或 Enter 时提交。</p></section>
+<section id="candidate-validation-policy" class="node-alignment" aria-labelledby="candidate-validation-title">
+<div class="chapter-head"><span class="chapter-number">09</span><nav aria-label="策略导航"><a href="#candidate-validation-policy">候选验证</a> · <a href="#node-error-policy">节点失败处理</a> · <a href="#error-boundaries">恢复与事件</a></nav><h2 id="candidate-validation-title">候选验证与复用</h2></div>
+<p>Click、候选 OCR 和候选内二次 Match 都有 <code>candidate_validation</code>。默认 <code>recheck</code>：在候选原矩形使用来源 Template 和阈值复验；当前缓存截图仍有效时复用已有证明，不因 <code>screen_revision</code> 变化单独报过期。<code>relocalize</code> 会在原中心附近重新查找同一 Template，按距离、置信度、坐标稳定排序；<code>none</code> 直接使用保存的中心或矩形。</p>
+<table><tr><th>策略</th><th>行为</th><th>适用字段</th></tr><tr><td><code>recheck</code></td><td>默认；原矩形低于来源 Template 阈值即产生候选复验业务错误。</td><td>Click / OCR / 二次 Match</td></tr><tr><td><code>relocalize</code></td><td>在半径内重新定位；<code>candidate_relocalize_radius_pixels</code> 范围 0–200，默认 24。</td><td>Click / OCR / 二次 Match</td></tr><tr><td><code>none</code></td><td>不额外截图；Click 点击保存坐标，OCR / Match 仍按自身执行需要获取画面。</td><td>Click / OCR / 二次 Match</td></tr></table>
+<pre><code>- id: click-boss
+  type: click
+  target: {variable: current_boss}
+  candidate_validation: recheck
+  candidate_relocalize_radius_pixels: 24
+- id: read-boss
+  type: ocr
+  region: {match: current_boss}
+  candidate_validation: none
+- id: find-mark
+  type: match
+  target: {template: ready-mark, within: {match: current_boss}}
+  output: ready_mark
+  candidate_validation: relocalize
+  candidate_relocalize_radius_pixels: 32</code></pre>
+<p><code>for-each-match</code> 的冻结顺序和一对一绑定仍由容器负责；<code>relocalize_radius_pixels</code> 与子节点的 <code>candidate_relocalize_radius_pixels</code> 是两个字段。候选验证失败属于当前节点业务错误，可交给 <code>on_error</code>；禁区、OCR 阈值、Template 阈值和确认模式仍然生效。</p>
+</section>
+<section id="node-error-policy" class="node-alignment" aria-labelledby="node-error-policy-title">
+<div class="chapter-head"><span class="chapter-number">10</span><h2 id="node-error-policy-title">节点失败处理</h2></div>
+<p>所有节点属性面板都显示“执行失败后”三选一，省略 YAML 时默认 <code>on_error: fail</code>。选择非默认值后，节点卡片显示“失败后跳过节点”或“失败后跳过任务”标记。</p>
+<table><tr><th>配置</th><th>结果</th></tr><tr><td><code>on_error: fail</code></td><td>业务错误向最近的结构边界传播；没有处理者时本次任务失败。</td></tr><tr><td><code>on_error: skip-node</code></td><td>普通节点只跳过自身；if 终止当前分支，while / for-each-match 结束整个循环，call-workflow 结束本次调用。</td></tr><tr><td><code>on_error: skip-task</code></td><td>穿透所有分支、循环和工作流调用帧，当前执行结果显示“已跳过本次”（<code>TaskStatus.SKIPPED</code>）。</td></tr></table>
+<p>子节点已用 <code>skip-node</code> 处理后，父容器不再重复记录失败。<code>skip-node</code> 不回滚动作或变量；读取未初始化输出仍会明确失败。<code>return</code>、<code>break</code>、<code>continue</code> 是正常控制信号，<code>return.status: failed</code> 仍是显式结果。</p>
+<p>处理范围是匹配未命中、候选复验、OCR / Regex / 表达式、等待超时、断言和 <code>fail</code> 等可预期业务错误。Loader/schema 校验、取消 / 调试停止 / 抢占、任务窗口超时、ADB 或 Popup 基础故障、<code>automation_blocked</code> 和未预期程序错误始终绕过 <code>on_error</code>。</p>
+</section>
+<section id="error-boundaries" class="node-alignment" aria-labelledby="error-boundaries-title">
+<div class="chapter-head"><span class="chapter-number">11</span><h2 id="error-boundaries-title">跳过任务后的调度与安全</h2></div>
+<p><code>skip-task</code> 只结束当前执行次数，不标记任务完成，<code>SKIPPED</code> 不参与 <code>complete_when</code> 完成判定。TaskRunner 仍尝试恢复主页；恢复成功后 Scheduler 继续下一任务，连续模式后续轮次或 <code>round_sequence</code> 再次遇到同一任务时仍可执行。主页恢复失败即安全失败并停止方案，禁止在未知页面继续动作。</p>
+<p>Popup 处理工作流和 Scene 恢复流程中的 <code>skip-task</code> 不算安全成功，按恢复失败处理。调试记录保留原始失败节点，并新增 <code>node-error-handled</code>：包含原始节点、处理边界、策略和错误文本；已处理错误显示“失败已跳过”，父容器不会重复记为失败。</p>
+<p>运行结果标签：已跳过本次。</p></section>
+
+<section id="current-node-reference" class="node-alignment" aria-labelledby="current-node-reference-title">
+<div class="chapter-head"><span class="chapter-number">08</span><h2 id="current-node-reference-title">当前节点参考：候选 Match</h2></div>
+<nav class="node-jump" aria-label="候选处理节点目录"><a href="#node-match">Match</a> · <a href="#node-for-each-match">遍历候选</a> · <a href="#node-ocr">OCR</a> · <a href="#node-click">Click</a></nav>
+<p><strong>Click 有四种互斥目标：</strong>Template、OCR 配方、坐标变量（<code>point</code>）和候选 Match（<code>match</code>）。模板保留排序与候选序号；OCR 点击配方固定区域中心，<code>condition</code> 只适用于 OCR，可使用 <code>accepted</code>、<code>matched</code>、<code>not</code>、<code>and</code>、<code>or</code>。没有 Regex 时 <code>matched=false</code>。候选 Match 点击候选中心，已包含源模板的点击偏移。</p>
+<p><strong>Match 结果模式由输出变量类型决定。</strong><code>match</code> 输出单个候选，未命中为 <code>null</code>；<code>match-list</code> 输出所有达到模板阈值的候选，按 <code>selection.order</code> 排序，未命中为空序列，<code>selection.index</code> 对它无效。未执行 Match 的变量不是空列表。</p>
+<article class="node-ref" id="node-for-each-match-current"><h3>遍历候选 <code>for-each-match</code></h3><p>在当前工作流画布内展开 <code>body</code>，和 <code>while.body</code> 一样可折叠、拖入和调试；不会创建命名工作流。<code>items</code> 必须为 <code>match-list</code>，<code>item</code> 为 <code>match</code>，<code>index</code> 为从 0 开始的 <code>integer</code>。空列表直接成功且不执行 body。<code>max_iterations</code> 和 <code>max_duration_seconds</code> 是必填安全上限；<code>on_missing</code> 为 <code>fail</code> 或 <code>skip</code>，默认 <code>fail</code>；<code>relocalize_radius_pixels</code> 的范围为 0–200，默认 24。</p><p>循环冻结初始候选顺序。设备动作后，尚未处理的候选按源 Template、原搜索区域和最近中心在半径内一对一重新定位；新出现的候选不加入本轮。调试面板显示候选总数、当前索引、置信度、矩形以及 <code>candidate-progress</code>、重新定位或跳过状态。<code>break</code> 与 <code>continue</code> 作用于最近循环（<code>while</code> 或 <code>for-each-match</code>）；<code>return</code> 退出当前命名工作流。</p></article>
+<p>候选可直接用于 <code>region: {match: current_boss}</code> 的 OCR、<code>target: {template: ready, within: {match: current_boss}}</code> 的二次 Match，以及 <code>target: {variable: current_boss}</code> 的 Click。表达式只支持 <code>len(candidates)</code>、<code>candidates[0]</code>、<code>candidates[index]</code> 和 <code>candidates[-1]</code>；下标只能是整数常量或 <code>integer</code> 变量，越界报出索引和列表长度，不能切片、访问属性或修改列表。</p>
+</section>
+<p class="note">字段路径提示：候选 OCR 使用 <code>region.match</code>；候选内二次 Match 使用 <code>target.within.match</code>。</p>
+<section id="document-trash"><h2>Task、Scene、Popup 删除与回收站</h2><p>顶部“删除当前文档”用于快速清理当前 Task、Scene 或 Popup；“文档管理”可按类型和名称筛选、多选后批量移入回收站。删除前必须查看文件数量、占用空间和引用检查结果并确认。错误或过期文档即使无法加载，也可从文档管理中选择。</p><p>仍被执行方案、其他工作流或 Scene 父子关系引用的文档不会删除，预览会列出引用位置。scene.home 永远不能删除；删除父 Scene 必须同时选择全部后代。当前文档有未保存草稿或正被运行使用时也会阻止操作。</p><p>回收站保留完整目录且不自动清理，可恢复、永久删除或手动清空。恢复遇到同 ID 文档时不会覆盖；子 Scene 应与父 Scene 一起恢复或先恢复父 Scene。永久删除不可恢复，同样需要预览确认。</p></section></main>
 <dialog class="lightbox" id="image-dialog" aria-labelledby="image-dialog-title">
 <header><b id="image-dialog-title">界面图片</b><button type="button" id="close-image">关闭 ×</button></header>
 <img id="large-image" alt=""><p id="large-caption"></p>
@@ -913,5 +963,28 @@ workflows:
   }
 })();
 </script>
-<p><a href="workflow-constraints-guide.html">工作流约束与设计指南：接口确认、返回路径、变量作用域与迁移</a></p></body>
+<p><a href="workflow-constraints-guide.html">工作流约束与设计指南：接口确认、返回路径、变量作用域与迁移</a></p><section id="match-candidates"><h2>多候选 Match 与遍历候选</h2><p>普通 Template 不区分“列表素材”。在 <code>match</code> 节点将结果模式选为“全部候选”，输出已声明的 <code>match-list</code> 变量；候选按所选排序保存，未命中时是空列表。单个候选模式输出 <code>match</code>，才显示候选序号。</p><article class="node-ref" id="node-for-each-match"><h4>遍历候选 <code>for-each-match</code></h4><p>选择 match-list、当前 match 变量和 integer 索引变量后，在同一画布展开 <code>body</code>，并依次处理冻结的候选。它不是新的命名工作流。新节点默认上限为 100 次、60 秒；空列表直接成功且不执行 body。</p><pre><code>- id: find-bosses
+  type: match
+  target: {template: boss-slot, selection: {order: top-to-bottom}}
+  output: boss_candidates
+- id: inspect-bosses
+  type: for-each-match
+  items: boss_candidates
+  item: current_boss
+  index: boss_index
+  on_missing: fail
+  relocalize_radius_pixels: 24
+  max_iterations: 100
+  max_duration_seconds: 60
+  body:
+    - id: read-cooldown
+      type: ocr
+      region: {match: current_boss}
+      output: cooldown
+      confidence_output: cooldown_confidence
+      accepted_output: cooldown_accepted
+    - id: open-boss
+      type: click
+      target: {variable: current_boss}</code></pre><p>body 内可以放 OCR、二次 Match、Click、输入、If、Break 和 Continue。<code>break</code> 退出最近循环，<code>continue</code> 进入下一候选，<code>return</code> 退出当前命名工作流。设备动作后，for-each-match 按 0–200 像素半径重新定位尚未处理候选；子节点再按 candidate_validation 决定使用方式；找不到候选按 <code>on_missing</code> 失败或跳过。</p><p>表达式只开放 <code>len(boss_candidates)</code> 和 <code>boss_candidates[0]</code>、<code>boss_candidates[boss_index]</code>、<code>boss_candidates[-1]</code>。下标只能是整数常量或 integer 变量；越界会报告索引和列表长度。不能切片、修改列表、访问属性或调用任意 Python。</p></article></section></body>
+
 </html>

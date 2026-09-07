@@ -8,10 +8,11 @@ import {routeAround,type Point,type Rect} from './workflowRouting';
 export function WorkflowNode({data}:NodeProps){
   if(data.slot)return <>{data.label as ReactNode}</>;
   const h=Number(data.headerHeight||data.height||56),w=Number(data.width||240);
+  const current=data.currentRuntime as {label:string,icon:string}|undefined;
   return <><Handle type="target" id="top" position={Position.Top}/><Handle type="target" id="return" position={Position.Left} style={{left:(w-240)/2,top:h/2}}/>
     <Handle type="target" id="return-right" position={Position.Right} style={{left:(w+240)/2,top:h*.75}}/>{data.label as ReactNode}<Handle type="source" id="bottom" position={Position.Bottom} style={{top:h,bottom:'auto'}}/>
     <Handle type="source" id="then" position={Position.Bottom} style={{left:w/2-56,top:h}}/><Handle type="source" id="else" position={Position.Bottom} style={{left:w/2+56,top:h}}/>
-    <Handle type="source" id="exit" position={Position.Right} style={{left:(w+240)/2,top:h/2}}/><Handle type="target" id="right" position={Position.Right}/>{!!data.runtime&&<span className="runtime-badge" role="status" title={String(data.runtime)} style={{position:'absolute',left:(w+240)/2-68,top:h-22}}>{String(data.runtime)}</span>}{!!data.breakpoint&&<span className="breakpoint-badge" title="断点" style={{position:'absolute',left:(w-240)/2-9,top:12}}>●</span>}</>;
+    <Handle type="source" id="exit" position={Position.Right} style={{left:(w+240)/2,top:h/2}}/><Handle type="target" id="right" position={Position.Right}/>{current?<span className="current-node-indicator" role="status"><span aria-hidden="true">{current.icon}</span>{current.label}</span>:!!data.runtime&&<span className="runtime-badge" role="status" title={String(data.runtime)} style={{position:'absolute',left:(w+240)/2-68,top:h-22}}>{String(data.runtime)}</span>}{!!data.breakpoint&&<span className="breakpoint-badge" title="断点" style={{position:'absolute',left:(w-240)/2-9,top:12}}>●</span>}</>;
 }
 export const workflowNodeTypes={workflow:WorkflowNode};
 function RoutedEdge({id,data,markerEnd,style,label}:EdgeProps){
@@ -23,11 +24,11 @@ export type InsertSlot={id:string;scope:Scope;index:number};
 type Options={steps:any[];scope:Scope;positions:Record<string,any>;collapsed:Set<string>;errors:string[];toggle:(key:string)=>void;insert:(slot:InsertSlot)=>void;outerLoop?:string;catalog?:NodeDescriptor[];colors?:Record<string,string>};
 type Size={width:number;height:number;header:number;branches:{child:string;width:number;height:number}[]};
 const W=240,GAP=28,PAD=36;
-const children=(item:any)=>item.type==='if'?['then','else']:item.type==='while'?['body']:[];
+const children=(item:any)=>item.type==='if'?['then','else']:['while','for-each-match'].includes(item.type)?['body']:[];
 export function outcomes(items:any[]):Set<string>{
   const result=new Set(['normal']);
   for(const item of items){if(!result.delete('normal'))break;
-    const exits=item.type==='if'?new Set([...outcomes(item.then||[]),...outcomes(item.else||[])]):item.type==='while'?new Set(['normal',...[...outcomes(item.body||[])].filter(x=>x==='return'||x==='fail')]):new Set([['break','continue','return','fail'].includes(item.type)?item.type:'normal']);
+    const exits=item.type==='if'?new Set([...outcomes(item.then||[]),...outcomes(item.else||[])]):['while','for-each-match'].includes(item.type)?new Set(['normal',...[...outcomes(item.body||[])].filter(x=>x==='return'||x==='fail')]):new Set([['break','continue','return','fail'].includes(item.type)?item.type:'normal']);
     for(const exit of exits)result.add(exit);
   }return result;
 }
@@ -61,8 +62,8 @@ export function workflowGraph({steps,scope,positions,collapsed,errors,toggle,ins
       const descendants=control?walkNodes({workflows:{main:{steps:children(item).flatMap(c=>item[c]||[])}}}):[];
       const count=errors.filter(e=>[item.id,...descendants.map(x=>x.node.id)].some(id=>e.startsWith(id+':'))).length;
       const summary=meta.note||item.condition||(item.type==='call-workflow'?(item.task||'当前任务')+'/'+item.workflow+' · '+Object.entries(item.inputs||{}).map(([k,v])=>k+'='+v).join(', '):''),color=nodeColor(d?.category||'',colors,meta);
-      const label=<div className="node-label" style={{width:W,height:size.header,marginInline:'auto'}} tabIndex={0} title={[item.id,summary,item.type==='while'?'达到迭代或时长上限时失败':''].filter(Boolean).join('\n')}>
-        <span className="node-type"><i aria-hidden="true">{categoryIcons[d?.category||'']||'·'}</i>{d?.label||item.type}{item.type==='while'&&<span className="loop-limit" title="达到迭代或时长上限时任务失败">上限→失败</span>}{count>0&&<span className="node-error" title={count+' 处错误'}>! {count}</span>}{control&&<button className="control-toggle nodrag" aria-expanded={!closed(item)} aria-label={(closed(item)?'展开结构':'收起结构')+' · '+descendants.length+' 节点'} onClick={()=>toggle(item.id+'.@control')}>{closed(item)?'▸':'▾'} {descendants.length}</button>}</span>
+      const loop=['while','for-each-match'].includes(item.type),label=<div className="node-label" style={{width:W,height:size.header,marginInline:'auto'}} tabIndex={0} title={[item.id,summary,loop?'达到迭代或时长上限时失败':''].filter(Boolean).join('\n')}>
+        <span className="node-type"><i aria-hidden="true">{categoryIcons[d?.category||'']||'·'}</i>{d?.label||item.type}{loop&&<span className="loop-limit" title="达到迭代或时长上限时任务失败">上限→失败</span>}{item.retry&&<span className="node-retry-policy" title={'最多额外重试 '+item.retry.max_retries+' 次'}>重试 ≤{item.retry.max_retries}</span>}{item.on_error&&item.on_error!=='fail'&&<span className="node-error-policy" title={'失败处理：'+item.on_error}>{item.on_error==='skip-node'?'跳过节点':'跳过任务'}</span>}{count>0&&<span className="node-error" title={count+' 处错误'}>! {count}</span>}{control&&<button className="control-toggle nodrag" aria-expanded={!closed(item)} aria-label={(closed(item)?'展开结构':'收起结构')+' · '+descendants.length+' 节点'} onClick={()=>toggle(item.id+'.@control')}>{closed(item)?'▸':'▾'} {descendants.length}</button>}</span>
         <b>{item.id}</b><span className="node-tooltip" role="tooltip">{item.id}{summary&&<small>{summary}</small>}</span>{!detailCollapsed(meta)&&<small className="node-detail">{summary||'无摘要'}</small>}
         {['return','fail'].includes(item.type)&&<span className="terminal-dot" title={item.type==='fail'?'任务失败，路径终止':'工作流返回，路径终止'}>■</span>}
       </div>;
@@ -70,7 +71,7 @@ export function workflowGraph({steps,scope,positions,collapsed,errors,toggle,ins
       if(control){
         if(closed(item)){
           const exits=[...new Set(children(item).flatMap(c=>[...outcomes(item[c]||[])]))].filter(x=>x==='return'||x==='fail');
-          add('@summary:'+item.id,(size.width-W)/2,size.header+20,W,24,<span className="control-summary">{item.type==='while'?'循环体已收起':'分支已收起'}{exits.length?' · '+exits.join(' / ')+' 终止':''}</span>,item.id,{draggable:false,selectable:false,className:'control-summary-node'});
+          add('@summary:'+item.id,(size.width-W)/2,size.header+20,W,24,<span className="control-summary">{loop?'循环体已收起':'分支已收起'}{exits.length?' · '+exits.join(' / ')+' 终止':''}</span>,item.id,{draggable:false,selectable:false,className:'control-summary-node'});
         }
         let bx=PAD;
         for(const branch of size.branches){const key=item.id+'.'+branch.child,hidden=collapsed.has(key),list=item[branch.child]||[],n=walkNodes({workflows:{main:{steps:list}}}).length;
@@ -79,7 +80,7 @@ export function workflowGraph({steps,scope,positions,collapsed,errors,toggle,ins
           if(!hidden)place(list,[...path,{nodeId:item.id,child:branch.child}],branch.width,item.id,bx,size.header+36);
           bx+=branch.width+48;
         }
-        if(item.type==='while'||outcomes([item]).has('normal'))marker('@join:'+item.id,size.width/2,size.height-8,item.id);
+        if(loop||outcomes([item]).has('normal'))marker('@join:'+item.id,size.width/2,size.height-8,item.id);
       }
       y+=size.height+GAP;
     }slot(items.length);
@@ -99,7 +100,7 @@ export function workflowGraph({steps,scope,positions,collapsed,errors,toggle,ins
   function edge(source:string,target:string,label?:string,handle='bottom'){requests.push({source,target,label,handle})}
   function routeEdge(source:string,target:string,label?:string,handle='bottom'){
     if(!byId.has(source)||!byId.has(target)||source===target)return;
-    const back=label==='continue'||label==='下一轮',exit=label==='break'||label==='条件不成立',owner=back?target:exit?target.replace('@join:',''):undefined;
+    const back=label==='continue'||label==='下一轮',exit=label==='break'||label==='条件不成立'||label==='候选完成',owner=back?target:exit?target.replace('@join:',''):undefined;
     let targetHandle=back?'return':exit?'right':'top';const a=port(source,handle),b=port(target,targetHandle);
     let points:Point[];
     if(owner&&byId.has(owner)){
@@ -120,8 +121,8 @@ export function workflowGraph({steps,scope,positions,collapsed,errors,toggle,ins
   function wire(items:any[],next:string,loop?:{head:string;exit:string}):string{
     for(let i=items.length-1;i>=0;i--){const item=items[i],id=item.id;
       if(children(item).length){const join='@join:'+id;edge(join,next,next===loop?.head?'下一轮':undefined);
-        if(item.type==='while'){
-          edge(id,join,'条件不成立','exit');const own={head:id,exit:join};
+        if(['while','for-each-match'].includes(item.type)){
+          edge(id,join,item.type==='while'?'条件不成立':'候选完成','exit');const own={head:id,exit:join};
           if(closed(item)){edge(id,'@summary:'+id);exits('@summary:'+id,item.body||[],id,own)}else{edge(id,'@summary:'+id+'.body');branch(item,'body',id,own)}
         }else if(closed(item)){edge(id,'@summary:'+id);for(const child of ['then','else'])exits('@summary:'+id,item[child]||[],join,loop)}
         else for(const child of ['then','else']){edge(id,'@summary:'+id+'.'+child,undefined,child);branch(item,child,join,loop)}

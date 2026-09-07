@@ -42,7 +42,8 @@ test('Scene 独立保存并清空返回绑定，父选项排除自身后代',asy
   render(<SceneSettings api={api as any} id="scene.daily" workflows={['main','back']} onDirty={dirty} onSaved={()=>{}} saveRef={saveRef}/>);
   const parent=await screen.findByLabelText('父 Scene');
   fireEvent.click(screen.getByText('Scene 设置',{exact:true}));
-  expect([...parent.querySelectorAll('option')].map(o=>o.value)).toEqual(['','scene.home']);
+  const choices=document.getElementById(parent.getAttribute('list')!)!;
+  expect([...choices.querySelectorAll('option')].map(o=>o.value)).toEqual(['scene.home']);
   expect(screen.getByLabelText('Scene ID')).toHaveAttribute('readonly');
   fireEvent.change(screen.getByLabelText('中文名称'),{target:{value:'新的日常'}});
   fireEvent.change(screen.getByLabelText('返回工作流'),{target:{value:''}});

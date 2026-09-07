@@ -1,5 +1,5 @@
 import {renderToStaticMarkup} from 'react-dom/server';
-import {crossesRect,type Point} from './workflowRouting';
+import {crossesRect,routeAround,type Point} from './workflowRouting';
 import {detailCollapsed,structureCollapsed,normalizeLayout} from './workflowAppearance';
 import {expect,test} from 'vitest';
 import {absolutePosition,workflowGraph} from './workflowGraph';
@@ -7,6 +7,7 @@ import {insertNodes,validateStructure} from './editorModel';
 const steps=[{id:'outer',type:'while',body:[{id:'choice',type:'if',then:[{id:'again',type:'continue'}],else:[{id:'inner',type:'while',body:[{id:'stop',type:'break'}]},{id:'leave',type:'break'}]},{id:'unreachable',type:'noop'}]},{id:'decision',type:'if',then:[{id:'done',type:'return'}],else:[{id:'bad',type:'fail'}]},{id:'tail',type:'noop'}];
 const raw={workflows:{main:{steps}}};
 const graph=(collapsed=new Set<string>(),positions={})=>workflowGraph({steps,scope:[],positions,collapsed,errors:validateStructure(raw),toggle:()=>{},insert:()=>{}});
+test('无可用绕线路径时降级直连而不让工作台黑屏',()=>expect(routeAround([{x:0,y:0},{x:10,y:0}],[{x:-5,y:-5,width:10,height:10}])).toEqual([{x:0,y:0},{x:10,y:0}]));
 test('结构化布局包裹后代、左右分支同高、忽略旧手动坐标，展示不修改 YAML',()=>{
   const before=JSON.stringify(raw),g=graph();
   for(const n of g.nodes.filter(n=>n.parentId)){const parent=g.nodes.find(p=>p.id===n.parentId)!;expect(n.position.x).toBeGreaterThanOrEqual(0);expect(n.position.y).toBeGreaterThanOrEqual(0);expect(n.position.x+Number(n.style!.width)).toBeLessThanOrEqual(Number(parent.style!.width));expect(n.position.y+Number(n.style!.height)).toBeLessThanOrEqual(Number(parent.style!.height))}
@@ -62,7 +63,7 @@ test('紧凑20节点缩短至少20%，200节点和五层嵌套无节点穿线',(
   }
 });
 test('拒绝把退出循环节点移出循环，允许整体移动循环',()=>{
-  expect(()=>insertNodes(raw,'main',['leave'],[],0)).toThrow('while');
+  expect(()=>insertNodes(raw,'main',['leave'],[],0)).toThrow('循环内');
   expect(insertNodes(raw,'main',['outer'],[],2).workflows.main.steps.some((n:any)=>n.id==='outer')).toBe(true);
 });
 

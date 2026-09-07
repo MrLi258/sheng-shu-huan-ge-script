@@ -1,0 +1,57 @@
+{
+  "anchors/wedding-rp-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "婚礼红包锚点",
+    "threshold": 0.97,
+    "region": {
+      "x": 421,
+      "y": 734,
+      "width": 49,
+      "height": 53
+    }
+  },
+  "actions/wedding-rp-entry.png": {
+    "kind": "popup-template",
+    "name": "婚礼红包入口",
+    "threshold": 0.97,
+    "region": {
+      "x": 420,
+      "y": 735,
+      "width": 47,
+      "height": 50
+    }
+  },
+  "actions/wedding-rp-next-btn.png": {
+    "kind": "popup-template",
+    "name": "婚礼红包下一封按钮",
+    "threshold": 0.97,
+    "region": {
+      "x": 302,
+      "y": 820,
+      "width": 122,
+      "height": 40
+    }
+  },
+  "states/wedding-rp-popup.png": {
+    "kind": "popup-template",
+    "name": "婚礼红包弹窗",
+    "threshold": 0.97,
+    "region": {
+      "x": 217,
+      "y": 295,
+      "width": 318,
+      "height": 69
+    }
+  },
+  "actions/wedding-rp-popup-close-btn.png": {
+    "kind": "popup-template",
+    "name": "婚礼红包弹窗关闭按钮",
+    "threshold": 0.97,
+    "region": {
+      "x": 621,
+      "y": 304,
+      "width": 42,
+      "height": 37
+    }
+  }
+}

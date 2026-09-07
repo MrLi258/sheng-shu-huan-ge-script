@@ -40,18 +40,20 @@ test('网页截图采集、预览保存和模板识别',async({page})=>{
  await page.getByRole('button',{name:'确认保存此预览'}).click();
  await expect(page.getByRole('status').filter({hasText:'保存成功'})).toBeVisible();
  await page.getByRole('button',{name:'模板识别',exact:true}).click();
- await page.getByRole('button',{name:'执行模板识别'}).click();
- await expect(page.getByAltText('模板匹配框：蓝色区域，绿色候选，红色中心')).toBeVisible();
- await expect(page.locator('pre').last()).toContainText('best_confidence');
+ await page.getByLabel('识别目标').selectOption('template:new-template');
+ await expect(page.getByText('当前显示的是已保存配置')).toBeVisible();
+ await page.getByRole('button',{name:'固定当前 ADB 截图'}).click();
+ await expect(page.getByAltText('识别结果（已绘制候选框）')).toBeVisible();
+ await expect(page.getByRole('region',{name:'识别结果与 OCR 指标'})).toContainText('最高置信度');
 });
 test('断点、单步、confirm确认、execute锁及daemon生命周期',async({page,request})=>{
  await page.goto('/?token=e2e-secret&task=demo');await page.getByRole('button',{name:'运行与调试',exact:true}).click();
  await page.getByLabel('断点节点ID').fill('first');
  await page.getByLabel('执行模式',{exact:true}).selectOption('confirm');
  await page.getByRole('button',{name:'启动',exact:true}).click();
- await expect(page.locator('.react-flow__node[data-id="first"].paused .runtime-badge')).toBeVisible();
+ await expect(page.locator('.react-flow__node[data-id="first"].debug-current-paused .current-node-indicator')).toContainText('已暂停');
  await page.getByRole('button',{name:'单步',exact:true}).click();
- await expect(page.locator('.react-flow__node[data-id="tap"].paused .runtime-badge')).toBeVisible();
+ await expect(page.locator('.react-flow__node[data-id="tap"].debug-current-paused .current-node-indicator')).toContainText('已暂停');
  await page.getByRole('button',{name:'继续',exact:true}).click();
  await expect(page.getByRole('region',{name:'运行操作确认'})).toContainText('是否执行');
  await page.getByRole('button',{name:'确认执行',exact:true}).click();
@@ -78,6 +80,16 @@ test('断点、单步、confirm确认、execute锁及daemon生命周期',async({
  await expect(page.locator('.module pre')).toContainText('"status": "paused"');
  await page.getByRole('button',{name:'停止',exact:true}).click();
  await expect(page.locator('.module pre')).toContainText('"status": "stopped"');
+});
+test('调试画布醒目标记并随节点推进自动居中',async({page})=>{
+ await page.goto('/?token=e2e-secret&task=demo');await page.getByRole('button',{name:'运行与调试',exact:true}).click();
+ await page.getByLabel('断点节点ID').fill('first');await page.getByLabel('执行模式',{exact:true}).selectOption('confirm');await page.getByRole('button',{name:'启动',exact:true}).click();
+ const centered=async(id:string)=>{const canvas=await page.locator('.debug-canvas .react-flow').boundingBox(),node=await page.locator(`.debug-canvas .react-flow__node[data-id="${id}"]`).boundingBox();if(!canvas||!node)return 999;return Math.max(Math.abs(node.x+node.width/2-(canvas.x+canvas.width/2)),Math.abs(node.y+node.height/2-(canvas.y+canvas.height/2)))};
+ await expect(page.locator('.react-flow__node[data-id="first"].debug-current-paused .current-node-indicator')).toContainText('已暂停');await expect.poll(()=>centered('first')).toBeLessThan(30);
+ await page.getByRole('button',{name:'Zoom Out'}).click();await page.getByRole('button',{name:'Zoom Out'}).click();await page.getByRole('button',{name:'单步',exact:true}).click();
+ await expect(page.locator('.react-flow__node[data-id="tap"].debug-current-paused .current-node-indicator')).toContainText('已暂停');await expect.poll(()=>centered('tap')).toBeLessThan(30);
+ const zoom=()=>page.locator('.debug-canvas .react-flow__viewport').evaluate(el=>Number((el as HTMLElement).style.transform.match(/scale\(([^)]+)\)/)?.[1]||0));await expect.poll(zoom).toBeGreaterThanOrEqual(.799);
+ await page.getByRole('button',{name:'继续',exact:true}).click();await expect(page.getByRole('region',{name:'运行操作确认'})).toBeVisible();await page.getByRole('button',{name:'拒绝',exact:true}).click();await expect(page.getByText(/状态：cancelled/)).toBeVisible();
 });
 test('400行任务画布在两秒内呈现',async({page})=>{
  await page.goto('/?token=e2e-secret&task=demo');await expect(page.getByRole('button',{name:'校验并保存'})).toBeVisible();

@@ -50,7 +50,7 @@ def load_config(path: Path) -> AppConfig:
         package_name=str(game["package_name"]), activity=game.get("activity"),
         mode=RunMode(automation.get("mode", "confirm")),
         poll_interval_seconds=float(automation.get("poll_interval_seconds", 0.5)),
-        template_threshold=float(automation.get("template_threshold", 0.86)),
+        template_threshold=float(automation.get("template_threshold", 0.97)),
         tasks_path=Path(paths.get("tasks", "assets/tasks")),
         logs_path=Path(paths.get("logs", "logs")),
         failure_path=Path(paths.get("failure_screenshots", "screenshots/failures")),

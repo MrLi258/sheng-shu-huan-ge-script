@@ -11,7 +11,7 @@ from shengshu_bot.workflow.expressions import ExpressionEvaluator,ExpressionErro
 @pytest.fixture
 def client(tmp_path):
     TaskDocumentService(tmp_path/"tasks").create("demo","演示")
-    config=AppConfig("fake","adb",720,1280,"game",None,RunMode.CONFIRM,.5,.86,tmp_path/"tasks",tmp_path/"logs",tmp_path/"failures",[],scenes_path=tmp_path/"scenes")
+    config=AppConfig("fake","adb",720,1280,"game",None,RunMode.CONFIRM,.5,.86,tmp_path/"tasks",tmp_path/"logs",tmp_path/"failures",[],automation_path=tmp_path/"automation.yaml",scenes_path=tmp_path/"scenes",interrupts_path=tmp_path/"interrupts")
     with TestClient(create_app(config,token="secret"),headers={"X-Workbench-Token":"secret"}) as client:yield client
 
 def test_save_requires_matching_one_time_preview(client):

@@ -17,6 +17,28 @@ class OcrError(RuntimeError): pass
 def preprocess_image(crop: np.ndarray, options: dict | None = None) -> np.ndarray:
     if not crop.size:raise OcrError("OCR 区域为空")
     options=options or {};output=crop
+    color=options.get("color_filter") or {}
+    if not isinstance(color,dict):raise OcrError("OCR color_filter 必须为对象")
+    if color.get("enabled",False):
+        try:
+            rgb=[int(color[name]) for name in ("r","g","b")]
+            if any(type(color[name]) is not int or not 0<=color[name]<=255 for name in ("r","g","b")):
+                raise ValueError
+            base=int(color.get("tolerance",25))
+            if type(color.get("tolerance",25)) is not int or not 0<=base<=255:raise ValueError
+            tolerances=[int(color.get(f"tolerance_{name}",base)) for name in ("r","g","b")]
+            if any(type(color.get(f"tolerance_{name}",base)) is not int or not 0<=value<=255 for name,value in zip(("r","g","b"),tolerances)):
+                raise ValueError
+        except (KeyError,TypeError,ValueError) as exc:
+            raise OcrError("OCR color_filter 的 RGB 和容差必须为0..255整数") from exc
+        if output.ndim != 3 or output.shape[2] != 3:raise OcrError("OCR 颜色过滤需要三通道截图")
+        # OpenCV images are BGR; configuration is intentionally RGB.
+        target=np.array(rgb[::-1],dtype=np.uint8)
+        tolerance=np.array(tolerances,dtype=np.uint8)
+        lower=np.maximum(target.astype(np.int16)-tolerance.astype(np.int16),0).astype(np.uint8)
+        upper=np.minimum(target.astype(np.int16)+tolerance.astype(np.int16),255).astype(np.uint8)
+        mask=cv2.inRange(output,lower,upper)
+        output=cv2.bitwise_and(output,output,mask=mask)
     if options.get("grayscale",True) and output.ndim==3:output=cv2.cvtColor(output,cv2.COLOR_BGR2GRAY)
     scale=float(options.get("scale",2))
     if not np.isfinite(scale) or not 0<scale<=16:raise OcrError("OCR scale 必须大于0且不超过16")

@@ -14,13 +14,13 @@ test('Scene无图创建、采集后明确绑定、返回流程及引用删除保
   await expect(page.getByLabel('Scene ID',{exact:true})).toHaveValue('scene.asset-test');
   await expect(page.getByLabel('Scene ID',{exact:true})).toHaveAttribute('readonly','');
   await page.locator('#scene-settings>summary').click();
-  await page.getByLabel('父 Scene',{exact:true}).selectOption('scene.home');
+  await page.getByLabel('父 Scene',{exact:true}).fill('scene.home');
   await expect(page.locator('#scene-settings>summary')).toContainText('未保存');
   await page.getByLabel('文档类型',{exact:true}).selectOption('task');
   await expect(page.getByRole('dialog')).toContainText('当前文档有未保存草稿');
   await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();
   await expect(page.getByLabel('父 Scene',{exact:true})).toHaveValue('scene.home');
-  await page.getByLabel('返回工作流',{exact:true}).selectOption('main');
+  await page.getByLabel('返回工作流',{exact:true}).fill('main');
   await page.getByRole('button',{name:'预览 Scene 设置',exact:true}).click();
   await page.getByRole('button',{name:'确认保存 Scene 设置',exact:true}).click();
   await page.getByRole('button',{name:'任务与素材',exact:true}).click();
@@ -63,7 +63,7 @@ test('Scene无图创建、采集后明确绑定、返回流程及引用删除保
   await expect(page.getByRole('alert').filter({hasText:/引用/})).toBeVisible();
   await page.getByRole('button',{name:/scene.asset-test.*定位/}).click();
   await expect(page.getByLabel('Scene ID',{exact:true})).toHaveValue('scene.asset-test');
-  await page.getByLabel('返回工作流',{exact:true}).selectOption('');
+  await page.getByLabel('返回工作流',{exact:true}).fill('');
   await page.getByRole('button',{name:'预览 Scene 设置',exact:true}).click();
   await page.getByRole('button',{name:'确认保存 Scene 设置',exact:true}).click();
   await expect.poll(async()=> (await properties()).raw.return_workflow??null).toBeNull();

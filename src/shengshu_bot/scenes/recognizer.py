@@ -40,18 +40,27 @@ class SceneRecognizer:
         return self.loaded_catalog
 
     def recognize(self, screen: np.ndarray, diagnostic_directory: Path | None = None) -> SceneObservation:
+        return self.recognize_detailed(screen, diagnostic_directory)["observation"]
+
+    def recognize_detailed(self, screen: np.ndarray, diagnostic_directory: Path | None = None) -> dict:
         matched: dict[str, float] = {}
+        details: dict[str, list[dict]] = {}
         for scene in self.catalog.scenes.values():
             if not scene.anchors:
                 raise SceneError(f"{scene.id}: 草稿缺少识别锚点，不能参与场景识别")
             scores = []
+            anchor_details=[]
             for index, anchor in enumerate(scene.anchors):
                 if anchor.region:
                     r = anchor.region; region = NormalizedRegion(r.x/self.width, r.y/self.height, (r.x+r.width)/self.width, (r.y+r.height)/self.height)
                 else: region = NormalizedRegion(0,0,1,1)
                 result = self.vision.match(screen, TemplateSpec(f"{scene.id}:{index}", anchor.file, scene.id, region, anchor.threshold))
-                if result is not None:scores.append(result.confidence)
-                elif scene.anchor_mode=='all':break
+                if result is not None:
+                    scores.append(result.confidence)
+                anchor_details.append({"index":index,"file":anchor.file.name,"threshold":anchor.threshold,"search_region":([anchor.region.x,anchor.region.y,anchor.region.x+anchor.region.width,anchor.region.y+anchor.region.height] if anchor.region else [0,0,self.width,self.height]),"matched":result is not None,"confidence":result.confidence if result else None,"rectangle":list(result.bounds) if result else None})
+                if result is None and scene.anchor_mode=='all':
+                    break
+            details[scene.id]=anchor_details
             if scores and (scene.anchor_mode=='any' or len(scores)==len(scene.anchors)):
                 matched[scene.id]=min(scores) if scene.anchor_mode=='all' else max(scores)
         leaves = [sid for sid in matched if not any(other != sid and sid in self.catalog.ancestors(other) for other in matched)]
@@ -66,7 +75,7 @@ class SceneRecognizer:
             diagnostic = diagnostic_directory / f"{datetime.now():%Y%m%d-%H%M%S}-scene-ambiguous.png"
             cv2.imwrite(str(diagnostic), screen)
             diagnostic.with_suffix(".txt").write_text("\n".join(f"{x.id}: {x.score:.4f} {' > '.join(x.path)}" for x in candidates[:3]), encoding="utf-8")
-        return SceneObservation(candidates[0].id if candidates else None, tuple(candidates), ambiguous, diagnostic)
+        return {"observation":SceneObservation(candidates[0].id if candidates else None, tuple(candidates), ambiguous, diagnostic),"details":details}
 
     def contains(self, screen: np.ndarray, scene_id: str) -> bool:
         observation = self.recognize(screen)

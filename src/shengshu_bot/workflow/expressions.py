@@ -21,6 +21,12 @@ class ExpressionEvaluator:
     _binary = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
     _compare = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Lt: operator.lt, ast.LtE: operator.le}
 
+    @staticmethod
+    def variable_names(source: Any) -> set[str]:
+        if not isinstance(source, str): return set()
+        tree=ast.parse(source,mode="eval");functions={id(node.func) for node in ast.walk(tree) if isinstance(node,ast.Call)}
+        return {node.id for node in ast.walk(tree) if isinstance(node,ast.Name) and id(node) not in functions and node.id not in {"true","false","null"}}
+
     @classmethod
     def result_types(cls, source: Any, variables: dict) -> set[str]:
         """Infer DSL result types without evaluating expressions or observing a device."""
@@ -45,11 +51,13 @@ class ExpressionEvaluator:
                 fixed={'int':'integer','float':'float','string':'string','boolean':'boolean','len':'integer','count':'integer','matches':'boolean','contains':'boolean'}
                 if node.func.id in fixed:return {fixed[node.func.id]}
                 return set.union(*(infer(v) for v in node.args)) if node.args else {'unknown'}
+            if isinstance(node,ast.Subscript):
+                return {'match'}
             return {'unknown'}
         return infer(ast.parse(source,mode='eval').body)
 
     @classmethod
-    def validate(cls, source: Any, variables: set[str], templates: set[str] | None = None) -> None:
+    def validate(cls, source: Any, variables: set[str] | dict[str, Any], templates: set[str] | None = None) -> None:
         """检查语法与引用，不执行 OCR、截图、运算或用户代码。"""
         if not isinstance(source, str):
             if isinstance(source, (int, float, bool)) or source is None:return
@@ -57,10 +65,23 @@ class ExpressionEvaluator:
         try:tree=ast.parse(source,mode="eval")
         except SyntaxError as exc:raise ExpressionError(f"表达式语法错误: {exc.msg}") from exc
         functions={"int","float","string","boolean","min","max","abs","len","matches","count","contains"}
+        names=set(variables)
+        def variable_type(name: str) -> str | None:
+            if not isinstance(variables,dict) or name not in variables:return None
+            value=variables[name]
+            return getattr(getattr(value,"type",None),"value",getattr(value,"type",value))
+        def index(node):
+            if isinstance(node,ast.Constant) and type(node.value) is int:return
+            if isinstance(node,ast.UnaryOp) and isinstance(node.op,ast.USub) and isinstance(node.operand,ast.Constant) and type(node.operand.value) is int:return
+            if isinstance(node,ast.Name):
+                if node.id not in names:raise ExpressionError(f"未声明变量: {node.id}")
+                if variable_type(node.id) not in {None,"integer"}:raise ExpressionError("列表索引必须为 integer 变量")
+                return
+            raise ExpressionError("列表索引只支持整数常量或 integer 变量")
         def visit(node):
             if isinstance(node,ast.Constant) and isinstance(node.value,(str,int,float,bool,type(None))):return
             if isinstance(node,ast.Name):
-                if node.id not in variables|{"true","false","null"}:raise ExpressionError(f"未声明变量: {node.id}")
+                if node.id not in names|{"true","false","null"}:raise ExpressionError(f"未声明变量: {node.id}")
                 return
             if isinstance(node,ast.BinOp) and type(node.op) in cls._binary:visit(node.left);visit(node.right);return
             if isinstance(node,ast.UnaryOp) and isinstance(node.op,(ast.Not,ast.USub,ast.UAdd)):visit(node.operand);return
@@ -76,6 +97,10 @@ class ExpressionEvaluator:
                 if node.func.id in {"matches","count"} and templates is not None and node.args and isinstance(node.args[0],ast.Constant) and node.args[0].value not in templates:raise ExpressionError(f"未知模板: {node.args[0].value}")
                 for arg in node.args:visit(arg)
                 return
+            if isinstance(node,ast.Subscript) and isinstance(node.value,ast.Name):
+                if node.value.id not in names:raise ExpressionError(f"未声明变量: {node.value.id}")
+                if variable_type(node.value.id) not in {None,"match-list"}:raise ExpressionError("下标访问仅支持 match-list 变量")
+                index(node.slice);return
             raise ExpressionError(f"禁止的表达式结构: {type(node).__name__}")
         visit(tree.body)
 
@@ -127,4 +152,9 @@ class ExpressionEvaluator:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in self.functions and not node.keywords:
             try: return self.functions[node.func.id](*(self._visit(arg) for arg in node.args))
             except Exception as exc: raise ExpressionError(f"{node.func.id} 调用失败: {exc}") from exc
+        if isinstance(node,ast.Subscript):
+            values=self._visit(node.value); index=self._visit(node.slice)
+            if not isinstance(values,(list,tuple)) or type(index) is not int:raise ExpressionError("下标访问需要 match-list 和整数索引")
+            try:return values[index]
+            except IndexError as exc:raise ExpressionError(f"列表索引越界: {index}/{len(values)}") from exc
         raise ExpressionError(f"禁止的表达式结构: {type(node).__name__}")

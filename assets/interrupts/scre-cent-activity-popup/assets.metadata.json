@@ -1,0 +1,24 @@
+{
+  "anchors/scre-cent-acti-close-btn.png": {
+    "kind": "popup-anchor",
+    "name": "屏幕中心活动关闭按钮",
+    "threshold": 0.95,
+    "region": {
+      "x": 549,
+      "y": 349,
+      "width": 42,
+      "height": 37
+    }
+  },
+  "actions/scre-cent-acti-close-btn-action.png": {
+    "kind": "popup-template",
+    "name": "屏幕中心活动关闭按钮",
+    "threshold": 0.95,
+    "region": {
+      "x": 549,
+      "y": 349,
+      "width": 42,
+      "height": 37
+    }
+  }
+}

@@ -30,5 +30,63 @@
   "states/punishment-boss-localtion.png": {
     "kind": "task-template",
     "name": "体力识别"
+  },
+  "swipes/boss-left-swip.yaml": {
+    "kind": "swipe",
+    "name": "魔王向左划",
+    "description": "为了显示出最右边等级最高奖励最丰厚的魔王，并保证魔王候选槽的位置固定不变。"
+  },
+  "states/if-goddess-existed.png": {
+    "kind": "task-template",
+    "name": "是否有女神"
+  },
+  "states/goddess-times-over.png": {
+    "kind": "task-template",
+    "name": "女神买光了"
+  },
+  "actions/goddess-times-purchase-btn.png": {
+    "kind": "task-template",
+    "name": "女神购买按钮"
+  },
+  "actions/purchase-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "购买弹窗关闭按钮"
+  },
+  "actions/gointo-btn.png": {
+    "kind": "task-template",
+    "name": "进入按钮"
+  },
+  "states/purchase-popup-entered.png": {
+    "kind": "task-template",
+    "name": "购买弹窗进入"
+  },
+  "states/gointo-succ.png": {
+    "kind": "task-template",
+    "name": "成功进入"
+  },
+  "states/not-fighting.png": {
+    "kind": "task-template",
+    "name": "未战斗状态"
+  },
+  "states/fighting.png": {
+    "kind": "task-template",
+    "name": "战斗状态"
+  },
+  "swipes/slots-scroll-up-in-scene.yaml": {
+    "kind": "swipe",
+    "name": "场景内slot上滑",
+    "description": "上滑slot的目的就是为了让ocr识别的位置固定，因为滑动可以把位置固定为边缘位置"
+  },
+  "actions/go-out.png": {
+    "kind": "task-template",
+    "name": "退出"
+  },
+  "states/go-out-template.png": {
+    "kind": "task-template",
+    "name": "退出弹窗"
+  },
+  "actions/go-out-ensure.png": {
+    "kind": "task-template",
+    "name": "确定退出"
   }
 }

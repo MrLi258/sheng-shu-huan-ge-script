@@ -1,0 +1,11 @@
+schema_version: 2
+id: notice-popup
+name: 提示弹窗处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates: {}
+workflows:
+  main:
+    steps: []

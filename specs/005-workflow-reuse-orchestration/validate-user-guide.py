@@ -84,6 +84,14 @@ def main():
         elif target.fragment:assert target.fragment in contract_parser.ids,link
     yaml_guide=guide.with_name('yaml-configuration-guide.html')
     yaml_parser=GuideParser();yaml_parser.feed(yaml_guide.read_text(encoding='utf-8'))
+    for path, parser in ((guide, parsed), (constraints, contract_parser), (yaml_guide, yaml_parser)):
+        source = path.read_text(encoding='utf-8')
+        assert source.count('</html>') == 1 and not source.split('</html>', 1)[1].strip(), f'{path.name}: content after </html>'
+        assert source.index('</main>') < source.index('</body>') < source.index('</html>'), f'{path.name}: invalid closing-tag order'
+        duplicate_ids = [key for key, count in Counter(parser.ids).items() if count > 1]
+        assert not duplicate_ids, f'{path.name}: duplicate IDs {duplicate_ids}'
+        for required in ('#candidate-validation-policy', '#node-error-policy', '#error-boundaries'):
+            assert required in parser.links, f'{path.name}: missing policy navigation {required}'
     descriptors=NodeTypeRegistry().list()
     assert {f'descriptor-{node.type}' for node in descriptors} <= set(yaml_parser.ids)
     for link in yaml_parser.links+yaml_parser.images:
@@ -98,7 +106,35 @@ def main():
             match=re.search(rf'<article[^>]+id="{re.escape(prefix+node.type)}".*?</article>',source,re.S)
             assert match,f'{path.name}: missing {node.type}'
             if path==yaml_guide:
-                for field in node.fields:assert field.name in match.group(),f'{path.name}: {node.type}.{field.name}'
+                article=match.group()
+                for field in node.fields:
+                    if field.name in {'on_error', 'candidate_validation', 'candidate_relocalize_radius_pixels'}:
+                        assert field.name in source, f'{path.name}: missing shared field {field.name}'
+                        continue
+                    assert field.name in article,f'{path.name}: {node.type}.{field.name}'
+                    if field.default != '__NO_DEFAULT__':
+                        assert str(field.default).lower() in article.lower() or field.name in article,f'{path.name}: missing default {node.type}.{field.name}'
+                    for choice in field.choices:assert choice in article,f'{path.name}: missing choice {node.type}.{field.name}={choice}'
+    # Navigation must expose every registered node, not merely keep an orphaned descriptor.
+    for path, prefix in documents.items():
+        parser = GuideParser(); parser.feed(path.read_text(encoding='utf-8'))
+        hrefs = set(parser.links)
+        for node in descriptors:
+            assert f'#{prefix}{node.type}' in hrefs, f'{path.name}: {node.type} missing from navigation/index'
+    # The visual-value additions are nested schemas: a top-level field-name check cannot catch regressions here.
+    for path in (guide, constraints, yaml_guide):
+        source = path.read_text(encoding='utf-8')
+        for required in ('候选 Match', 'match-list', 'for-each-match', 'relocalize_radius_pixels', 'candidate-progress', 'region.match', 'within.match'):
+            assert required in source, f'{path.name}: missing current candidate rule {required}'
+        for required in ('candidate_validation', 'candidate_relocalize_radius_pixels', 'recheck', 'relocalize', 'none', 'screen_revision', 'on_error', 'skip-node', 'skip-task', 'node-error-handled', '失败已跳过', '已跳过本次'):
+            assert required in source, f'{path.name}: missing candidate/error policy {required}'
+    yaml_text = yaml_guide.read_text(encoding='utf-8')
+    for required in ('preprocess.color_filter', 'target.template', 'target.ocr', 'target.variable', 'recheck_ocr', 'candidates[-1]', 'len(boss_candidates)'):
+        assert required in yaml_text, f'yaml-configuration-guide.html: missing nested schema guidance {required}'
+    # Common node fields are documented once so the generated descriptor tables stay compact.
+    common_policy = yaml_text + constraint_text + guide.read_text(encoding='utf-8')
+    for required in ('id="node-error-policy"', 'id="error-boundaries"', 'on_error: fail', 'on_error: skip-node', 'on_error: skip-task'):
+        assert required in common_policy, f'Missing shared node error policy: {required}'
     text=guide.read_text(encoding='utf-8')
     assert {'assets-list','shared-header','scene-route','capture-swipe','swipe-management'} <= set(parsed.ids)
     assert text.index('id="editor"') < text.index('id="scene-route"') < text.index('id="recognize"')
@@ -106,10 +142,11 @@ def main():
         assert feature in text, f'Missing current asset-management guidance: {feature}'
     for obsolete in ('当前没有离开前的未保存确认','当前仍需要有效选区','创建 / 编辑返回工作流'):
         assert obsolete not in text, f'Obsolete UI guidance: {obsolete}'
-    for obsolete in ('上移 / 下移','保存 order 决定执行顺序','逗号分隔填该任务允许处理的弹窗 ID'):
+    for obsolete in ('上移 / 下移','保存 order 决定执行顺序','逗号分隔填该任务允许处理的弹窗 ID','动作后重新截图验证','每次设备动作后，下一次设备动作前必须','目标类型三选一','point 变量三选一'):
         assert obsolete not in text, f'Obsolete scheduler guidance: {obsolete}'
-    for current in ('schema_version: 2','priority','complete_when','static','全选全部','草稿或错误 Popup'):
-        assert current in text or current in constraints.read_text(encoding='utf-8') or current in yaml_guide.read_text(encoding='utf-8'), f'Missing scheduler guidance: {current}'
+    all_guides='\n'.join(path.read_text(encoding='utf-8') for path in (guide,constraints,yaml_guide))
+    for current in ('schema_version: 2','priority','complete_when','static','全选全部','草稿或错误 Popup','color_filter','3×3','accepted and matched','recheck_ocr','点击前重新 OCR','OCR 配方','input-text','round_sequence','随机任务','定时任务','Scene 重试','外观'):
+        assert current in all_guides, f'Missing current feature guidance: {current}'
     assert set(parsed.examples) == {'shared-task', 'caller-task'}
     with TemporaryDirectory(prefix='guide-check-') as temporary:
         root = Path(temporary)

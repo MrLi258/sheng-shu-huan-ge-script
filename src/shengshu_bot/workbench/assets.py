@@ -1,5 +1,6 @@
 """Owner-scoped assets and semantic references shared by every workbench writer."""
 import ast
+import base64
 import copy
 import hashlib
 import json
@@ -8,6 +9,8 @@ import re
 import secrets
 from pathlib import Path
 
+import cv2
+import numpy as np
 import yaml
 from ..yaml_validation import strict_load
 
@@ -205,7 +208,58 @@ class AssetService:
             return asset_operation(self,kind,id,request)
         doc=service.load(id);raw=copy.deepcopy(doc.raw);meta=self.metadata(root)
         refs=self.references(kind,id,file);operation=request['operation'];updates={};deletes=[]
-        if operation=='save-as':
+        if operation=='template-geometry' and path.suffix.lower()=='.png':
+            if self.busy(kind,id,file):raise ConflictError('活动运行持有该素材，请先安全停止')
+            target_type=request.get('target_type');threshold=request.get('threshold')
+            if target_type not in {'workflow-template','anchor'}:raise ValueError('未知模板目标类型')
+            if not isinstance(threshold,(int,float)) or not 0<float(threshold)<=1:raise ValueError('阈值必须在 (0,1]')
+            region=request.get('region')
+            if region is not None:
+                from ..geometry import PixelRegion
+                if not isinstance(region,dict) or set(region)!={'x','y','width','height'}:raise ValueError('搜索区域格式无效')
+                PixelRegion(**region).validate(self.config.width,self.config.height)
+            rect=request.get('template_rect')
+            previous_image='data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode()
+            proposed_image=None
+            if rect is not None:
+                from ..collector import validate_rect
+                if not isinstance(rect,list) or len(rect)!=4 or any(type(value) is not int for value in rect):raise ValueError('模板区域必须为四个整数')
+                validate_rect(tuple(rect),self.config.width,self.config.height,'模板区域')
+                if region is not None:
+                    x1,y1,x2,y2=rect
+                    if not (region['x']<=x1<x2<=region['x']+region['width'] and region['y']<=y1<y2<=region['y']+region['height']):raise ValueError('搜索区域必须完整包含模板区域')
+                source=request.get('screen_image')
+                if not isinstance(source,str) or ',' not in source:raise ValueError('重新框选模板必须提供原始截图')
+                try:data=base64.b64decode(source.split(',',1)[1],validate=True)
+                except Exception as exc:raise ValueError('截图编码无效') from exc
+                screen=cv2.imdecode(np.frombuffer(data,np.uint8),cv2.IMREAD_COLOR)
+                if screen is None or screen.shape[:2]!=(self.config.height,self.config.width):raise ValueError(f'截图必须为 {self.config.width}x{self.config.height}')
+                x1,y1,x2,y2=rect;ok,encoded=cv2.imencode('.png',screen[y1:y2,x1:x2])
+                if not ok:raise OSError('模板图片编码失败')
+                updates[path]=encoded.tobytes();proposed_image='data:image/png;base64,'+base64.b64encode(updates[path]).decode()
+            if target_type=='workflow-template':
+                template_id=str(request.get('template_id',''))
+                item=raw.get('templates',{}).get(template_id)
+                if not item or (root/item.get('file','')).resolve()!=path:raise ValueError('模板 ID 与素材文件不匹配')
+                before_region=copy.deepcopy(item.get('region'))
+                item['threshold']=float(threshold)
+                if region is None:item.pop('region',None)
+                else:item['region']=region
+                affected=[name for name,value in raw.get('templates',{}).items() if (root/value.get('file','')).resolve()==path]
+            else:
+                if kind=='task':raise ValueError('普通任务没有识别锚点')
+                properties=service.properties(id);property_raw=copy.deepcopy(properties['raw'])
+                anchor=next((value for value in property_raw.get('anchors',[]) if (root/value.get('file','')).resolve()==path),None)
+                if anchor is None:raise ValueError('锚点与素材文件不匹配')
+                before_region=copy.deepcopy(anchor.get('region'))
+                anchor['threshold']=float(threshold)
+                if region is None:anchor.pop('region',None)
+                else:anchor['region']=region
+                proposed=service.preview_properties(id,properties['revision'],property_raw)
+                property_name='scene.yaml' if kind=='scene' else 'interrupt.yaml'
+                updates[root/property_name]=proposed['yaml_text'].encode('utf-8');affected=[file]
+            request['_geometry']={'previous_image':previous_image,'proposed_image':proposed_image,'before_region':before_region,'after_region':region,'affected_templates':affected}
+        elif operation=='save-as':
             new=request.get('new_id','')
             if not re.fullmatch('[a-z0-9][a-z0-9-]*',new) or new in raw.get('templates',{}):raise ValueError('新标识无效或已登记')
             target=path.with_name(new+path.suffix)
@@ -237,6 +291,38 @@ class AssetService:
             if path.suffix.lower()!='.png' or not re.fullmatch('[a-z0-9][a-z0-9-]*',new) or new in raw.get('templates',{}):raise ValueError('模板 ID 重复或素材不是 PNG')
             spec=meta.get(file,{})
             raw.setdefault('templates',{})[new]={'file':file,'threshold':spec.get('threshold',.86),**{k:spec[k] for k in ('region','offset') if spec.get(k)}}
+        elif operation=='ocr-parameters' and path.suffix=='.yaml':
+            if self.busy(kind,id,file):raise ConflictError('活动运行持有该素材，请先安全停止')
+            spec=request.get('parameters',{})
+            if not isinstance(spec,dict) or set(spec)-{'ocr','regex'}:raise ValueError('只允许修改 OCR 和 Regex 配方参数')
+            recipe=strict_load(path.read_text(encoding='utf-8'))
+            old_nodes={node.get('type'):copy.deepcopy(node) for _,node in nodes(recipe)}
+            for _,node in nodes(recipe):
+                kind_=node.get('type');allowed={'ocr':{'region','preprocess','minimum_confidence'},'regex':{'pattern'}}.get(kind_,set())
+                if kind_ in spec:
+                    if not isinstance(spec[kind_],dict) or set(spec[kind_])-allowed:raise ValueError('不允许修改配方标识或变量绑定')
+                    node.update(spec[kind_])
+            linked=set(request.get('overwrite_nodes') or [])
+            conflicts=[]
+            for workflow,node in nodes(raw):
+                layout_node=doc.layout.get('nodes',{}).get(node.get('id'),{})
+                if layout_node.get('ocr_recipe')!=path.stem:continue
+                key=f'{workflow}/{node["id"]}'
+                if node.get('type')=='ocr' and 'ocr' in spec:
+                    changed=any(node.get(field)!=old_nodes.get('ocr',{}).get(field) for field in spec['ocr'])
+                    if changed and key not in linked:conflicts.append({'node':key,'reason':'OCR 节点存在自定义参数'});continue
+                    node.update(spec['ocr'])
+                if node.get('type')=='ocr' and 'regex' in spec:
+                    steps=raw.get('workflows',{}).get(workflow,{}).get('steps',[])
+                    index=next((i for i,item in enumerate(steps) if item.get('id')==node.get('id')),None)
+                    sibling=steps[index+1] if index is not None and index+1<len(steps) else None
+                    if sibling and sibling.get('type')=='regex' and 'pattern' in spec['regex']:
+                        regex_key=f'{workflow}/{sibling["id"]}';old_pattern=old_nodes.get('regex',{}).get('pattern')
+                        if sibling.get('pattern')!=old_pattern and regex_key not in linked:conflicts.append({'node':regex_key,'reason':'Regex 节点存在自定义模式'});continue
+                        sibling['pattern']=spec['regex']['pattern']
+            updates[path]=yaml.safe_dump(recipe,allow_unicode=True,sort_keys=False).encode()
+            if conflicts:request['_ocr_conflicts']=conflicts
+            self.validate(raw,root,updates)
         elif operation=='parameters' and path.suffix=='.yaml':
             self.assert_mutable(kind,id,file)
             spec=request.get('parameters',{})
@@ -267,16 +353,15 @@ class AssetService:
                 for name in names:raw['templates'][name].update(spec)
                 if not names:meta[file]={**meta.get(file,{}),**spec}
         else:raise ValueError('未知素材操作')
-        from ..workflow import TaskDefinitionLoader
-        from ..workflow.library import WorkflowLibrary
-        self.validate(raw,root,updates)
+        if raw!=doc.raw and not (operation=='template-geometry' and request.get('target_type')=='anchor'):
+            self.validate(raw,root,updates)
         if raw!=doc.raw:
             from .documents import preserve_comments
             updates[root/service.filename]=preserve_comments(doc.yaml_text,yaml.safe_dump(raw,allow_unicode=True,sort_keys=False)).encode('utf-8')
         if meta!=self.metadata(root):updates[root/'assets.metadata.json']=json.dumps(meta,ensure_ascii=False,indent=2).encode('utf-8')
         import difflib
         diff=''.join(''.join(difflib.unified_diff((p.read_text(encoding='utf-8') if p.exists() else '').splitlines(True),v.decode().splitlines(True),fromfile=str(p.relative_to(root)),tofile=str(p.relative_to(root)))) for p,v in updates.items() if p.suffix in ('.yaml','.json'))
-        return {'revision':self.fingerprint(),'references':refs,'changes':[str(p.relative_to(root)) for p in [*updates,*deletes]],'diff':diff,'raw':raw},updates,deletes
+        return {'revision':self.fingerprint(),'references':refs,'conflicts':request.pop('_ocr_conflicts',[]),'geometry':request.pop('_geometry',None),'changes':[str(p.relative_to(root)) for p in [*updates,*deletes]],'diff':diff,'raw':raw},updates,deletes
 
     def commit(self,kind,id,request,source):
         with self.lock:
@@ -311,7 +396,7 @@ class AssetService:
                         if path.parent==root/'swipes':
                             from .swipes import validate_preset
                             validate_preset(strict_load(path.read_text(encoding='utf-8')))
-                        else:TaskDefinitionLoader().load_file(path)
+                        elif path.name not in {'scene.yaml','interrupt.yaml'}:TaskDefinitionLoader().load_file(path)
             except Exception:
                 for path,data in previous.items():
                     if data is None:path.unlink(missing_ok=True)

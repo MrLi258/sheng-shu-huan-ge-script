@@ -14,6 +14,34 @@ templates:
       y: 253
       width: 42
       height: 37
+  normal-redpacket-btn:
+    file: actions/normal-redpacket-btn.png
+    threshold: 0.91
+    region:
+      x: 423
+      y: 658
+      width: 214
+      height: 209
 workflows:
   main:
-    steps: []
+    steps:
+    - id: click
+      type: click
+      target:
+        template: normal-redpacket-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-until
+      type: wait-until
+      condition: matches("close-btn")
+    - id: click-2
+      type: click
+      target:
+        template: close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep
+      type: sleep
+      seconds: 1
