@@ -354,10 +354,25 @@ def test_self_contained_popup_any_all_anchors_and_legacy_rejection(tmp_path):
     definitions=load_interrupts(root);definition=definitions['notice']
     class Vision:
         hits={'notice:0'}
-        def match(self,_screen,spec):return MatchResult(spec.name,.95,(1,1),(0,0,2,2),spec.state) if spec.name in self.hits else None
+        def match(self,_screen,spec,screen_revision=-1):return MatchResult(spec.name,.95,(1,1),(0,0,2,2),spec.state,screen_revision=screen_revision) if spec.name in self.hits else None
     recognizer=PopupRecognizer(Vision())
     assert recognizer.detect(image,definitions,('notice',))==[]
     raw=service.properties('notice');updated={**raw['raw'],'anchor_mode':'any'};service.save_properties('notice',raw['revision'],updated)
     assert PopupRecognizer(Vision()).detect(image,load_interrupts(root),('notice',))
     legacy=root/'legacy';legacy.mkdir();(legacy/'interrupt.yaml').write_text(yaml.safe_dump({'schema_version':2,'id':'legacy','task':'main','workflow':'main','detection':{'file':'a.png'}}),encoding='utf-8')
     assert 'legacy' not in load_interrupts(root)
+
+def test_detect_propagates_frame_revision_to_template_matches(tmp_path):
+    import cv2
+    from shengshu_bot.vision import MatchResult
+    from shengshu_bot.workbench.popup_documents import PopupDocumentService
+    root=tmp_path/'interrupts';service=PopupDocumentService(root,tmp_path/'tasks');service.create('notice','提示弹窗')
+    folder=root/'notice'/'anchors';folder.mkdir();image=np.zeros((10,10,3),np.uint8);cv2.imwrite(str(folder/'a.png'),image)
+    props=service.properties('notice');raw={**props['raw'],'workflow':'main','anchors':[{'file':'anchors/a.png','threshold':.9}]}
+    service.save_properties('notice',props['revision'],raw)
+    definitions=load_interrupts(root)
+    class Vision:
+        def match(self,_screen,spec,screen_revision=-1):return MatchResult(spec.name,.95,(1,1),(0,0,2,2),spec.state,screen_revision=screen_revision)
+    found=PopupRecognizer(Vision()).detect(image,definitions,('notice',),frame_revision=42)
+    assert found and found[0][1].screen_revision==42
+    assert PopupRecognizer(Vision()).detect(image,definitions,('notice',))[0][1].screen_revision==-1

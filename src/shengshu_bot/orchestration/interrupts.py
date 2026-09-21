@@ -97,7 +97,7 @@ class PopupRecognizer:
         self.vision = vision
         self.ocr_service = None
 
-    def detect(self, screen: np.ndarray, definitions: dict[str, PopupDefinition], enabled) -> list[tuple[PopupDefinition, MatchResult]]:
+    def detect(self, screen: np.ndarray, definitions: dict[str, PopupDefinition], enabled, *, frame_revision: int = -1) -> list[tuple[PopupDefinition, MatchResult]]:
         found = []
         for popup_id in enabled:
             definition = definitions.get(popup_id)
@@ -116,7 +116,7 @@ class PopupRecognizer:
                         except Exception as exc:
                             from ..vision import VisionError
                             raise VisionError(f'Popup {definition.id} OCR 检测失败: {exc}') from exc
-                    match=self.vision.match(screen,anchor)
+                    match=self.vision.match(screen,anchor,screen_revision=frame_revision)
                     if match:matches.append(match)
                     elif definition.anchor_mode=='all':break
                 if matches and (definition.anchor_mode=='any' or len(matches)==len(definition.anchors or (definition.detection,))):

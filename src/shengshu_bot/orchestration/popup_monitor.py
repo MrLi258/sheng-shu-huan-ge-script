@@ -33,11 +33,13 @@ class PopupMonitor:
         interval = min((item.poll_interval_seconds for item in self.definitions.values()), default=.5)
         while not self._stop.is_set():
             try:
+                frame_revision=-1
                 if self.frame_source is not None:
-                    screen = self.frame_source.latest(max_age=interval).screen
+                    snapshot=self.frame_source.latest(max_age=interval)
+                    screen,frame_revision=snapshot.screen,snapshot.revision
                 else:
-                    screen = self.device.screenshot()
-                found=self.recognizer.detect(screen,self.definitions,self.enabled())
+                    screen=self.device.screenshot()
+                found=self.recognizer.detect(screen,self.definitions,self.enabled(),frame_revision=frame_revision)
                 stable = self.observe(found) if self.observe else found
                 if self.arbiter and not self.observe:
                     for definition,match in stable:
