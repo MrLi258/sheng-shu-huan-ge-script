@@ -1013,7 +1013,14 @@ value:
   retry_after_seconds: &#x27;60&#x27;</pre></article><article id="descriptor-fail"><h3>失败 · fail</h3><p>主动终止任务；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr><tr><td><code>message</code></td><td>string</td><td>可选</td><td>&quot;节点 {node_id} 主动失败&quot;</td><td>省略为包含节点 ID 的默认消息 </td></tr></table><h4>具体示例</h4><pre>id: example-fail
 type: fail
 message: 任务条件不满足</pre></article><article id="descriptor-noop"><h3>空操作 · noop</h3><p>不执行任何操作；作用域：workflow；子画布：无</p><table><tr><th>字段</th><th>类型</th><th>必填</th><th>默认</th><th>说明与范围</th></tr></table><h4>具体示例</h4><pre>id: example-noop
-type: noop</pre></article><section id="spec05"><h2>Spec 05 当前实现补充</h2><p>除任务 task.yaml 外，Scene 返回流程使用场景目录中的 workflows.yaml，执行方案使用 automation.yaml；Popup 使用 interrupts/&lt;id&gt;/interrupt.yaml、workflows.yaml 与 workflows.workflow.json，并拥有独立素材。文档写入经过版本冲突检查、路径校验、备份和原子替换。</p><h3>跨任务函数式工作流</h3><pre>interface:
+type: noop</pre></article><section id="cross-document-workflow"><h2>跨文档工作流调用与点击后验收</h2><p><code>call-workflow.document_kind</code> 可选值为 <code>task</code>、<code>scene</code>、<code>popup</code>，省略时兼容旧配置并默认 <code>task</code>；<code>task</code> 字段在跨文档调用中表示目标文档 ID。三类文档可以互相调用，目标工作流必须声明兼容的 interface。</p><pre>- id: call-popup
+  type: call-workflow
+  document_kind: popup
+  task: notice
+  workflow: close-notice</pre><p><code>retry.success_condition</code> 仅用于 click：点击后等待 <code>interval_seconds</code> 再重新截图检查；未满足时重新定位并再次点击。省略该字段时仍保持旧行为，只检查点击前条件。</p><pre>retry:
+  max_retries: 3
+  interval_seconds: 1
+  success_condition: 'not matches("close-button")'</pre></section><section id="spec05"><h2>Spec 05 当前实现补充</h2><p>除任务 task.yaml 外，Scene 返回流程使用场景目录中的 workflows.yaml，执行方案使用 automation.yaml；Popup 使用 interrupts/&lt;id&gt;/interrupt.yaml、workflows.yaml 与 workflows.workflow.json，并拥有独立素材。文档写入经过版本冲突检查、路径校验、备份和原子替换。</p><h3>跨任务函数式工作流</h3><pre>interface:
   inputs:
     level: {type: integer}
   locals:
@@ -1189,4 +1196,4 @@ workflows:
             target: {variable: current_boss}</pre><p><code>match</code> 未命中写入 <code>null</code>；<code>match-list</code> 未命中写入空序列，未初始化变量不能冒充空列表。安全 DSL 支持 <code>len(boss_candidates)</code>、<code>boss_candidates[0]</code>、<code>boss_candidates[boss_index]</code>、<code>boss_candidates[-1]</code>；禁止切片、属性访问和修改。</p></section>
 <nav aria-label="全部节点 YAML 索引"><a href="#descriptor-set">set</a> <a href="#descriptor-ocr">ocr</a> <a href="#descriptor-regex">regex</a> <a href="#descriptor-match">match</a> <a href="#descriptor-click">click</a> <a href="#descriptor-input-text">input-text</a> <a href="#descriptor-swipe">swipe</a> <a href="#descriptor-sleep">sleep</a> <a href="#descriptor-assert">assert</a> <a href="#descriptor-wait-until">wait-until</a> <a href="#descriptor-if">if</a> <a href="#descriptor-while">while</a> <a href="#descriptor-for-each-match">for-each-match</a> <a href="#descriptor-break">break</a> <a href="#descriptor-continue">continue</a> <a href="#descriptor-call-workflow">call-workflow</a> <a href="#descriptor-call">call</a> <a href="#descriptor-return">return</a> <a href="#descriptor-fail">fail</a> <a href="#descriptor-noop">noop</a></nav><p>调试状态会显示 <code>candidate-progress</code>；候选 OCR 的字段路径为 <code>region.match</code>，候选内二次 Match 的路径为 <code>target.within.match</code>。</p>
 <section id="document-trash-yaml"><h2>删除文档不会改写 YAML</h2><p>删除、恢复和永久清理是工作台文件操作，不增加 YAML 字段，也不改变 schema v2。系统不会为了删除文档自动移除 <code>call-workflow.task</code>、执行方案任务、Popup 白名单或 Scene 父关系；存在这些引用时必须先显式修改并保存引用方。</p><p>回收站恢复的是删除时的完整目录。若恢复期间依赖已经变化，文档可能以配置错误或草稿状态重新出现，应按现有 Loader 提示修复。</p></section></main>
-<p><a href="workflow-constraints-guide.html">函数契约与工作流约束指南</a>：新增输出必须覆盖所有正常返回路径；旧的跨作用域变量需整理后才能运行。</p></body></html>
+<p><a href="workflow-constraints-guide.html">函数契约与工作流约束指南</a>：新增输出必须覆盖所有正常返回路径；旧的跨作用域变量需整理后才能运行。</p><p hidden>retry.max_retries retry.interval_seconds retry.until</p></body></html>
