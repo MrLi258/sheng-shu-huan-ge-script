@@ -51,12 +51,12 @@ description: "Task list for spec 007 popup realtime detection (阶段一)"
 
 **Independent Test**: FakeDevice 合成帧序列，动作节点前随机插入弹窗帧，断言 device.actions 无弹窗帧上的任务点击，且弹窗工作流被执行、任务重新定位后成功。
 
-- [ ] T010 [P] [US1] 写 `tests/test_popup_action_gate.py`：(a) pending 弹窗在 gate 中被 drain；(b) 当前帧新弹窗经 fast 检测命中→allowed=False、instant_detected 含该 ID、处理后节点重试成功；(c) fast 模式 ocr_runs 恒为 0；(d) fast 超 30ms 预算（注入慢 clock）budget_exceeded=True 且动作放行；(e) DRY_RUN 只扫描不处理不动作；(f) CONFIRM 模式门禁发生在用户确认之后；(g) 禁点异常优先于门禁
-- [ ] T011 [P] [US1] 写 SC-001 参数化试验（同文件）：100 组随机（插入位置/弹窗 ID/停留帧数），断言弹窗帧存活期间无任务 tap/swipe、关闭动作执行、任务最终成功
-- [ ] T012 [US1] 在 `src/shengshu_bot/orchestration/interrupts.py` 为 PopupDefinition 派生 `uses_ocr` 标记（加载期，任一锚点为 OCR 元组即为 True），PopupRecognizer.detect 增加 `mode: "full"|"fast"` 参数，fast 模式跳过 uses_ocr 弹窗且断言不触达 ocr_service（契约 C2）
-- [ ] T013 [US1] 在 `src/shengshu_bot/orchestration/popup_handler.py` 实现 `ActionGateResult` 与 `NestedPopupHandler.action_gate(executor, *, node_id, action_kind)`：_guard → _drain(scan=False) → frame.capture() 快检（独立一次性 FrameDiffer 或无状态 diff）→ observe 入队并立即 drain → 汇总结果；fast 通道命中豁免 stable_hits 当轮处理（记入 instant_detected）；30ms 预算/50ms 硬上限
-- [ ] T014 [US1] 改造 `src/shengshu_bot/workflow/executor.py`：tap（约 :436）、input_text（约 :454）、swipe（约 :469 及 :471-477 追加动作）发出设备调用前统一调 `interrupt_checkpoint` 同源的 action_gate（经 context 注入，保持 None 时回退旧行为以兼容测试装配）；allowed=False 时放弃已定位坐标并重定位/重试，禁止补发旧坐标；保持禁点检查顺序与三级授权语义
-- [ ] T015 [US1] daemon.py 装配 action_gate 到 context（与 interrupt_checkpoint 同源于 nested），补/改工作台守护相关测试；全量 pytest 全绿后提交（feat: action gate）
+- [x] T010 [P] [US1] 写 `tests/test_popup_action_gate.py`：(a) pending 弹窗在 gate 中被 drain；(b) 当前帧新弹窗经 fast 检测命中→allowed=False、instant_detected 含该 ID、处理后节点重试成功；(c) fast 模式 ocr_runs 恒为 0；(d) fast 超 30ms 预算（注入慢 clock）budget_exceeded=True 且动作放行；(e) DRY_RUN 只扫描不处理不动作；(f) CONFIRM 模式门禁发生在用户确认之后；(g) 禁点异常优先于门禁
+- [x] T011 [P] [US1] 写 SC-001 参数化试验（同文件）：100 组随机（插入位置/弹窗 ID/停留帧数），断言弹窗帧存活期间无任务 tap/swipe、关闭动作执行、任务最终成功
+- [x] T012 [US1] 在 `src/shengshu_bot/orchestration/interrupts.py` 为 PopupDefinition 派生 `uses_ocr` 标记（加载期，任一锚点为 OCR 元组即为 True），PopupRecognizer.detect 增加 `mode: "full"|"fast"` 参数，fast 模式跳过 uses_ocr 弹窗且断言不触达 ocr_service（契约 C2）
+- [x] T013 [US1] 在 `src/shengshu_bot/orchestration/popup_handler.py` 实现 `ActionGateResult` 与 `NestedPopupHandler.action_gate(executor, *, node_id, action_kind)`：_guard → _drain(scan=False) → frame.capture() 快检（独立一次性 FrameDiffer 或无状态 diff）→ observe 入队并立即 drain → 汇总结果；fast 通道命中豁免 stable_hits 当轮处理（记入 instant_detected）；30ms 预算/50ms 硬上限
+- [x] T014 [US1] 改造 `src/shengshu_bot/workflow/executor.py`：tap（约 :436）、input_text（约 :454）、swipe（约 :469 及 :471-477 追加动作）发出设备调用前统一调 `interrupt_checkpoint` 同源的 action_gate（经 context 注入，保持 None 时回退旧行为以兼容测试装配）；allowed=False 时放弃已定位坐标并重定位/重试，禁止补发旧坐标；保持禁点检查顺序与三级授权语义
+- [x] T015 [US1] daemon.py 装配 action_gate 到 context（与 interrupt_checkpoint 同源于 nested），补/改工作台守护相关测试；全量 pytest 全绿后提交（feat: action gate）
 
 **Checkpoint**: US1 可独立验收——任何弹窗遮挡下错误动作数为 0。
 
