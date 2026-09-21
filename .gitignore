@@ -1,17 +1,5 @@
+# ---- Python / uv ----
 .venv/
-node_modules/
-dist/
-.tmp-workbench-build/
-web/test-results/
-web/playwright-report/
-*.tsbuildinfo
-web/vite.config.js
-web/vite.config.d.ts
-.history/
-assets/tasks/**/*.png
-assets/scenes/**/*.png
-assets/scenes/**/scene.yaml
-assets/scenes/**/workflows.yaml
 .uv-cache/
 .uv-python/
 __pycache__/
@@ -19,18 +7,38 @@ __pycache__/
 .coverage
 htmlcov/
 *.py[cod]
+
+# ---- Node / 前端 ----
+node_modules/
+*.tsbuildinfo
+web/vite.config.js
+web/vite.config.d.ts
+web/test-results/
+web/playwright-report/
+# 正式前端产物输出到 src/shengshu_bot/workbench/static（随包入库）；
+# 以下为调试时手动指定 outDir 产生的临时构建目录
+dist/
+dist-rebuild/
+build-static/
+web/dist-*/
+.tmp-workbench-build/
+.tmp-*/
+*.stale
+*.log
+
+# ---- 素材：本体入库，回收站与历史备份不入库 ----
+.history/
+assets/.trash/
+
+# ---- 本地真实配置与凭据（仅 *.example.yaml 入库） ----
 config/config.yaml
 config/automation.yaml
+config/accounts.yaml
+config/account-plans.yaml
+config/account-lifecycle.yaml
+config/account-completion-state.json
+config/.account-completion-state.json.lock
+
+# ---- 运行期产物 ----
 logs/
 screenshots/
-assets/tasks/**/task.yaml
-assets/tasks/**/task.workflow.json
-assets/tasks/**/ocr/*.yaml
-assets/tasks/**/pages/*.yaml
-assets/tasks/**/actions/*.yaml
-assets/tasks/**/pages/*.png
-assets/tasks/**/actions/*.png
-assets/system/home/home.yaml
-assets/system/home/**/*.png
-assets/interrupts/**/interrupt.yaml
-assets/interrupts/**/*.png
