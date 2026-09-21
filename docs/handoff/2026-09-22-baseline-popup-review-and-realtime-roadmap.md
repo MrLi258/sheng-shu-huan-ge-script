@@ -61,11 +61,14 @@
 - 前端：`workbench/static` 新产物为工作区既有构建（index-DW5cJwlD.js），本次未重新构建；本机 pnpm 不在 PATH（node 可用、web/node_modules 存在，可用 corepack 启用 pnpm）。接手改前端后需重新 build 验证。
 - 真机：本会话未连接设备，未做真机验证；弹窗延迟数字为代码分析估算，第二级开工前应先做帧率实测。
 
+## 远程仓库（已就绪）
+
+- Gitee 私有仓：https://gitee.com/lijintao1730890932/sheng-shu-huan-ge-script.git ，main 已首次推送并跟踪 origin/main（2026-09-22）。
+- 网络备忘：本机全局 git 代理为 Clash 7897（协议头必须是 http://）；已在 ~/.gitconfig 为 gitee.com 单独配置直连（`[http "https://gitee.com/"] proxy =`）。Gitee 推送认证用用户名 + 私人令牌（非登录密码）。
+
 ## 未完成与下一步（按优先级）
 
-1. 用户在 Gitee 创建**私有空仓**（初始化仓库/模板/分支模型三选项均不勾），然后：
-   `git remote add origin https://gitee.com/lijintao1730890932/sheng-shu-huan-ge-script.git`；`git push -u origin main`（推送密码处填 Gitee 私人令牌）。
-2. 为弹窗实时检测改造开 spec 007（走 Spec Kit 流程），从第一级地基做起；动代码前先实测三种截图通道在雷电上的帧率/延迟。
+1. 为弹窗实时检测改造开 spec 007（走 Spec Kit 流程），从第一级地基做起；动代码前先实测三种截图通道在雷电上的帧率/延迟。
 3. 核对疑似 bug：if-smelt-dragon-furnace close-popup 分支 target。
 4. 遗留：daily-signin 是唯一 schema_version:1 任务，被加载器拒绝，但仍被 config/automation.yaml 与 account-plans.yaml 引用（迁 v2 或移除引用）；空目录 assets/tasks/dynamic-challenge、system-home。
 5. 临时构建目录（web/dist-*、dist-rebuild、build-static，各 3 文件）已忽略但未删除，用户可自行清理。
