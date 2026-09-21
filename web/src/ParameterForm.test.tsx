@@ -15,9 +15,9 @@ it('static 多选按声明顺序生成类型化完成条件',()=>{
  expect(changed).toHaveBeenCalledWith('remain <= 0 and done == true');
 });
 
-it('方案监控合并条件完成和工作流主动完成',()=>{
+it('方案监控只按已配置业务条件统计且隐藏内部实现',()=>{
  render(<PlanProgressMonitor data={{status:'running',profile:'daily',profile_name:'每日',run_id:'r1',started_at:'2026-09-02T08:00:00',state:{current_task:'a',tasks:[{task_id:'a',task_name:'任务 A',kind:'routine',priority:10,status:'running',complete_when:'remain <= 0',condition_state:'unmet',completion_source:null},{task_id:'b',task_name:'任务 B',kind:'routine',priority:5,status:'completed',condition_state:'not-configured',completion_source:'workflow-return'}],variables:[{task_id:'a',name:'remain',type:'integer',initialized:true,value:2}]}}}/>);
- expect(screen.getByText('1 / 2 · 50%')).toBeVisible();expect(screen.getByText('工作流主动完成')).toBeVisible();expect(screen.getByText('条件未满足')).toBeVisible();expect(screen.getByText('remain')).toBeVisible();
+ expect(screen.getByText('0 / 1 · 0%')).toBeVisible();expect(screen.getByText('旧版业务条件 · 未满足')).toBeVisible();expect(screen.getByText('不计入方案进度')).toBeVisible();expect(screen.queryByText('remain')).not.toBeInTheDocument();
 });
 
 it('必填无默认参数保持未选，不偷偷注入变量默认值',()=>{

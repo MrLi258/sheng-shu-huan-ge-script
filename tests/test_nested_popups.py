@@ -1,10 +1,11 @@
 from dataclasses import replace
+from datetime import datetime
 import numpy as np
 import yaml
 from shengshu_bot.device import FakeDevice
 from shengshu_bot.vision import VisionEngine,TemplateSpec
 from shengshu_bot.geometry import NormalizedRegion
-from shengshu_bot.runtime import TaskContext,RunMode,TaskStatus
+from shengshu_bot.runtime import TaskContext,RunMode,TaskStatus,PreemptionToken
 from shengshu_bot.workflow import WorkflowExecutor
 from shengshu_bot.workflow.library import WorkflowLibrary
 from shengshu_bot.orchestration.interrupts import PopupDefinition
@@ -136,6 +137,18 @@ def test_stability_episode_priority_and_paused_detection(tmp_path):
     assert handler.pending and not context.device.actions
     handler.observe([]);assert not handler.pending
 
+def test_stable_popup_can_queue_without_preempting_workflow(tmp_path):
+    from shengshu_bot.orchestration.arbiter import InterruptRequest,InterruptSource,RuntimeArbiter
+    _,definitions,_,handler,_=setup(tmp_path)
+    handler.definitions['a']=replace(definitions['a'],stable_hits=1)
+    arbiter=RuntimeArbiter(PreemptionToken())
+    handler.arbiter=arbiter
+    ready=handler.observe([(handler.definitions['a'],None)])
+    assert [item[0].id for item in ready]==['a']
+    request=InterruptRequest('a',InterruptSource.POPUP,1,datetime.now().astimezone())
+    assert not arbiter.submit(request,preempt=False)
+    assert arbiter.next_request().id=='a' and arbiter.token.pending() is None
+
 def test_new_episode_during_cooldown_is_deferred_not_lost(tmp_path):
     _,definitions,_,handler,_=setup(tmp_path)
     now=[0.0];handler.clock=lambda:now[0];handler.cooldown['a']=2
@@ -143,9 +156,56 @@ def test_new_episode_during_cooldown_is_deferred_not_lost(tmp_path):
     assert not handler.pending
     now[0]=3;handler.observe([(definitions['a'],None)])
     assert handler.pending['a']==episode
-    handler.pending.pop('a')  # A failed fresh confirmation may retry only on later evidence.
+    handler.pending.pop('a')
     handler.observe([(definitions['a'],None)])
     assert handler.pending['a']==episode
+
+def test_task_end_popup_is_cleared_before_scene_verification(tmp_path):
+    from shengshu_bot.orchestration.task_runner import TaskRunner
+    from shengshu_bot.scenes import SceneObservation
+    library,_,active,handler,context=setup(tmp_path)
+    active.clear();seen=[]
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            seen.append(id)
+            if id=='task':active.add('a')
+            if id=='a3':active.clear()
+    class Matcher:
+        def recognize(self,*_):
+            assert not active
+            seen.append('scene')
+            return SceneObservation('scene.home',(),False)
+    context.debug_controller=Debug();context.scene_matcher=Matcher()
+    context.interrupt_drain=lambda:handler.drain(context)
+    result=TaskRunner(context,recover_before=False).run(library.resolve('main'))
+    assert result.home_verified and seen==['task','a1','a2','a3','scene']
+
+def test_queue_stability_cleanup_and_monitor_failure(tmp_path):
+    from shengshu_bot.orchestration.arbiter import RuntimeArbiter
+    _,definitions,_,handler,context=setup(tmp_path)
+    handler.arbiter=RuntimeArbiter(context.preemption)
+    definition=replace(definitions['a'],stable_hits=2)
+    handler.observe([(definition,None)]);assert not handler.arbiter.pending()
+    handler.observe([(definition,None)]);assert len(handler.arbiter.pending())==1
+    handler.observe([]);assert not handler.arbiter.pending()
+    handler.monitor_failed('OCR unavailable')
+    request=handler.arbiter.next_request()
+    assert request and not handler.handle_request(context,request)
+    assert context.automation_blocked and not context.device.actions
+
+def test_real_star_core_recipe_runtime_matching():
+    from pathlib import Path
+    from shengshu_bot.ocr import FixedOcrService,OcrResult
+    definitions=load_interrupts(Path('assets/interrupts'))
+    definition=definitions['star-core-full-notice']
+    ocr,regex,_=definition.anchors[0]
+    region=ocr.data['region']
+    assert (region.x,region.y,region.width,region.height)==(182,544,364,49)
+    recognizer=PopupRecognizer(VisionEngine())
+    recognizer.ocr_service=FixedOcrService(OcrResult('您的星核背包已满，请及时清理',.99))
+    assert recognizer.detect(np.zeros((1280,720,3),np.uint8),definitions,('star-core-full-notice',))
 
 def test_popup_invalidates_coordinates_and_does_not_repeat_completed_action(tmp_path):
     import cv2
@@ -178,6 +238,20 @@ def test_popup_invalidates_coordinates_and_does_not_repeat_completed_action(tmp_
     result=WorkflowExecutor().run(library.resolve('main'),context)
     assert result.status==TaskStatus.SUCCESS,result.message
     assert context.device.actions==[('tap',25,25)]
+
+def test_nested_popup_restores_outer_previous_node(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    executor=WorkflowExecutor();executor._context=context;executor._task=library.resolve('main')
+    from shengshu_bot.workflow.models import NodeDefinition
+    ocr=NodeDefinition('ocr','ocr',{},{});executor._current_node=ocr;executor._previous_node=NodeDefinition('before','noop',{}, {})
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            if id=='a3':active.clear()
+    context.debug_controller=Debug();handler.observe([(definitions['a'],None)])
+    handler.checkpoint(executor)
+    assert executor._current_node is ocr
 
 def test_wait_budget_freezes_during_popup(tmp_path):
     library,definitions,active,handler,context=setup(tmp_path)
@@ -212,16 +286,39 @@ def test_wait_budget_freezes_during_popup(tmp_path):
     result=Executor(clock).run(library.resolve('main'),context)
     assert result.status==TaskStatus.SUCCESS,result.message
     assert context.interrupt_seconds==30 and clock.value>=30.5
-    assert Executor.evaluations==[30.5]
+    assert Executor.evaluations==[0.0,30.5]
+
+def test_wait_checks_now_and_once_more_after_crossing_deadline(tmp_path):
+    library,_,active,_,context=setup(tmp_path);active.clear()
+    class Clock:
+        value=0.0
+        def monotonic(self):return self.value
+        def sleep(self,seconds):self.value+=seconds+.01
+    clock=Clock()
+    class Executor(WorkflowExecutor):
+        evaluations=[]
+        def _evaluate(self,source):
+            if source=='ready':
+                self.evaluations.append(clock.value)
+                return clock.value>1
+            return super()._evaluate(source)
+    path=tmp_path/'main'/'task.yaml';raw=yaml.safe_load(path.read_text())
+    raw['variables']={'ready':{'type':'boolean','default':False}}
+    raw['workflows']['main']['steps']=[{'id':'wait','type':'wait-until','condition':'ready','timeout_seconds':1,'poll_interval_seconds':1}]
+    path.write_text(yaml.safe_dump(raw),encoding='utf-8');library.tasks.pop('main',None)
+    result=Executor(clock).run(library.resolve('main'),context)
+    assert result.status==TaskStatus.SUCCESS,result.message
+    assert Executor.evaluations[0]==0 and Executor.evaluations[-1]>1
 
 def test_chain_timeout_and_monitor_failure_fail_closed(tmp_path):
     library,definitions,active,handler,context=setup(tmp_path)
+    handler.chain_timeout_seconds=120
     now=[0.0];handler.clock=lambda:now[0]
     class Debug:
         paused=False
         def before_node(self,*_):return False
         def after_node(self,id,*_):
-            if id=='a1':now[0]=181
+            if id=='a1':now[0]=121
     context.debug_controller=Debug();handler.observe([(definitions['a'],None)])
     result=WorkflowExecutor().run(library.resolve('main'),context)
     assert result.status==TaskStatus.FAILED and '弹窗链' in result.message

@@ -74,6 +74,32 @@ def test_loader_rejects_variable_names_that_expressions_cannot_reference(tmp_pat
         TaskDefinitionLoader().load_raw(raw,tmp_path)
 
 
+def test_retry_limit_allows_200_but_rejects_201(tmp_path):
+    cv2.imwrite(str(tmp_path/'missing.png'),np.zeros((2,2,3),np.uint8))
+    raw={'schema_version':2,'id':'retry-limit','name':'重试上限','screen':{'width':720,'height':1280},'variables':{},'templates':{},'workflows':{'main':{'steps':[{'id':'find','type':'match','target':{'template':'missing'},'output':'result','retry':{'max_retries':200,'interval_seconds':.1}}]}}}
+    raw['variables']['result']={'type':'match','default':None};raw['templates']['missing']={'file':'missing.png'}
+    TaskDefinitionLoader().load_raw(raw,tmp_path)
+    raw['workflows']['main']['steps'][0]['retry']['max_retries']=201
+    with pytest.raises(TaskValidationError,match='1 至 200'):TaskDefinitionLoader().load_raw(raw,tmp_path)
+
+
+def test_click_postcondition_retries_and_old_click_does_not(tmp_path):
+    template=np.random.default_rng(1).integers(1,255,(9,11,3),dtype=np.uint8);cv2.imwrite(str(tmp_path/'button.png'),template)
+    shown=np.zeros((1280,720,3),np.uint8);shown[100:109,60:71]=template;gone=np.zeros_like(shown)
+    raw={'schema_version':2,'id':'post-click','name':'点击验收','screen':{'width':720,'height':1280},'variables':{},'templates':{'button':{'file':'button.png','threshold':.999}},'workflows':{'main':{'steps':[{'id':'tap','type':'click','target':{'template':'button'},'retry':{'max_retries':2,'interval_seconds':.05,'success_condition':'not matches("button")'}}]}}}
+    task=TaskDefinitionLoader().load_raw(raw,tmp_path);ctx=context();ctx.device=FakeDevice([shown,shown,gone],advance_on_action=True)
+    assert WorkflowExecutor().run(task,ctx).status==TaskStatus.SUCCESS
+    assert len(ctx.device.actions)==2
+    raw['workflows']['main']['steps'][0]['retry'].pop('success_condition');ctx=context();ctx.device=FakeDevice([shown,shown],advance_on_action=True)
+    assert WorkflowExecutor().run(TaskDefinitionLoader().load_raw(raw,tmp_path),ctx).status==TaskStatus.SUCCESS
+    assert len(ctx.device.actions)==1
+
+
+def test_click_postcondition_is_validated(tmp_path):
+    raw={'schema_version':2,'id':'bad-post-click','name':'错误点击验收','screen':{'width':720,'height':1280},'variables':{},'templates':{},'workflows':{'main':{'steps':[{'id':'tap','type':'click','target':{'x':1,'y':1},'retry':{'max_retries':1,'interval_seconds':.05,'success_condition':'1'}}]}}}
+    with pytest.raises(TaskValidationError,match='success_condition 必须返回 boolean'):TaskDefinitionLoader().load_raw(raw,tmp_path)
+
+
 def test_static_scalar_can_start_uninitialized_and_persist_between_runs(tmp_path):
     from datetime import datetime
     from shengshu_bot.orchestration.state import RuntimeStateStore
@@ -90,6 +116,15 @@ def test_static_scalar_can_start_uninitialized_and_persist_between_runs(tmp_path
     with pytest.raises(TaskValidationError,match='static'):TaskDefinitionLoader().load_raw(raw,tmp_path/'static')
     raw['user_parameters']={};raw['workflows']['part']={'interface':{'locals':{'saved':{'type':'integer','static':True}}},'steps':[]}
     with pytest.raises(TaskValidationError,match='static 仅支持 Task 根变量'):TaskDefinitionLoader().load_raw(raw,tmp_path/'static')
+
+
+def test_completion_metric_allows_static_string_for_runtime_cast(tmp_path):
+    raw={'schema_version':2,'id':'bad-metric','name':'世界魔王','screen':{'width':720,'height':1280},
+         'variables':{'remain':{'type':'string','static':True}},'templates':{},
+         'workflows':{'main':{'steps':[]}},
+         'completion_metric':{'variable':'remain','label':'剩余次数','cast':'integer','operator':'lte'}}
+    task = TaskDefinitionLoader().load_raw(raw,tmp_path)
+    assert task.completion_metric['variable'] == 'remain'
 
 
 def test_loader_rejects_v1_and_unsafe_while(tmp_path):
@@ -262,7 +297,7 @@ def test_visual_function_outputs_are_task_specific(tmp_path):
     assert ctx.device.actions == [("tap", 20, 30)]
 
 
-def test_scene_loader_and_parent_contains(tmp_path):
+def test_scene_loader_and_scene_is(tmp_path):
     root = tmp_path / "scenes"
     home = root / "home"; child = root / "boss" / "national"
     (home / "anchors").mkdir(parents=True); (child / "anchors").mkdir(parents=True)
@@ -286,7 +321,8 @@ def test_scene_loader_and_parent_contains(tmp_path):
     observation = recognizer.recognize(screen)
     assert observation.primary == "scene.boss.national"
     assert observation.candidates[0].path == ("scene.boss", "scene.boss.national")
-    assert recognizer.contains(screen, "scene.boss")
+    assert recognizer.scene_is(screen, "scene.boss.national"   )
+    assert not recognizer.scene_is(screen, "scene.boss")
 
 
 def test_scene_anchor_mode_defaults_all_and_supports_any(tmp_path):
@@ -355,3 +391,7 @@ def test_task_runner_retries_the_whole_scene_scan():
         def ensure_home(self,_context):self.calls+=1;return self.calls==2
     recovery=Recovery();runner=TaskRunner(context(),recovery_attempts=2)
     assert runner._home(recovery,'unused') and recovery.calls==2
+
+
+
+

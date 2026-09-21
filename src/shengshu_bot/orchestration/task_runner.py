@@ -36,6 +36,9 @@ class TaskRunner:
                 self.context.preemption.clear();ok=self._home(self._recovery(),'home-preempt-unverified')
                 return TaskResult(TaskStatus.PREEMPTED,str(exc),home_verified=ok)
             return TaskResult(TaskStatus.PREEMPTED,str(exc),home_verified=False)
+        except Exception as exc:
+            if not self.context.automation_blocked:raise
+            return TaskResult(TaskStatus.FAILED,str(exc),home_verified=False)
 
     def _run(self,task,deadline,inputs,variable_values,on_variable_set,before,after,on_preempt,on_timeout):
         from ..workflow.library import WorkflowLibrary
@@ -45,10 +48,14 @@ class TaskRunner:
         self.context.workflow_library.validate(task)
         recovery=self._recovery();self.context.execution_deadline=deadline
         try:
+            self.context.frame['popup_stage']='before-task'
+            if self.context.interrupt_drain:self.context.interrupt_drain()
             if recovery is not None and before and not self._home(recovery,'home-before-unverified'):
                 timed_out=deadline is not None and datetime.now(deadline.tzinfo)>=deadline
                 return TaskResult(TaskStatus.TIMEOUT if timed_out else (TaskStatus.DRY_RUN if self.context.mode==RunMode.DRY_RUN else TaskStatus.FAILED),'任务开始前未验证主页闭环',home_verified=False)
-            else:result=WorkflowExecutor().run(task,self.context,'main',inputs,variable_values=variable_values,on_variable_set=on_variable_set)
+            else:
+                self.context.frame['popup_stage']='workflow'
+                result=WorkflowExecutor().run(task,self.context,'main',inputs,variable_values=variable_values,on_variable_set=on_variable_set)
             if self.context.automation_blocked:
                 if result.status==TaskStatus.SKIPPED:return replace(result,status=TaskStatus.FAILED,message=result.message or 'Popup 或 Scene 恢复流程跳过，自动化状态不安全',home_verified=False)
                 return replace(result,home_verified=False)
@@ -58,6 +65,8 @@ class TaskRunner:
                     return replace(result,home_verified=ok)
                 return replace(result,home_verified=None)
             if result.status==TaskStatus.CANCELLED:return replace(result,home_verified=False)
+            self.context.frame['popup_stage']='after-task'
+            if self.context.interrupt_drain:self.context.interrupt_drain()
             if result.status!=TaskStatus.TIMEOUT and recovery is not None and after:
                 if not self._home(recovery,'home-after-unverified'):
                     if deadline is not None and datetime.now(deadline.tzinfo)>=deadline:result=replace(result,status=TaskStatus.TIMEOUT,message='定时任务结束前未能返回主页')

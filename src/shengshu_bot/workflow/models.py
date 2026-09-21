@@ -44,6 +44,7 @@ class TaskDefinition:
     forbidden_regions: tuple[PixelRegion, ...] = ()
     root: Path = Path(".")
     user_parameters: dict[str, Any] = field(default_factory=dict)
+    completion_metric: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

@@ -56,8 +56,9 @@ def test_recovery_confirms_every_parent_and_dry_run_never_claims_recovery(tmp_pa
             id=next(self.ids);return SceneObservation(id,(SceneCandidate(id,1,(id,)),),False)
     context=TaskContext(FakeDevice([np.zeros((1280,720,3),np.uint8)]),VisionEngine(),RunMode.EXECUTE,720,1280,.1,[],tmp_path)
     seen=[]
+    drains=[];context.interrupt_drain=lambda:drains.append(context.frame.get('popup_stage'))
     recovery=SceneRecoveryManager(Matcher(['scene.child','scene.parent','scene.home']),lambda s,_:(seen.append(s.id) or True))
-    assert recovery.ensure_home(context) and seen==['scene.child','scene.parent']
+    assert recovery.ensure_home(context) and seen==['scene.child','scene.parent'] and drains==['scene-recovery']*3
     assert not SceneRecoveryManager(Matcher(['scene.child','scene.home']),lambda *_:True).ensure_home(context)
     context.mode=RunMode.DRY_RUN;seen.clear()
     assert not SceneRecoveryManager(Matcher(['scene.child']),lambda s,_:seen.append(s.id)).ensure_home(context)

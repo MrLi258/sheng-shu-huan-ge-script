@@ -24,6 +24,8 @@ def test_plan_and_popup_documents_validate_versions_paths_and_images(tmp_path):
         assert client.put('/api/v1/automation',json=save).status_code==409
         assert client.post('/api/v1/automation/preview',json=body).status_code==409
         assert client.post('/api/v1/popups/popup/document',json={'name':'测试弹窗'}).status_code==200
+        popup_catalog=client.get('/api/v1/catalog/workflows').json()
+        assert any(item.get('document_kind')=='popup' and item.get('task')=='popup' and item.get('workflow')=='main' for item in popup_catalog)
         active=client.get('/api/v1/automation').json();active['raw']['profiles']['default']['enabled_interrupts']=['popup']
         rejected=client.post('/api/v1/automation/preview',json={'source_revision':active['revision'],'yaml_text':yaml.safe_dump(active['raw'])})
         assert rejected.status_code==422 and '不可运行弹窗 popup' in rejected.json()['message']
@@ -32,6 +34,8 @@ def test_plan_and_popup_documents_validate_versions_paths_and_images(tmp_path):
         capture={'anchor_id':'entry','template_rect':[0,0,30,20],'threshold':.9,'search_mode':'full-screen'}
         proposal=client.post('/api/v1/capture/popup-anchor/preview',json={'kind':'popup','popup':'popup','image':image,'capture':capture});assert proposal.status_code==200,proposal.text
         assert client.post('/api/v1/capture/commit',json={'preview_token':proposal.json()['preview_token']}).status_code==200
+        anchor=next(item for item in client.get('/api/v1/popups/popup/assets').json()['items'] if item['file']=='anchors/entry.png')
+        assert anchor['kind']=='popup-anchor' and anchor['metadata']['threshold']==.9
         template={**capture,'template_id':'open-rp','relative_directory':'actions'}
         proposal=client.post('/api/v1/capture/popup-template/preview',json={'kind':'popup','popup':'popup','image':image,'capture':template});assert proposal.status_code==200,proposal.text
         assert client.post('/api/v1/capture/commit',json={'preview_token':proposal.json()['preview_token']}).status_code==200

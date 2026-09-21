@@ -67,9 +67,10 @@ class PreemptionToken:
         with self._lock:
             return self._request
 
-    def checkpoint(self) -> None:
+    def checkpoint(self, *, defer_scheduled: bool = False) -> None:
         request = self.pending()
         if request is not None:
+            if defer_scheduled and request[1].startswith('scheduled:'):return
             raise PreemptionRequested(request[1], request[0])
 
 
@@ -82,6 +83,7 @@ class TaskResult:
     step_results: tuple[Any, ...] = ()
     retry_after_seconds: float | None = None
     home_verified: bool | None = None
+    outputs: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -104,6 +106,9 @@ class TaskContext:
     debug_controller: Any | None = None
     workflow_library: Any | None = None
     interrupt_checkpoint: Any | None = None
+    interrupt_drain: Any | None = None
+    interrupt_arbiter: Any | None = None
+    popup_active: bool = False
     frame: dict[str, Any] = field(default_factory=dict)
     interrupt_seconds: float = 0.0
     automation_blocked: bool = False

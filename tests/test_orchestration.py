@@ -97,6 +97,8 @@ def test_schedule_config_recovery_defaults_and_exclusive_task():
     assert profile.routine[0].ensure_home_before and profile.routine[0].ensure_home_after and profile.routine[0].ensure_home_on_preempt
     assert profile.scheduled[0].ensure_home_before and profile.scheduled[0].ensure_home_after and profile.scheduled[0].ensure_home_on_timeout
     assert profile.scene_recovery_attempts==1
+    assert profile.chain_timeout_seconds==180
+    assert parse_automation_config({'schema_version':2,'profiles':{'default':{'chain_timeout_seconds':120}}}).profiles['default'].chain_timeout_seconds==120
     with pytest.raises(AutomationConfigError,match='不能同时'):
         parse_automation_config({'schema_version':2,'profiles':{'default':{'mode':'continuous','routine':[{'task':'same'}],'scheduled':[{'id':'same','task':'same','windows':[{'start':'11:00','end':'11:20'}]}]}}})
 

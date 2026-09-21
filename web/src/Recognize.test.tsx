@@ -9,6 +9,7 @@ test('shows the fixed comparison image before recognition finishes',async()=>{
   const api:any=vi.fn((path:string)=>{
     if(path==='/tasks/demo')return Promise.resolve({revision:'r1',layout:{},raw:{templates:{entry:{threshold:.86}}}});
     if(path==='/assets/task/demo')return Promise.resolve({items:[]});
+    if(path==='/catalog/scenes')return Promise.resolve([]);
     if(path==='/recognize')return pending;
     throw Error(path);
   });
@@ -23,6 +24,7 @@ test('loads the selected OCR recipe and uses it for the first preview',async()=>
   const api:any=vi.fn((path:string)=>{
     if(path==='/tasks/demo')return Promise.resolve({revision:'r1',layout:{},raw:{templates:{}}});
     if(path==='/assets/task/demo')return Promise.resolve({items:[{file:'ocr/timer.yaml',name:'倒计时',recipe}]});
+    if(path==='/catalog/scenes')return Promise.resolve([]);
     if(path==='/recognize')return Promise.resolve({ocr:{text:'12',confidence:.99,accepted:true,matched:true}});
     if(path==='/assets/task/demo/preview')return Promise.resolve({preview_token:'preview',conflicts:[]});
     if(path==='/assets/task/demo/commit')return Promise.resolve({});
@@ -60,6 +62,7 @@ test('switches between saved target settings and identifies runtime defaults',as
     if(path==='/scenes/scene.demo/document')return Promise.resolve({revision:'r1',layout:{},raw:{templates:{entry:{threshold:.73}}}});
     if(path==='/scenes/scene.demo/properties')return Promise.resolve({revision:'p1',raw:{anchors:[{file:'anchors/home.png',threshold:.91}]}});
     if(path==='/assets/scene/scene.demo')return Promise.resolve({items:[{file:'anchors/home.png',name:'主页'},{file:'ocr/plain.yaml',name:'普通 OCR',recipe:{ocr:{minimum_confidence:.82,preprocess:{scale:3}},regex:{pattern:''}}}]});
+    if(path==='/catalog/scenes')return Promise.resolve([]);
     throw Error(path);
   });
   render(<Recognize api={api} task="scene.demo" documentKind="scene"/>);

@@ -27,10 +27,10 @@ class DaemonManager:
         from .scene_documents import SceneDocumentService
         from ..workflow.library import WorkflowLibrary
         from ..workflow.parameters import main_arguments
-        from ..orchestration.config import validate_complete_when
+        from ..orchestration.config import validate_complete_when,resolve_profile_completions
         from ..scenes import SceneLoader,SceneRecognizer
         if previous:
-            profile=self._run_snapshot['profile'];cache=self._run_snapshot['cache'];library=self._run_snapshot['library'];scenes=self._run_snapshot['scenes'];definitions=self._run_snapshot['definitions']
+            profile=self._run_snapshot['profile'];cache=self._run_snapshot['cache'];library=self._run_snapshot['library'];scenes=self._run_snapshot['scenes'];definitions=self._run_snapshot['definitions'];metrics=self._run_snapshot.get('metrics',{})
         else:
             automation=load_automation_config(self.config.automation_path)
             if profile_id not in automation.profiles:raise ValueError(f"未知 profile: {profile_id}")
@@ -42,7 +42,7 @@ class DaemonManager:
             profile=replace(profile,routine=tuple(map(override,profile.routine)),scheduled=tuple(map(override,profile.scheduled)),random=tuple(map(override,profile.random)))
             SceneDocumentService(self.config.scenes_path,self.config.tasks_path).validate_routes()
             scenes=SceneLoader().load(self.config.scenes_path)
-            library=WorkflowLibrary(self.config.tasks_path)
+            library=WorkflowLibrary.from_config(self.config)
             for scene in scenes.scenes.values():
                 if scene.route_task and scene.return_workflow:library.validate(scene.route_task,scene.return_workflow)
             for entry in (*profile.routine,*profile.scheduled,*profile.random):
@@ -50,17 +50,18 @@ class DaemonManager:
                 task=library.resolve(entry.task);library.validate(task);main_arguments(task,entry.inputs)
                 cache[entry.task]=task
                 if hasattr(entry,'complete_when'):validate_complete_when(task,entry.complete_when)
+            profile,metrics=resolve_profile_completions(profile,cache)
             definitions=load_interrupts(self.config.interrupts_path)
             unknown=set(profile.enabled_interrupts)-set(definitions)
             if unknown:raise ValueError(f"弹窗白名单引用不存在的定义: {', '.join(sorted(unknown))}")
-            self._run_snapshot={'profile':profile,'cache':cache,'library':library,'scenes':scenes,'definitions':definitions}
+            self._run_snapshot={'profile':profile,'cache':cache,'library':library,'scenes':scenes,'definitions':definitions,'metrics':metrics}
         runner.recovery_attempts=profile.scene_recovery_attempts
-        context.scene_matcher=SceneRecognizer(context.vision,scenes)
+        context.scene_matcher=SceneRecognizer(context.vision,scenes,ocr_service=context.ocr_service)
         context.workflow_library=library
         self._context=context;context.confirm=self._confirm or self.confirmation.request;context.event_sink=self.sink
         if not self._confirm:context.choose_scene=self.confirmation.choose_scene
         arbiter=RuntimeArbiter(context.preemption);self._arbiter=arbiter
-        recognizer=PopupRecognizer(context.vision)
+        recognizer=PopupRecognizer(context.vision); recognizer.ocr_service=context.ocr_service
         def active_entry(task_id,scheduled=False):
             schedule=self._scheduler._running_schedule if self._scheduler else None
             if schedule:return next(item for item in profile.scheduled if item.id==schedule[0])
@@ -77,21 +78,22 @@ class DaemonManager:
                 if not entry.enabled:continue
                 task=cache[entry.task]
                 kind='scheduled' if hasattr(entry,'windows') else 'random' if hasattr(entry,'anchor_template') else 'routine'
-                self._state.update(entry.task,at=now,task_name=task.name,kind=kind,priority=getattr(entry,'priority',0),complete_when=entry.complete_when,condition_state='waiting' if entry.complete_when else 'not-configured',schedule_id=entry.id if hasattr(entry,'windows') else None)
+                self._state.update(entry.task,at=now,task_name=task.name,kind=kind,priority=getattr(entry,'priority',0),complete_when=entry.complete_when,completion_metric=metrics.get(entry.task),condition_state='waiting' if entry.complete_when else 'not-configured',schedule_id=entry.id if hasattr(entry,'windows') else None)
         if not previous:self.run_id=uuid.uuid4().hex;self.started_at=now.isoformat()
         self.profile_name=profile.name
         def run_task(task_id,deadline):
             entry=active_entry(task_id,deadline is not None)
             task=cache[task_id]
-            try:nested.drain(context)
-            except Exception as exc:
-                context.automation_blocked=True
-                return TaskResult(TaskStatus.FAILED,str(exc),home_verified=False)
             def changed(name,value):
-                if task.variables[name].static:self._state.set_variable(task_id,name,value,clock.now())
+                if task.variables[name].static:
+                    self._state.set_variable(task_id,name,value,clock.now())
+                    if entry.complete_when:complete(entry)
+            context.frame['popup_stage']='workflow'
             result=runner.run(task,deadline,entry.inputs,self._state.variable_values(task_id),changed,
                 recover_before=entry.ensure_home_before,recover_after=entry.ensure_home_after,
                 recover_on_preempt=getattr(entry,'ensure_home_on_preempt',False),recover_on_timeout=getattr(entry,'ensure_home_on_timeout',False))
+            if entry and entry.complete_when:
+                complete(entry)
             if result.home_verified is False:self.error=result.message
             return result
         def complete(entry):
@@ -131,11 +133,15 @@ class DaemonManager:
             entry=active_entry(self._state.snapshot().current_task if self._state else None)
             if entry and hasattr(entry,'interrupt_inputs') and popup_id in entry.interrupt_inputs:return entry.interrupt_inputs[popup_id]
             return profile.interrupt_inputs.get(popup_id,{})
-        nested=NestedPopupHandler(active_definitions,library,recognizer,enabled,inputs=popup_inputs);self._nested=nested
+        nested=NestedPopupHandler(active_definitions,library,recognizer,enabled,inputs=popup_inputs,chain_timeout_seconds=profile.chain_timeout_seconds,arbiter=arbiter);self._nested=nested
+        nested.context=context
+        self._scheduler.handle_interrupt=lambda request:nested.handle_request(context,request)
+        context.interrupt_arbiter=arbiter
+        context.interrupt_drain=lambda:nested.drain(context)
         self.lease.acquire("daemon")
         self.profile=profile_id;self.status="running";self.mode=mode.value;self.error=None
         context.interrupt_checkpoint=nested.checkpoint
-        self._monitor=PopupMonitor(context.device,recognizer,active_definitions,enabled,observe=nested.observe,on_error=lambda error:setattr(nested,'error',error)) if active_definitions else None
+        self._monitor=PopupMonitor(context.device,recognizer,active_definitions,enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed) if active_definitions else None
         def definitions_applied(value):
             if self._monitor:self._monitor.definitions=value
             if self._run_snapshot:self._run_snapshot['definitions']=value

@@ -17,7 +17,7 @@ class InterruptDocumentService(AutomationDocumentService):
     def load(self):
         path=self.config.automation_path
         text=path.read_text(encoding='utf-8') if path.exists() else ''
-        raw=strict_load(text) if text else {'schema_version':2,'id':self.popup_id,'task':'','workflow':'main','detection':{'file':'entry.png','threshold':.9},'stable_hits':2,'max_depth':8,'timeout_seconds':60,'chain_timeout_seconds':180,'cooldown_seconds':1}
+        raw=strict_load(text) if text else {'schema_version':2,'id':self.popup_id,'task':'','workflow':'main','detection':{'file':'entry.png','threshold':.9},'stable_hits':2,'max_depth':8,'timeout_seconds':60,'cooldown_seconds':1}
         return {'revision':revision(text),'yaml_text':text,'raw':raw}
     def preview(self,source,text):
         current=self.load()

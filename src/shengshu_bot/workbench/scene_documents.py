@@ -15,8 +15,8 @@ class SceneDocumentService(TaskDocumentService):
     filename='workflows.yaml'
     layout_filename='workflows.workflow.json'
 
-    def __init__(self,scenes_root,tasks_root):
-        super().__init__(scenes_root)
+    def __init__(self,scenes_root,tasks_root,config=None):
+        super().__init__(scenes_root,config)
         self.library_root=tasks_root
 
     def _root(self,scene_id):
@@ -116,7 +116,11 @@ class SceneDocumentService(TaskDocumentService):
         from ..geometry import PixelRegion
         files=set()
         for anchor in anchors:
-            if not isinstance(anchor,dict) or set(anchor)-{'file','threshold','region'}:raise ValueError('锚点字段无效')
+            if not isinstance(anchor,dict) or set(anchor)-{'file','threshold','region','ocr','condition'} or bool(anchor.get('file'))==bool(anchor.get('ocr')):raise ValueError('锚点必须配置 file 或 ocr 其中一种')
+            if anchor.get('ocr'):
+                recipe=(root/'ocr'/f"{anchor['ocr']}.yaml")
+                if not recipe.is_file():raise ValueError(f"OCR 配方不存在: {anchor['ocr']}")
+                continue
             path=(root/str(anchor.get('file',''))).resolve()
             if not path.is_relative_to(root) or not path.is_file() or path.suffix.lower()!='.png':raise ValueError('锚点图片不存在或路径越界')
             if any((folder/'scene.yaml').exists() for folder in path.parents if folder!=root and folder.is_relative_to(root)):raise ValueError('不能引用子 Scene 的素材')
@@ -149,7 +153,7 @@ class SceneDocumentService(TaskDocumentService):
         current=strict_load((root/self.filename).read_text(encoding='utf-8'))
         if not isinstance(raw,dict) or raw.get('id')!=current.get('id'):raise TaskValidationError(['Scene 返回流程 ID 不可更改'])
         task=TaskDefinitionLoader().load_raw(raw,root,allow_static=False)
-        WorkflowLibrary(self.library_root).validate(task)
+        self._workflow_library({('scene',current['id']):task,task.id:task}).validate(task)
         manifest=strict_load((root/'scene.yaml').read_text(encoding='utf-8'))
         route=manifest.get('return_workflow')
         if route and route not in task.workflows:raise TaskValidationError([f'Scene 仍引用返回流程 {route}'])

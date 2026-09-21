@@ -22,17 +22,20 @@ class RuntimeEventSink:
     def __init__(self)->None:
         self._lock=threading.RLock();self._sequence=0;self._subscribers=set()
         self._latest={};self._stack=[];self._nodes={};self._qualified_nodes={};self._variable_frames={}
-        self._popup_stack=[]
+        self._popup_stack=[];self._events=[]
     def publish(self,event_type:str,**payload:Any)->RuntimeEvent:
         with self._lock:
             payload=_jsonable(payload)
             if self._stack:
                 payload={**{k:v for k,v in self._stack[-1].items() if k in {'task_id','workflow','frame_id'}},**payload}
             self._sequence+=1;event=RuntimeEvent(self._sequence,event_type,time.time(),payload)
-            if event_type in {"run-started","run-finished","node-before","node-after","node-failed","popup-started","popup-finished"}:
-                logging.getLogger("shengshu.workbench").info("%s %s",event_type,{key:payload[key] for key in ("run_id","task_id","node_id","status","message") if key in payload})
-            if event_type=="run-started":self._latest={};self._stack=[];self._nodes={};self._qualified_nodes={};self._variable_frames={};self._popup_stack=[]
+            if event_type in {"run-started","run-finished","node-before","node-after","node-failed","popup-started","popup-finished","popup-detected","popup-queued","popup-stale-discarded","popup-blocked-stage"}:
+                logging.getLogger("shengshu.workbench").info("%s %s",event_type,{key:payload[key] for key in ("run_id","task_id","node_id","status","message","popup_id","stage","latency_ms","success","error") if key in payload})
+            if event_type=="run-started":self._latest={};self._stack=[];self._nodes={};self._qualified_nodes={};self._variable_frames={};self._popup_stack=[];self._events=[]
             self._latest[event_type]=payload
+            history_payload={**payload}
+            if event_type=="screenshot" and "image" in history_payload:history_payload["image"]="[LATEST_SCREENSHOT]"
+            self._events.append({"sequence":event.sequence,"type":event.type,"timestamp":event.timestamp,"payload":history_payload});self._events=self._events[-100:]
             if event_type=="workflow-enter":
                 self._stack.append(payload)
                 if payload.get("frame_id"):self._variable_frames[payload["frame_id"]]={**payload,"active":True,"node_id":None,"node_type":None,"variables":{}}
@@ -57,7 +60,7 @@ class RuntimeEventSink:
                     subscriber.put_nowait(event)
             return event
     def snapshot(self):
-        with self._lock:return {"sequence":self._sequence,"latest":dict(self._latest),"call_stack":[p.get('workflow') for p in self._stack],"frames":list(self._stack),"variable_frames":[dict(frame) for frame in self._variable_frames.values()],"popup_stack":list(self._popup_stack),"nodes":dict(self._nodes),"qualified_nodes":dict(self._qualified_nodes)}
+        with self._lock:return {"sequence":self._sequence,"latest":dict(self._latest),"call_stack":[p.get('workflow') for p in self._stack],"frames":list(self._stack),"variable_frames":[dict(frame) for frame in self._variable_frames.values()],"popup_stack":list(self._popup_stack),"nodes":dict(self._nodes),"qualified_nodes":dict(self._qualified_nodes),"events":list(self._events)}
     def subscribe(self):
         target=queue.Queue(maxsize=32)
         with self._lock:self._subscribers.add(target)
@@ -76,10 +79,10 @@ class DebugController:
     @property
     def paused(self)->bool:
         with self._condition:return self._paused
-    def before_node(self,node_id:str,node_type:str,snapshot:dict[str,Any])->bool:
+    def before_node(self,node_id:str,node_type:str,snapshot:dict[str,Any],*,force_pause=False,check_breakpoints=True)->bool:
         self.sink.publish("node-before",node_id=node_id,node_type=node_type,variables=snapshot)
         with self._condition:
-            must_pause=node_id in self.breakpoints or self._step or self._pause_requested;self._step=False;self._pause_requested=False
+            must_pause=force_pause or check_breakpoints and node_id in self.breakpoints or self._step or self._pause_requested;self._step=False;self._pause_requested=False
             if not must_pause:
                 if self._stop:raise DebugStopped("用户停止调试")
                 return False

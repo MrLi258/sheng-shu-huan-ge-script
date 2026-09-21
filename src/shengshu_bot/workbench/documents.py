@@ -83,6 +83,9 @@ class TaskDocumentService:
         self.tasks_root = tasks_root.resolve()
         self._write_lock = RLock()
 
+    def _workflow_library(self,overrides=None):
+        return WorkflowLibrary(getattr(self,"library_root",self.tasks_root),overrides,scenes_root=getattr(self.config,'scenes_path',None),popups_root=getattr(self.config,'interrupts_path',None))
+
     def _root(self, task_id: str) -> Path:
         if not _TASK_ID.fullmatch(task_id):
             raise ValueError("任务 ID 必须使用小写字母、数字和连字符")
@@ -116,7 +119,7 @@ class TaskDocumentService:
         diagnostics=()
         try:
             definition=TaskDefinitionLoader().load_file(path)
-            WorkflowLibrary(getattr(self,"library_root",self.tasks_root),{definition.id:definition}).validate(definition)
+            self._workflow_library({definition.id:definition,(self.kind,task_id):definition}).validate(definition)
         except (ValueError,OSError) as exc:diagnostics=tuple(getattr(exc,"errors",[str(exc)]))
         layout_path = root / self.layout_filename
         if not layout_path.resolve().is_relative_to(root):raise ValueError('布局文档路径越界')
@@ -177,7 +180,7 @@ class TaskDocumentService:
         if raw.get("id") != root.name:
             raise TaskValidationError(["任务 ID 必须与任务目录一致；请使用复制任务创建新 ID"])
         proposed = TaskDefinitionLoader().load_raw(raw, root)
-        library = WorkflowLibrary(self.tasks_root, {proposed.id: proposed})
+        library = self._workflow_library({proposed.id: proposed,('task',proposed.id):proposed})
         library.validate(proposed)
         def references(value):
             # Inspect syntax nodes without collapsing duplicate keys in unrelated documents.

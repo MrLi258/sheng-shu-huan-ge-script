@@ -84,7 +84,7 @@ def _context(config: AppConfig, device: AndroidDevice, mode: RunMode) -> TaskCon
         extension_registry=VisionFunctionRegistry(),
     )
     if config.scenes_path.exists() and any(scene_manifest_paths(config.scenes_path)):
-        context.scene_matcher = SceneRecognizer(context.vision, config.scenes_path, config.width, config.height)
+        context.scene_matcher = SceneRecognizer(context.vision, config.scenes_path, config.width, config.height, context.ocr_service)
     return context
 
 
@@ -113,7 +113,7 @@ def _doctor(config: AppConfig, device: AndroidDevice) -> int:
             catalog = SceneLoader().load(config.scenes_path)
             checks.append(("Scenes", True, f"{len(catalog.scenes)} scenes"))
         else:
-            checks.append(("Scenes", True, "未配置；contains() 将不可用"))
+            checks.append(("Scenes", True, "未配置；scene_is() 将不可用"))
     except (SceneError, TaskValidationError) as exc:
         checks.append(("Scenes", False, str(exc)))
     uses_ocr = any("type: ocr" in path.read_text(encoding="utf-8", errors="ignore") for path in config.tasks_path.glob("*/task.yaml"))

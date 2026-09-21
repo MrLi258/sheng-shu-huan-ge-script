@@ -32,6 +32,20 @@ def test_cross_task_missing_input_and_cycle_rejected_before_actions(tmp_path):
     write_task(tmp_path,'shared',[{'id':'back','type':'call-workflow','task':'caller','workflow':'main'}],workflows={'main':{'interface':{},'steps':[{'id':'back','type':'call-workflow','task':'caller','workflow':'main'}]}})
     with pytest.raises(ValueError):WorkflowLibrary(tmp_path).validate(caller)
 
+def test_call_workflow_crosses_task_popup_and_scene_documents(tmp_path):
+    from shengshu_bot.workflow.library import WorkflowLibrary
+    tasks=tmp_path/'tasks';write_task(tasks,'leaf',[])
+    scene=tmp_path/'scenes'/'home';scene.mkdir(parents=True)
+    popup=tmp_path/'interrupts'/'notice';popup.mkdir(parents=True)
+    def document(path,id,steps):
+        path.write_text(yaml.safe_dump({'schema_version':2,'id':id,'name':id,'screen':{'width':720,'height':1280},'variables':{},'templates':{},'workflows':{'main':{'steps':[]},'part':{'interface':{},'steps':steps}}}),encoding='utf-8')
+    document(scene/'workflows.yaml','scene-home-routes',[{'id':'task','type':'call-workflow','task':'leaf','workflow':'main'}])
+    document(popup/'workflows.yaml','notice-popup',[{'id':'scene','type':'call-workflow','document_kind':'scene','task':'scene.home','workflow':'part'}])
+    caller=write_task(tasks,'caller',[{'id':'popup','type':'call-workflow','document_kind':'popup','task':'notice','workflow':'part'}])
+    library=WorkflowLibrary(tasks);library.validate(caller)
+    ctx=context(tmp_path);ctx.workflow_library=library
+    assert WorkflowExecutor().run(caller,ctx).status==TaskStatus.SUCCESS
+
 def test_user_parameters_do_not_modify_defaults(tmp_path):
     task=write_task(tmp_path,'param',[{'id':'check','type':'assert','condition':'level == 2'}],variables={'level':{'type':'integer','default':0}},user_parameters={'level':{'variable':'level','label':'药水等级','choices':[1,2,3],'default':1}})
     ctx=context(tmp_path);result=WorkflowExecutor().run(task,ctx,inputs={'level':2})

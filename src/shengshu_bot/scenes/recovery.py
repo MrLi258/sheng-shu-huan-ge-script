@@ -21,6 +21,14 @@ class SceneRecoveryManager:
             context.preemption.checkpoint()
             if time.monotonic()>deadline:return False
             if context.execution_deadline is not None and datetime.now(context.execution_deadline.tzinfo)>=context.execution_deadline:return False
+            context.frame['popup_stage']='scene-recovery'
+            if context.interrupt_drain:
+                try:context.interrupt_drain()
+                except Exception:
+                    context.automation_blocked=True
+                    raise
+            if time.monotonic()>deadline:return False
+            if context.execution_deadline is not None and datetime.now(context.execution_deadline.tzinfo)>=context.execution_deadline:return False
             screen = context.screenshot(); observed = self.recognizer.recognize(screen, context.failure_directory)
             if context.event_sink:context.event_sink.publish('home-verification',scene=observed.primary,expected=expected or self.home_scene,attempt=attempt,verified=not observed.ambiguous and observed.primary==self.home_scene)
             if expected and (observed.ambiguous or observed.primary!=expected):return False

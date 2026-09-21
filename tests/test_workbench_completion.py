@@ -63,7 +63,7 @@ def test_comments_follow_nodes_after_reorder():
 def test_expression_static_validation_rejects_unsafe_or_unknown(source):
     with pytest.raises(ExpressionError):ExpressionEvaluator.validate(source,{"x"},{"entry"})
 
-@pytest.mark.parametrize("source",["int(x)+1","matches('entry') and x > 0","contains('scene.home')","not false","float('2.1') / 2"])
+@pytest.mark.parametrize("source",["int(x)+1","matches('entry') and x > 0","scene_is('scene.home')","not false","float('2.1') / 2"])
 def test_expression_static_validation_accepts_supported(source):
     ExpressionEvaluator.validate(source,{"x"},{"entry"})
 

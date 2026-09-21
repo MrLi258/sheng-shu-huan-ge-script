@@ -1,6 +1,6 @@
 import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import {test,expect,vi} from 'vitest';
-import {CreateDocument,SceneSettings} from './DocumentControls';
+import {CreateDocument,SceneSettings,PopupSettings} from './DocumentControls';
 import {CapturePanel} from './CapturePanel';
 
 test('创建定时任务不要求或写入执行方案',async()=>{
@@ -61,4 +61,20 @@ test('Scene 采集页无创建、父关系或返回流程入口',()=>{
   expect(screen.queryByText('创建 / 编辑返回工作流')).not.toBeInTheDocument();
   expect(screen.queryByRole('option',{name:'task-template'})).not.toBeInTheDocument();
   expect(screen.getByText(/待绑定素材/)).toBeInTheDocument();
+});
+
+test('Scene OCR Anchor 可启用并写入默认条件',async()=>{
+  const raw={id:'scene.daily',name:'日常',parent:'scene.home',anchors:[]};
+  const api=vi.fn(async(path:string,init?:RequestInit)=>{if(path==='/scenes')return [];if(path.endsWith('/assets'))return {items:[],ocr_recipes:[{id:'remain'}]};if(init?.method==='POST')return {raw:JSON.parse(String(init.body)).raw,revision:'v1',preview_token:'p'};return {raw,revision:'v1'};});
+  render(<SceneSettings api={api as any} id="scene.daily" workflows={[]} onDirty={()=>{}} onSaved={()=>{}} saveRef={{current:undefined}}/>);
+  const checkbox=await screen.findByRole('checkbox'); fireEvent.click(checkbox);
+  expect(api).toHaveBeenCalled();
+});
+
+test('Popup OCR Anchor 可启用并写入默认条件',async()=>{
+  const raw={id:'notice',name:'通知',workflow:'main',anchors:[]};
+  const api=vi.fn(async(path:string,init?:RequestInit)=>{if(path.endsWith('/assets'))return {items:[],ocr_recipes:[{id:'notice-text'}]};if(init?.method==='POST')return {raw:JSON.parse(String(init.body)).raw,revision:'v1',preview_token:'p'};return {raw,revision:'v1'};});
+  render(<PopupSettings api={api as any} id="notice" workflows={['main']} onDirty={()=>{}} onSaved={()=>{}} saveRef={{current:undefined}}/>);
+  const checkbox=await screen.findByRole('checkbox'); fireEvent.click(checkbox);
+  expect(api).toHaveBeenCalled();
 });

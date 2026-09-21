@@ -28,6 +28,8 @@ class AppConfig:
     interrupts_path: Path = Path("assets/interrupts")
     scenes_path: Path = Path("assets/scenes")
     ocr_config_path: Path | None = None
+    accounts_path: Path = Path("config/accounts.yaml")
+    account_lifecycle_path: Path = Path("config/account-lifecycle.yaml")
 
 
 def load_config(path: Path) -> AppConfig:
@@ -59,4 +61,6 @@ def load_config(path: Path) -> AppConfig:
         interrupts_path=Path(paths.get("interrupts", "assets/interrupts")),
         scenes_path=Path(paths.get("scenes", "assets/scenes")),
         ocr_config_path=Path(ocr["config_path"]) if ocr.get("config_path") else None,
+        accounts_path=Path(paths.get("accounts", "config/accounts.yaml")),
+        account_lifecycle_path=Path(paths.get("account_lifecycle", "config/account-lifecycle.yaml")),
     )

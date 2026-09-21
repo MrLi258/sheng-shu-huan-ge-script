@@ -23,7 +23,7 @@ class AutomationDocumentService:
         proposed=preserve_comments(current['yaml_text'],text) if current['yaml_text'] else text
         proposed=re.sub(r'(?m)^(\s+(?:- )?(?:start|end): )(\d{1,2}:\d{2})$',r'\1"\2"',proposed)
         profiles=parse_automation_config(strict_load(proposed)).profiles
-        library=WorkflowLibrary(self.config.tasks_path)
+        library=WorkflowLibrary.from_config(self.config)
         from .popup_documents import PopupDocumentService
         popups={item['id']:item for item in PopupDocumentService(self.config.interrupts_path,self.config.tasks_path).list_popups()}
         for profile in profiles.values():

@@ -5,6 +5,8 @@ import time
 from threading import RLock
 
 from ..runtime import TaskContext, TaskResult, TaskStatus
+from .arbiter import InterruptSource, InterruptRequest
+from datetime import datetime
 from ..workflow import TaskDefinitionLoader, WorkflowExecutor
 from .interrupts import PopupDefinition
 from .interrupts import PopupRecognizer
@@ -13,10 +15,10 @@ from ..runtime import RunMode
 
 class NestedPopupHandler:
     """The monitor supplies evidence; only the workflow thread invokes handlers."""
-    def __init__(self,definitions,library,recognizer,enabled,clock=time.monotonic,sleep=time.sleep,inputs=None):
+    def __init__(self,definitions,library,recognizer,enabled,clock=time.monotonic,sleep=time.sleep,inputs=None,chain_timeout_seconds=180.0,arbiter=None):
         self.definitions,self.library,self.recognizer,self.enabled=definitions,library,recognizer,enabled
-        self.clock,self.sleep,self.inputs=clock,sleep,inputs or (lambda _:{}) ;self.lock=RLock();self.hits={};self.episodes={};self.pending={};self.cooldown={};self.batch=0;self.stack=[];self.stack_batches=[];self.chain_started=0
-        self.error=None;self.staged_definitions=None;self.on_definitions_applied=None
+        self.clock,self.sleep,self.inputs=clock,sleep,inputs or (lambda _:{});self.chain_timeout_seconds=float(chain_timeout_seconds);self.lock=RLock();self.hits={};self.episodes={};self.pending={};self.cooldown={};self.batch=0;self.stack=[];self.stack_batches=[];self.chain_started=0
+        self.error=None;self.staged_definitions=None;self.on_definitions_applied=None;self.arbiter=arbiter;self.pending_detected_at={}
         for definition in definitions.values():
             task=definition.handler or library.resolve(definition.task);library.validate(task,definition.workflow)
             signature=task.workflows[definition.workflow].interface
@@ -29,24 +31,39 @@ class NestedPopupHandler:
             task=definition.handler or self.library.resolve(definition.task);self.library.validate(task,definition.workflow)
         with self.lock:self.staged_definitions=definitions
 
+    def monitor_failed(self,error):
+        self.error=error
+        if self.arbiter:
+            self.arbiter.submit(InterruptRequest('__popup-monitor-error',InterruptSource.POPUP,1000000,datetime.now().astimezone()),preempt=False)
+
     def observe(self,found):
         now=self.clock()
+        ready=[]
         with self.lock:
             self.batch+=1;seen={d.id for d,_ in found}
             for key in tuple(self.hits):
                 if key not in seen:
-                    self.hits.pop(key,None);self.episodes.pop(key,None);self.pending.pop(key,None)
-            for definition,_ in found:
+                    self.hits.pop(key,None);self.episodes.pop(key,None);self.pending.pop(key,None);self.pending_detected_at.pop(key,None)
+                    if self.arbiter:self.arbiter.complete_id(InterruptSource.POPUP,key)
+            for definition,match in found:
                 key=definition.id
                 self.hits[key]=self.hits.get(key,0)+1
                 if key not in self.episodes and self.hits[key]>=definition.stable_hits:
                     self.episodes[key]=self.batch
                     if getattr(self,'context',None) and self.context.event_sink:self.context.event_sink.publish('popup-candidate-stable',popup_id=key,hits=self.hits[key],detected_at=now,pending_batch=self.batch)
                 if key in self.episodes and now>=self.cooldown.get(key,0) and all(key!=active for active,_ in self.stack):
-                    self.pending.setdefault(key,self.episodes[key])
+                    if key not in self.pending:
+                        self.pending[key]=self.episodes[key];self.pending_detected_at[key]=now
+                        if getattr(self,'context',None) and self.context.event_sink:self.context.event_sink.publish('popup-detected',popup_id=key,stage=self.context.frame.get('popup_stage','idle'),detected_at=now)
+                        ready.append((definition,match))
+                        if self.arbiter:
+                            request=InterruptRequest(key,InterruptSource.POPUP,definition.priority,datetime.now().astimezone())
+                            if self.arbiter.submit(request,preempt=False) and getattr(self,'context',None) and self.context.event_sink:
+                                self.context.event_sink.publish('popup-queued',popup_id=key,stage=self.context.frame.get('popup_stage','idle'))
+        return ready
 
     def _guard(self,context):
-        context.preemption.checkpoint();now=self.clock()
+        context.preemption.checkpoint(defer_scheduled=True);now=self.clock()
         with self.lock:
             if self.staged_definitions is not None and not self.stack:
                 self.definitions=self.staged_definitions;self.staged_definitions=None
@@ -56,7 +73,7 @@ class NestedPopupHandler:
             context.automation_blocked=True
             raise WorkflowError('弹窗检测失败，停止自动化: '+self.error)
         if self.stack:
-            if now-self.chain_started>min(self.definitions[k].chain_timeout_seconds for k,_ in self.stack):raise WorkflowError('弹窗链达到安全时长上限')
+            if now-self.chain_started>self.chain_timeout_seconds:raise WorkflowError('弹窗链达到安全时长上限')
             if any(now-start>self.definitions[k].timeout_seconds for k,start in self.stack):raise WorkflowError('弹窗处理超时')
 
     def _candidate(self):
@@ -82,13 +99,19 @@ class NestedPopupHandler:
                 self.pending.pop(key,None)
                 self.episodes.pop(key,None)
                 self.hits.pop(key,None)
+                self.pending_detected_at.pop(key,None)
+                if self.arbiter:self.arbiter.complete_id(InterruptSource.POPUP,key)
             if context.event_sink:
                 context.event_sink.publish('popup-stale-discarded',popup_id=key,reason='重新截图时弹窗已消失')
             return False
         outer=not self.stack;started=self.clock()
         if outer:self.chain_started=chain_started
         self.stack.append((key,started));self.stack_batches.append(self.batch)
-        if context.event_sink:context.event_sink.publish('popup-started',popup_id=key,popup_stack=[k for k,_ in self.stack],confirmed_at=started,confirmation_source='fresh-screenshot')
+        context.popup_active=True
+        latency=max(0,self.clock()-self.pending_detected_at.get(key,started))*1000
+        if context.event_sink:
+            payload=dict(popup_id=key,popup_stack=[k for k,_ in self.stack],confirmed_at=started,confirmation_source='fresh-screenshot',latency_ms=latency,stage=context.frame.get('popup_stage','idle'))
+            context.event_sink.publish('popup-started',**payload);context.event_sink.publish('popup-handling-started',**payload)
         success=False
         try:
             invoke(definition)
@@ -96,12 +119,17 @@ class NestedPopupHandler:
             with self.lock:
                 self.cooldown[key]=self.clock()+definition.cooldown_seconds
                 self.episodes.pop(key,None);self.hits.pop(key,None);self.pending.pop(key,None)
+                self.pending_detected_at.pop(key,None)
+                if self.arbiter:self.arbiter.complete_id(InterruptSource.POPUP,key)
             return True
         finally:
             if not success:context.automation_blocked=True
             self.stack.pop();self.stack_batches.pop();context.invalidate_visual_state()
+            context.popup_active=bool(self.stack)
             if outer:context.interrupt_seconds+=self.clock()-started
-            if context.event_sink:context.event_sink.publish('popup-finished',popup_id=key,success=success,popup_stack=[k for k,_ in self.stack],processing_seconds=max(0,self.clock()-started))
+            if context.event_sink:
+                payload=dict(popup_id=key,success=success,popup_stack=[k for k,_ in self.stack],processing_seconds=max(0,self.clock()-started),stage=context.frame.get('popup_stage','idle'))
+                context.event_sink.publish('popup-finished',**payload);context.event_sink.publish('popup-handling-finished',**payload)
 
     def _drain(self,context,invoke,scan):
         self.context=context;chain_started=self.chain_started if self.stack else self.clock();scanning=scan
@@ -125,7 +153,7 @@ class NestedPopupHandler:
             if not found:
                 if context.event_sink:context.event_sink.publish('popup-scan-clean',enabled=list(allowed))
                 return
-            limit=min(self.definitions[k].chain_timeout_seconds for k in allowed)
+            limit=self.chain_timeout_seconds
             if self.clock()-chain_started>limit:raise WorkflowError('Popup 状态持续不稳定，弹窗链达到安全时长上限')
             with self.lock:
                 ready=any(k in self.pending and k not in active for k in allowed)
@@ -134,7 +162,22 @@ class NestedPopupHandler:
                 self.sleep(interval)
 
     def drain(self,context):
-        self._drain(context,lambda definition:self._invoke_standalone(context,definition),True)
+        try:self._drain(context,lambda definition:self._invoke_standalone(context,definition),True)
+        except Exception as exc:
+            context.automation_blocked=True
+            if context.event_sink:context.event_sink.publish('popup-blocked-stage',stage=context.frame.get('popup_stage','idle'),error=str(exc))
+            raise
+
+    def handle_request(self,context,request=None):
+        context.frame['popup_stage']='idle'
+        try:
+            self.drain(context)
+            return not context.automation_blocked
+        except Exception as exc:
+            context.automation_blocked=True
+            self.error=str(exc)
+            if context.event_sink:context.event_sink.publish('popup-blocked-stage',stage=context.frame.get('popup_stage','idle'),error=str(exc))
+            return False
 
     def checkpoint(self,executor):
         context=executor.context

@@ -157,9 +157,11 @@ class TaskDefinitionLoader:
                     if retry is not None:
                         retry=mapping(retry,f"节点 {node_id}.retry")
                         if kind not in {"click","match","regex"}:errors.append(f"节点 {node_id}.retry 不适用于 {kind}")
-                        if set(retry)-({"max_retries","interval_seconds","until"} if kind=="regex" else {"max_retries","interval_seconds"}):errors.append(f"节点 {node_id}.retry 包含未知参数")
+                        allowed_retry={"max_retries","interval_seconds","until"} if kind=="regex" else {"max_retries","interval_seconds"}
+                        if kind=="click": allowed_retry.add("success_condition")
+                        if set(retry)-allowed_retry:errors.append(f"节点 {node_id}.retry 包含未知参数")
                         maximum,interval=retry.get("max_retries"),retry.get("interval_seconds")
-                        if type(maximum) is not int or not 1<=maximum<=20:errors.append(f"节点 {node_id}.retry.max_retries 必须是 1 至 20 的整数")
+                        if type(maximum) is not int or not 1<=maximum<=200:errors.append(f"节点 {node_id}.retry.max_retries 必须是 1 至 200 的整数")
                         if type(interval) not in {int,float} or not math.isfinite(interval) or not .05<=interval<=60:errors.append(f"节点 {node_id}.retry.interval_seconds 必须是 0.05 至 60 的数字")
                         if kind=="regex":
                             previous=items[index-1] if index else None
@@ -173,6 +175,11 @@ class TaskDefinitionLoader:
                                 if ExpressionEvaluator.result_types(until,variables)!={"boolean"}:errors.append(f"节点 {node_id}.retry.until 必须返回 boolean")
                                 if not ExpressionEvaluator.variable_names(until)&(pair_outputs-{""}):errors.append(f"节点 {node_id}.retry.until 必须引用本对 OCR/Regex 的输出变量")
                             except (ExpressionError,KeyError,SyntaxError,AttributeError) as exc:errors.append(f"节点 {node_id}.retry.until: {exc}")
+                        if kind=="click" and "success_condition" in retry:
+                            try:
+                                ExpressionEvaluator.validate(retry["success_condition"],variables,set(templates))
+                                if ExpressionEvaluator.result_types(retry["success_condition"],variables)!={"boolean"}:errors.append(f"节点 {node_id}.retry.success_condition 必须返回 boolean")
+                            except (ExpressionError,KeyError,SyntaxError,AttributeError) as exc:errors.append(f"节点 {node_id}.retry.success_condition: {exc}")
                 data = {key: value for key, value in item.items() if key not in {"id", "type", "then", "else", "body"}}
                 children: dict[str, tuple[NodeDefinition, ...]] = {}
                 if kind == "set": require_var(item.get("variable"), f"节点 {node_id}.variable")
@@ -290,7 +297,12 @@ class TaskDefinitionLoader:
                 elif kind == "call-workflow":
                     target = str(item.get("workflow", ""))
                     if not item.get('task'): call_edges.setdefault(workflow, set()).add(target)
-                    elif not _ID.fullmatch(str(item['task'])): errors.append(f'节点 {node_id}.task 无效')
+                    else:
+                        document_kind=item.get('document_kind','task')
+                        pattern=r'scene(?:\.[a-z0-9][a-z0-9-]*)+' if document_kind=='scene' else _ID.pattern
+                        if document_kind not in {'task','scene','popup'}:errors.append(f'节点 {node_id}.document_kind 无效')
+                        elif not re.fullmatch(pattern,str(item['task'])): errors.append(f'节点 {node_id}.task 无效')
+                    if not item.get('task') and 'document_kind' in item:errors.append(f'节点 {node_id}.document_kind 仅适用于跨文档调用')
                     for value in mapping(item.get('outputs'),f'{node_id}.outputs').values(): require_var(value,f'{node_id}.outputs')
                     for value in mapping(item.get('inputs'),f'{node_id}.inputs').values():
                         try: ExpressionEvaluator.validate(value,variables,set(templates))
@@ -378,7 +390,30 @@ class TaskDefinitionLoader:
             if variables[variable].static:raise TaskValidationError([f'{key}: static 变量不能作为公开用户参数'])
             if variable in bindings: raise TaskValidationError([f'{key}: 重复绑定变量'])
             bindings.add(variable)
-        task=TaskDefinition(task_id, name, width, height, variables, templates, workflows, forbidden, root,user_parameters)
+        completion_metric=raw.get('completion_metric')
+        if completion_metric is not None:
+            completion_metric=mapping(completion_metric,'completion_metric')
+            allowed={'variable','label','cast','operator'}
+            context = f'Task「{name}」（{task_id}）的 completion_metric'
+            if set(completion_metric)-allowed:errors.append(f'{context} 仅支持 variable/label/cast/operator')
+            metric_variable=completion_metric.get('variable')
+            metric_label=completion_metric.get('label')
+            metric_cast=completion_metric.get('cast')
+            metric_operator=completion_metric.get('operator')
+            metric_spec = variables.get(metric_variable) if isinstance(metric_variable, str) else None
+            if metric_spec is None:
+                errors.append(f'{context}.variable「{metric_variable}」未声明，必须引用 static integer 或 float 数值标量')
+            elif not metric_spec.static:
+                errors.append(f'{context}.variable「{metric_variable}」不是 static 变量，必须引用 static integer 或 float 数值标量')
+            elif metric_spec.type.value not in {'string','integer','float'}:
+                errors.append(f'{context}.variable「{metric_variable}」类型为 {metric_spec.type.value}，必须是 static string、integer 或 float 数值标量')
+            if not isinstance(metric_label,str) or not metric_label.strip():errors.append(f'{context}.label 必须是非空字符串')
+            if metric_cast not in {'integer','float'}:errors.append(f'{context}.cast 必须为 integer 或 float')
+            if metric_operator not in {'lte','gte','eq'}:errors.append(f'{context}.operator 必须为 lte、gte 或 eq')
+            completion_metric={'variable':metric_variable,'label':metric_label.strip() if isinstance(metric_label,str) else '',
+                               'cast':metric_cast,'operator':metric_operator}
+        if errors:raise TaskValidationError(errors)
+        task=TaskDefinition(task_id, name, width, height, variables, templates, workflows, forbidden, root,user_parameters,completion_metric)
         try: user_values(task,validate_only=True)
         except (ValueError,TypeError) as exc: raise TaskValidationError([str(exc)]) from exc
         return task

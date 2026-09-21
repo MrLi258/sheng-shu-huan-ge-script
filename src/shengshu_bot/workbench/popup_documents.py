@@ -17,8 +17,8 @@ class PopupDocumentService(TaskDocumentService):
     layout_filename='workflows.workflow.json'
     kind='popup'
 
-    def __init__(self,popups_root,tasks_root):
-        super().__init__(popups_root);self.library_root=tasks_root
+    def __init__(self,popups_root,tasks_root,config=None):
+        super().__init__(popups_root,config);self.library_root=tasks_root
 
     def _root(self,popup_id):
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]*',popup_id):raise ValueError('弹窗 ID 无效')
@@ -56,7 +56,7 @@ class PopupDocumentService(TaskDocumentService):
         if root.exists():raise ConflictError(f'弹窗已存在: {popup_id}')
         if not name.strip():raise ValueError('弹窗名称不能为空')
         root.mkdir(parents=True)
-        manifest={'schema_version':2,'id':popup_id,'name':name.strip(),'anchors':[],'anchor_mode':'all','workflow':None,'stable_hits':2,'cooldown_seconds':1,'timeout_seconds':60,'chain_timeout_seconds':180,'max_depth':8,'priority':1000}
+        manifest={'schema_version':2,'id':popup_id,'name':name.strip(),'anchors':[],'anchor_mode':'all','workflow':None,'stable_hits':2,'cooldown_seconds':1,'timeout_seconds':60,'max_depth':8,'priority':1000}
         task={'schema_version':2,'id':popup_id+'-popup','name':name.strip()+'处理流程','screen':{'width':720,'height':1280},'variables':{},'templates':{},'workflows':{'main':{'steps':[]}}}
         try:
             (root/'interrupt.yaml').write_text(yaml.safe_dump(manifest,allow_unicode=True,sort_keys=False),encoding='utf-8')
@@ -84,7 +84,10 @@ class PopupDocumentService(TaskDocumentService):
         from ..geometry import PixelRegion
         seen=set();root=self._root(popup_id)
         for anchor in anchors:
-            if not isinstance(anchor,dict) or set(anchor)-{'file','threshold','region'}:raise ValueError('锚点字段无效')
+            if not isinstance(anchor,dict) or set(anchor)-{'file','threshold','region','ocr','condition'} or bool(anchor.get('file'))==bool(anchor.get('ocr')):raise ValueError('锚点必须配置 file 或 ocr 其中一种')
+            if anchor.get('ocr'):
+                if not (root/'ocr'/f"{anchor['ocr']}.yaml").is_file():raise ValueError(f"OCR 配方不存在: {anchor['ocr']}")
+                continue
             path=(root/str(anchor.get('file',''))).resolve()
             if not path.is_relative_to(root) or (not path.is_file() and path not in pending_files) or path.suffix.lower()!='.png':raise ValueError('锚点图片不存在或路径越界')
             if path in seen:raise ValueError('锚点重复')
@@ -92,7 +95,7 @@ class PopupDocumentService(TaskDocumentService):
             if not 0<float(anchor.get('threshold',.86))<=1:raise ValueError('锚点阈值须在 (0,1]')
             if anchor.get('region'):PixelRegion(**anchor['region']).validate(720,1280)
         workflow=raw.get('workflow') or None
-        task=TaskDefinitionLoader().load_file(root/self.filename);WorkflowLibrary(self.library_root,{task.id:task}).validate(task)
+        task=TaskDefinitionLoader().load_file(root/self.filename);self._workflow_library({task.id:task,('popup',popup_id):task}).validate(task)
         if workflow and workflow not in task.workflows:raise ValueError('处理工作流不存在')
         if workflow and task.workflows[workflow].interface:
             from ..workflow.parameters import bind_inputs
@@ -101,7 +104,7 @@ class PopupDocumentService(TaskDocumentService):
         for key,(minimum,maximum) in ints.items():
             value=raw.get(key,{'stable_hits':2,'max_depth':8,'priority':1000}[key])
             if type(value) is not int or not minimum<=value<=maximum:raise ValueError(f'{key} 无效')
-        for key,default,positive in [('poll_interval_seconds',1,True),('cooldown_seconds',1,False),('timeout_seconds',60,True),('chain_timeout_seconds',180,True)]:
+        for key,default,positive in [('poll_interval_seconds',1,True),('cooldown_seconds',1,False),('timeout_seconds',60,True)]:
             value=raw.get(key,default)
             if type(value) not in (int,float) or not math.isfinite(value) or value<0 or positive and value<=0 or key=='poll_interval_seconds' and value>3600:raise ValueError(f'{key} 无效')
         proposed={**raw,'name':raw['name'].strip(),'anchors':anchors,'anchor_mode':mode,'workflow':workflow}
@@ -126,7 +129,7 @@ class PopupDocumentService(TaskDocumentService):
     def _validate(self,root,yaml_text,pending_files=frozenset()):
         raw=strict_load(yaml_text);current=strict_load((root/self.filename).read_text(encoding='utf-8'))
         if not isinstance(raw,dict) or raw.get('id')!=current.get('id'):raise TaskValidationError(['弹窗工作流文档 ID 不可更改'])
-        task=TaskDefinitionLoader().load_raw(raw,root,pending_files=frozenset(Path(path).resolve() for path in pending_files),allow_static=False);WorkflowLibrary(self.library_root,{task.id:task}).validate(task)
+        task=TaskDefinitionLoader().load_raw(raw,root,pending_files=frozenset(Path(path).resolve() for path in pending_files),allow_static=False);self._workflow_library({task.id:task,('popup',root.name):task}).validate(task)
         workflow=self.properties(root.name)['raw'].get('workflow')
         if workflow and workflow not in task.workflows:raise TaskValidationError([f'弹窗仍绑定处理工作流 {workflow}'])
         if workflow and task.workflows[workflow].interface:

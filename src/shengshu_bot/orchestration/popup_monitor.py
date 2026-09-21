@@ -28,15 +28,17 @@ class PopupMonitor:
         if self._thread: self._thread.join(timeout=2)
 
     def _run(self) -> None:
-        interval = min((item.poll_interval_seconds for item in self.definitions.values()), default=1.0)
+        interval = min((item.poll_interval_seconds for item in self.definitions.values()), default=.5)
         while not self._stop.is_set():
             try:
                 screen = self.device.screenshot()
                 found=self.recognizer.detect(screen,self.definitions,self.enabled())
-                if self.observe:self.observe(found)
-                elif self.arbiter:
-                    for definition,match in found:self.arbiter.submit(InterruptRequest(definition.id, InterruptSource.POPUP, definition.priority, datetime.now().astimezone(), evidence=match))
-            except (DeviceError, VisionError) as exc:
+                stable = self.observe(found) if self.observe else found
+                if self.arbiter and not self.observe:
+                    for definition,match in stable:
+                        request=InterruptRequest(definition.id, InterruptSource.POPUP, definition.priority, datetime.now().astimezone(), evidence=match)
+                        self.arbiter.submit(request,preempt=False)
+            except Exception as exc:
                 if self.on_error:self.on_error(str(exc))
                 elif self.arbiter:self.arbiter.token.request('popup-monitor-failed: '+str(exc),1000000)
                 return

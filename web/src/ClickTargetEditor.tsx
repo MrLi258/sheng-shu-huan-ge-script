@@ -3,7 +3,7 @@ import {CandidateValidationEditor} from './CandidateValidationEditor';
 import {useEffect,useState} from 'react';
 
 type ClickKind=''|'template'|'ocr'|'variable'|'match'|'conflict';
-const expressionNames=(source:string)=>new Set((source.match(/[A-Za-z_][A-Za-z0-9_]*/g)||[]).filter(name=>!['true','false','null','and','or','not','int','float','string','boolean','min','max','abs','len','matches','count','contains'].includes(name)));
+const expressionNames=(source:string)=>new Set((source.match(/[A-Za-z_][A-Za-z0-9_]*/g)||[]).filter(name=>!['true','false','null','and','or','not','int','float','string','boolean','min','max','abs','len','matches','count','scene_is'].includes(name)));
 const recipeOutputs=(recipe:any)=>[recipe?.ocr?.output,recipe?.ocr?.confidence_output,recipe?.ocr?.accepted_output,recipe?.regex?.matched_output,...Object.values(recipe?.regex?.groups||{}).map((group:any)=>group?.output)].filter(Boolean) as string[];
 function cachedRequirements(node:any,recipe:any){const outputs=new Set(recipeOutputs(recipe)),used=[...expressionNames(node.condition||'')].filter(name=>outputs.has(name));return new Set([recipe?.ocr?.accepted_output,...used].filter(Boolean))}
 export function cachedOcrClickErrors(raw:any,recipes:any[]):string[]{

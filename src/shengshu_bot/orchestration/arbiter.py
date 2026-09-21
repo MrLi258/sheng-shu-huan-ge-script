@@ -65,8 +65,15 @@ class RuntimeArbiter:
         with self._condition:
             self._ids.discard((request.source, request.id))
 
+    def complete_id(self, source: InterruptSource, request_id: str) -> None:
+        with self._condition:
+            self._ids.discard((source, request_id))
+            self._queue = [item for item in self._queue if (item.request.source, item.request.id) != (source, request_id)]
+            heapq.heapify(self._queue)
+
     def wait(self, timeout: float | None = None) -> None:
-        with self._condition: self._condition.wait(timeout)
+        with self._condition:
+            if not self._queue:self._condition.wait(timeout)
 
     def pending(self) -> tuple[InterruptRequest, ...]:
         with self._condition: return tuple(item.request for item in sorted(self._queue))

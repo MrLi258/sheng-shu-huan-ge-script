@@ -4,6 +4,7 @@ profiles:
     name: 默认方案
     mode: continuous
     default_retry_seconds: 30
+    chain_timeout_seconds: 180
     scene_recovery_attempts: 1
     enabled_interrupts: [network-error, reward-popup]
     routine:

@@ -23,8 +23,28 @@ if __name__=="__main__":
         rng=np.random.default_rng(42);image[100:140,100:180]=rng.integers(0,255,(40,80,3),np.uint8)
         cv2.imwrite(str(root/"tasks/demo/entry.png"),image[100:140,100:180])
         raw=doc.raw;raw["templates"]={"entry":{"file":"entry.png","region":{"x":90,"y":90,"width":110,"height":70},"threshold":.9}}
-        raw["workflows"]["main"]["steps"]=[{"id":"first","type":"noop"},{"id":"tap","type":"click","target":{"template":"entry"}},{"id":"verify","type":"assert","condition":'matches("entry")'},{"id":"finish","type":"return","value":{"status":"completed"}}]
+        raw["workflows"]["main"]["interface"]={
+            "inputs":{"retry_count":{"type":"integer","default":3}},
+            "outputs":{"matched":{"type":"boolean"}},
+        }
+        raw["workflows"]["main"]["steps"]=[{"id":"first","type":"noop"},{"id":"tap","type":"click","target":{"template":"entry"}},{"id":"verify","type":"assert","condition":'matches("entry")'},{"id":"finish","type":"return","value":{"outputs":{"matched":True}}}]
         service.commit("demo",doc.revision,yaml.safe_dump(raw,allow_unicode=True,sort_keys=False),{})
+        accounts=root/"accounts.yaml"
+        accounts.write_text(yaml.safe_dump({
+            "schema_version":2,
+            "field_definitions":{"test_value":{"label":"测试数值","type":"integer","secret":False,"unique":False}},
+            "accounts":[{"id":"e2e-account","name":"E2E 测试账号","enabled":True,"order":0,"fields":{"test_value":7},"secret_fields":{}}],
+        },allow_unicode=True,sort_keys=False),encoding="utf-8")
+        lifecycle=root/"account-lifecycle.yaml"
+        lifecycle.write_text(yaml.safe_dump({
+            "schema_version":2,"entry":"identity","nodes":{
+                "identity":{"kind":"identity-gate","label":"身份核验","task":"demo","workflow":"main","output":"matched","routes":{"true":"plan","false":"fail"}},
+                "plan":{"kind":"plan","label":"账号方案","routes":{"success":"exit"}},
+                "exit":{"kind":"safe-exit","label":"安全退出","task":"demo","workflow":"main","routes":{"success":"done"}},
+                "done":{"kind":"done","label":"完成","routes":{}},
+                "fail":{"kind":"fail","label":"失败","routes":{}},
+            }
+        },allow_unicode=True,sort_keys=False),encoding="utf-8")
         ocr_doc=service.create("ocr-demo","OCR 联动演示");ocr_raw=ocr_doc.raw
         ocr_raw["variables"]={"count_raw":{"type":"string","default":""},"count_confidence":{"type":"float","default":0},"count_accepted":{"type":"boolean","default":False},"count_matched":{"type":"boolean","default":False}}
         ocr_raw["workflows"]["main"]["steps"]=[{"id":"read-count","type":"ocr","output":"count_raw","confidence_output":"count_confidence","accepted_output":"count_accepted"},{"id":"extract-count","type":"regex","input":"count_raw","pattern":"(?P<remain>\\d+)/(?P<total>\\d+)","matched_output":"count_matched","groups":{}}]
@@ -55,7 +75,7 @@ if __name__=="__main__":
         caller_raw['workflows']['main']['steps']=[{'id':'shared-call','type':'call-workflow','task':'shared','workflow':'calculate','inputs':{'level':'level'},'outputs':{'answer':'answer'}},{'id':'caller-finish','type':'noop'}]
         service.commit('caller',caller.revision,yaml.safe_dump(caller_raw,allow_unicode=True,sort_keys=False),{})
         fake=TimedDevice([image]);device=SynchronizedDevice(fake);device.serial="fake-device"
-        config=AppConfig("fake-device","adb-unavailable",720,1280,"fake.game",None,RunMode.CONFIRM,.01,.86,root/"tasks",root/"logs",root/"failures",[],automation_path=automation,scenes_path=root/"scenes",interrupts_path=root/"interrupts")
+        config=AppConfig("fake-device","adb-unavailable",720,1280,"fake.game",None,RunMode.CONFIRM,.01,.86,root/"tasks",root/"logs",root/"failures",[],automation_path=automation,scenes_path=root/"scenes",interrupts_path=root/"interrupts",accounts_path=accounts,account_lifecycle_path=lifecycle)
         def context(mode=RunMode.CONFIRM):
             from shengshu_bot.cli import _context
             result=_context(config,device,mode)

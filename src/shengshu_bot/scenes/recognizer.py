@@ -6,6 +6,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import re
 
 from ..geometry import NormalizedRegion
 from ..vision import TemplateSpec, VisionEngine
@@ -28,8 +29,8 @@ class SceneObservation:
 
 
 class SceneRecognizer:
-    def __init__(self, vision: VisionEngine, catalog: SceneCatalog | Path, width: int = 720, height: int = 1280):
-        self.vision, self.width, self.height = vision, width, height
+    def __init__(self, vision: VisionEngine, catalog: SceneCatalog | Path, width: int = 720, height: int = 1280, ocr_service=None):
+        self.vision, self.width, self.height, self.ocr_service = vision, width, height, ocr_service
         self._root = catalog if isinstance(catalog, Path) else None
         self.loaded_catalog = None if self._root is not None else catalog
 
@@ -51,6 +52,20 @@ class SceneRecognizer:
             scores = []
             anchor_details=[]
             for index, anchor in enumerate(scene.anchors):
+                if anchor.ocr:
+                    ocr,regex,condition=anchor.ocr
+                    try:
+                        if self.ocr_service is None: raise RuntimeError('未配置 OCR 服务')
+                        result=self.ocr_service.recognize(screen,ocr.data['region'],ocr.data.get('preprocess') or {})
+                        values={'accepted':result.confidence>=float(ocr.data.get('minimum_confidence',.8)),'matched':bool(re.search(str(regex.data.get('pattern','')),result.text))}
+                        passed=eval(condition,{'__builtins__':{}},values)
+                    except Exception as exc:
+                        passed=False; result=None; error=str(exc)
+                    else: error=None
+                    if passed:scores.append(float(result.confidence))
+                    anchor_details.append({'index':index,'ocr':True,'recipe':getattr(ocr,'id',None),'condition':condition,'text':result.text if result else None,'accepted':values.get('accepted') if result else None,'regex_matched':values.get('matched') if result else None,'matched':passed,'confidence':result.confidence if result else None,'error':error})
+                    if not passed and scene.anchor_mode=='all': break
+                    continue
                 if anchor.region:
                     r = anchor.region; region = NormalizedRegion(r.x/self.width, r.y/self.height, (r.x+r.width)/self.width, (r.y+r.height)/self.height)
                 else: region = NormalizedRegion(0,0,1,1)
@@ -77,6 +92,6 @@ class SceneRecognizer:
             diagnostic.with_suffix(".txt").write_text("\n".join(f"{x.id}: {x.score:.4f} {' > '.join(x.path)}" for x in candidates[:3]), encoding="utf-8")
         return {"observation":SceneObservation(candidates[0].id if candidates else None, tuple(candidates), ambiguous, diagnostic),"details":details}
 
-    def contains(self, screen: np.ndarray, scene_id: str) -> bool:
+    def scene_is(self, screen: np.ndarray, scene_id: str) -> bool:
         observation = self.recognize(screen)
-        return any(scene_id in candidate.path for candidate in observation.candidates)
+        return not observation.ambiguous and observation.primary == scene_id

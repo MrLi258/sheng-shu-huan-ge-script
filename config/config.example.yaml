@@ -17,6 +17,8 @@ ocr:
 paths:
   tasks: "assets/tasks"
   automation: "config/automation.yaml"
+  accounts: "config/accounts.yaml"
+  account_lifecycle: "config/account-lifecycle.yaml"
   interrupts: "assets/interrupts"
   scenes: "assets/scenes"
   logs: "logs"

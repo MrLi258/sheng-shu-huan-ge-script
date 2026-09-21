@@ -62,6 +62,7 @@ class RuntimeTaskState:
     completion_source: str | None = None
     random_match_score: float | None = None
     random_triggered_at: datetime | None = None
+    completion_metric: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,9 @@ class RuntimeStateStore:
             key=(task_id,name);item=self._variables.get(key)
             if item is None:raise ValueError(f'static 变量未声明: {task_id}.{name}')
             self._variables[key]=replace(item,initialized=True,value=value,updated_at=at)
+            self._sequence+=1;event=RuntimeEvent(self._sequence,'variable-updated',task_id,at)
+            self._events.append(event);self._events=self._events[-2000:];subscribers=tuple(self._subscribers)
+        for callback in subscribers:callback(event)
 
     def subscribe(self, callback: Callable[[RuntimeEvent], None]) -> Callable[[], None]:
         with self._lock: self._subscribers.append(callback)

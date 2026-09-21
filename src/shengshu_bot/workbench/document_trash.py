@@ -120,12 +120,13 @@ class DocumentTrashService:
             try:
                 raw = strict_load(text) or {}
             except Exception as exc:
-                if any(target in text for target in task_ids | scene_ids):
+                if any(target in text for target in task_ids | scene_ids | popup_ids):
                     blockers.append({"kind": "unreadable-reference", "source": f"{kind}/{owner}", "message": str(exc)})
                 continue
             for workflow, node in self._walk_nodes(raw):
                 target = node.get("task") if node.get("type") == "call-workflow" else None
-                if target in task_ids:
+                target_kind=node.get('document_kind','task')
+                if target and (target_kind,target) in selected:
                     blockers.append({"kind": "call-workflow", "source": f"{kind}/{owner}", "location": f"{workflow}/{node.get('id')}", "target": target})
                 def contains_scene(value, target):
                     if isinstance(value, dict):return any(contains_scene(item,target) for item in value.values())

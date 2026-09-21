@@ -48,7 +48,7 @@ class ExpressionEvaluator:
                 if operands <= {'integer','float'}:return {'float' if 'float' in operands else 'integer'}
                 return operands
             if isinstance(node, ast.Call):
-                fixed={'int':'integer','float':'float','string':'string','boolean':'boolean','len':'integer','count':'integer','matches':'boolean','contains':'boolean'}
+                fixed={'int':'integer','float':'float','string':'string','boolean':'boolean','len':'integer','count':'integer','matches':'boolean','scene_is':'boolean'}
                 if node.func.id in fixed:return {fixed[node.func.id]}
                 return set.union(*(infer(v) for v in node.args)) if node.args else {'unknown'}
             if isinstance(node,ast.Subscript):
@@ -64,7 +64,7 @@ class ExpressionEvaluator:
             raise ExpressionError("表达式必须是字符串或基本值")
         try:tree=ast.parse(source,mode="eval")
         except SyntaxError as exc:raise ExpressionError(f"表达式语法错误: {exc.msg}") from exc
-        functions={"int","float","string","boolean","min","max","abs","len","matches","count","contains"}
+        functions={"int","float","string","boolean","min","max","abs","len","matches","count","scene_is"}
         names=set(variables)
         def variable_type(name: str) -> str | None:
             if not isinstance(variables,dict) or name not in variables:return None
@@ -93,7 +93,7 @@ class ExpressionEvaluator:
                 for value in node.comparators:visit(value)
                 return
             if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id in functions and not node.keywords:
-                if node.func.id in {"matches","count","contains"} and len(node.args)!=1:raise ExpressionError("视觉函数必须提供一个 ID 参数")
+                if node.func.id in {"matches","count","scene_is"} and len(node.args)!=1:raise ExpressionError("视觉函数必须提供一个 ID 参数")
                 if node.func.id in {"matches","count"} and templates is not None and node.args and isinstance(node.args[0],ast.Constant) and node.args[0].value not in templates:raise ExpressionError(f"未知模板: {node.args[0].value}")
                 for arg in node.args:visit(arg)
                 return

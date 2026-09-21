@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import copy
+import difflib
 import json
 import hashlib
 import os
@@ -9,6 +11,7 @@ import re
 import secrets
 import threading
 import time
+import uuid
 import webbrowser
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
@@ -41,11 +44,15 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
 
     session_token=token or secrets.token_urlsafe(32)
     service=TaskDocumentService(config.tasks_path,config)
+    from ..accounts import AccountStore
+    account_store=AccountStore(config.accounts_path)
+    from .account_documents import AccountPlanService, _revision
+    account_plan_service=AccountPlanService(config.accounts_path)
     from .scene_documents import SceneDocumentService
-    scene_service=SceneDocumentService(config.scenes_path,config.tasks_path)
+    scene_service=SceneDocumentService(config.scenes_path,config.tasks_path,config)
     scene_service._write_lock=service._write_lock
     from .popup_documents import PopupDocumentService
-    popup_service=PopupDocumentService(config.interrupts_path,config.tasks_path)
+    popup_service=PopupDocumentService(config.interrupts_path,config.tasks_path,config)
     popup_service._write_lock=service._write_lock
     from .automation_documents import AutomationDocumentService
     automation_service=AutomationDocumentService(config)
@@ -63,6 +70,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     runs = RunManager(config.tasks_path, context_factory, lease,config) if context_factory is not None else None
     from .daemon import DaemonManager
     daemon = DaemonManager(config, context_factory, lease, runs.sink) if runs is not None else None
+    from .account_daemon import AccountDaemonManager
+    account_daemon = AccountDaemonManager(config, context_factory, account_store, account_plan_service, lease) if context_factory is not None else None
     from .assets import AssetService
     def resource_busy(kind,id,file=None):
         documents={'task':service,'scene':scene_service,'popup':popup_service}[kind]
@@ -247,12 +256,294 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             context_factory=lambda mode=RunMode.CONFIRM:_context(config,device,mode)
             if runs:runs.context_factory=context_factory
             if daemon:daemon.context_factory=context_factory;daemon.config=config
+            if account_daemon:account_daemon.context_factory=context_factory;account_daemon.config=config
             return environment()
         except Exception as exc:return failure(exc)
         finally:lease.release("device-switch")
 
     @app.get("/api/v1/tasks")
     def tasks(): return service.list_tasks()
+
+    @app.get("/api/v1/accounts")
+    def accounts(): return {"revision": account_store.revision(), "fields": [{"key": k, **v} for k, v in account_store.field_definitions.items()], "items": [item.public(account_store.field_definitions) for item in account_store.list()]}
+
+    @app.get("/api/v1/account-fields")
+    def account_fields(): return {"revision": account_store.revision(), "items": [{"key": k, **v} for k, v in account_store.field_definitions.items()]}
+
+    @app.post("/api/v1/account-fields")
+    async def create_account_field(request: Request):
+        try:
+            body = await request.json()
+            if str(body.get("source_revision", "")) != account_store.revision(): raise ConflictError("账号字段已修改，请刷新后重试")
+            item = account_store.save_field(body); return {"item": item, "revision": account_store.revision()}
+        except Exception as exc: return failure(exc)
+
+    @app.put("/api/v1/account-fields/{field_key}")
+    async def update_account_field(field_key: str, request: Request):
+        try:
+            body = await request.json()
+            if str(body.get("source_revision", "")) != account_store.revision(): raise ConflictError("账号字段已修改，请刷新后重试")
+            item = account_store.save_field(body, field_key); return {"item": item, "revision": account_store.revision()}
+        except Exception as exc: return failure(exc)
+
+    @app.delete("/api/v1/account-fields/{field_key}")
+    async def delete_account_field(field_key: str, request: Request):
+        try:
+            body = await request.json()
+            if str(body.get("source_revision", "")) != account_store.revision(): raise ConflictError("账号字段已修改，请刷新后重试")
+            references = []
+            if config.account_lifecycle_path.exists():
+                from ..orchestration.account_config import lifecycle_field_references, parse_account_lifecycle
+                raw=yaml.safe_load(config.account_lifecycle_path.read_text(encoding="utf-8")) or {}
+                for key,node,parameter in lifecycle_field_references(parse_account_lifecycle(raw,validate_runtime=False)):
+                    if key==field_key:references.append(f"切号工作流 {node}.{parameter}")
+            from ..orchestration.account_config import account_fields_in
+            for plan in account_plan_service.list():
+                if field_key in account_fields_in(plan.get("profile") or {}):references.append(f"账号方案 {plan.get('account_id')}/{plan.get('id')}")
+            if references: raise ConflictError("字段仍被引用: " + ", ".join(references))
+            account_store.remove_field(field_key); return {"ok": True, "revision": account_store.revision()}
+        except Exception as exc: return failure(exc)
+
+    @app.post("/api/v1/accounts")
+    async def create_account(request: Request):
+        try:
+            body = await request.json()
+            if str(body.pop("source_revision", "")) != account_store.revision(): raise ConflictError("账号池已修改，请刷新后重试")
+            item = account_store.save(body)
+            return {**item.public(account_store.field_definitions), "revision": account_store.revision()}
+        except Exception as exc:
+            return failure(exc)
+
+    @app.put("/api/v1/accounts/{account_id}")
+    async def update_account(account_id: str, request: Request):
+        try:
+            body = await request.json()
+            if str(body.pop("source_revision", "")) != account_store.revision(): raise ConflictError("账号池已修改，请刷新后重试")
+            item = account_store.save(body, account_id)
+            return {**item.public(account_store.field_definitions), "revision": account_store.revision()}
+        except Exception as exc:
+            return failure(exc)
+
+    @app.delete("/api/v1/accounts/{account_id}")
+    async def delete_account(account_id: str, request: Request):
+        try:
+            body = await request.json()
+            if str(body.get("source_revision", "")) != account_store.revision(): raise ConflictError("账号池已修改，请刷新后重试")
+            if account_daemon and account_daemon.thread and account_daemon.thread.is_alive() and account_daemon.scheduler and account_daemon.scheduler.snapshot().get("current_account") == account_id: raise ConflictError("活动账号不能删除")
+            account_store.remove(account_id)
+            return {"ok": True, "revision": account_store.revision()}
+        except Exception as exc:
+            return failure(exc)
+
+    @app.get("/api/v1/accounts/{account_id}/plans")
+    def account_plans(account_id: str):
+        try:
+            if not any(item.id == account_id for item in account_store.list()): raise FileNotFoundError("账号不存在")
+            plans = account_plan_service.list(account_id)
+            global_profiles = automation_service.load()["raw"].get("profiles") or {}
+            plans += [{"id": key, "name": (value or {}).get("name", key), "scope": "global", "profile": value}
+                      for key, value in global_profiles.items() if not any(item.get("id") == key for item in plans)]
+            return {"revision": account_plan_service.load()["revision"], "items": plans}
+        except Exception as exc: return failure(exc)
+
+    @app.get("/api/v1/plan-templates")
+    def plan_templates():
+        document = automation_service.load()
+        return {"revision": document["revision"], "source": "config/automation.yaml → profiles",
+                "items": [{"id": key, "name": (value or {}).get("name", key)}
+                          for key, value in (document["raw"].get("profiles") or {}).items()]}
+
+    @app.post("/api/v1/accounts/{account_id}/plans")
+    async def create_account_plan(account_id: str, request: Request):
+        try:
+            if not any(item.id == account_id for item in account_store.list()): raise FileNotFoundError("账号不存在")
+            body = await request.json()
+            profile = body.get("profile") if isinstance(body.get("profile"), dict) else {"mode": "once", "routine": [], "scheduled": [], "random": [], "round_sequence": [], "enabled_interrupts": [], "interrupt_inputs": {}}
+            plan = {"id": "account-" + uuid.uuid4().hex[:12], "name": str(body.get("name", "新账号方案")).strip() or "新账号方案",
+                    "scope": "account", "account_id": account_id, "profile": profile,
+                    "fixed_rounds": int(body.get("fixed_rounds", 1)), "enabled": False}
+            return account_plan_service.save(plan)
+        except Exception as exc: return failure(exc)
+
+    @app.post("/api/v1/accounts/{account_id}/plans/copy")
+    async def copy_account_plan(account_id: str, request: Request):
+        try:
+            if not any(item.id == account_id for item in account_store.list()): raise FileNotFoundError("账号不存在")
+            body = await request.json(); profile_id = str(body.get("profile_id", ""))
+            source = (automation_service.load()["raw"].get("profiles") or {}).get(profile_id)
+            if not isinstance(source, dict): raise ValueError("全局方案不存在")
+            result = account_plan_service.copy_global(account_id, {"id": profile_id, "name": source.get("name", profile_id), "profile": source}, str(body.get("name", "")), int(body.get("fixed_rounds", 1)))
+            return result
+        except Exception as exc: return failure(exc)
+
+    @app.post("/api/v1/accounts/plans/bulk-copy")
+    async def bulk_copy_account_plans(request: Request):
+        try:
+            body = await request.json(); account_ids = [str(x) for x in body.get("account_ids") or []]
+            if not account_ids: raise ValueError("至少选择一个账号")
+            source_id = str(body.get("profile_id", "")); source = (automation_service.load()["raw"].get("profiles") or {}).get(source_id)
+            if not isinstance(source, dict): raise ValueError("全局方案不存在")
+            return account_plan_service.bulk_copy_global(account_ids, {"id": source_id, "name": source.get("name", source_id), "profile": source}, str(body.get("name", "")), int(body.get("fixed_rounds", 1)))
+        except Exception as exc: return failure(exc)
+
+    @app.get("/api/v1/accounts/plans/common")
+    def common_account_plans(account_ids: str = ""):
+        try:
+            ids = [x for x in account_ids.split(",") if x]
+            known={item.id for item in account_store.list()};missing_accounts=[x for x in ids if x not in known]
+            if missing_accounts:raise ValueError("账号不存在: "+", ".join(missing_accounts))
+            plans = account_plan_service.list(); global_profiles=automation_service.load()["raw"].get("profiles") or {};sources=sorted({str(p.get("source_id")) for p in plans if p.get("account_id") in ids and p.get("source_id")})
+            items=[]
+            for source_id in sources:
+                covered=[account_id for account_id in ids if any(p.get("account_id")==account_id and str(p.get("source_id"))==source_id for p in plans)]
+                items.append({"source_id":source_id,"name":(global_profiles.get(source_id) or {}).get("name") or next((p.get("name",source_id) for p in plans if str(p.get("source_id"))==source_id),source_id),"coverage":len(covered),"account_ids":covered,"missing_account_ids":[x for x in ids if x not in covered]})
+            return {"items":items,"revision":account_plan_service.load()["revision"]}
+        except Exception as exc: return failure(exc)
+
+    @app.post("/api/v1/accounts/plans/bulk-enable")
+    async def bulk_enable_account_plans(request: Request):
+        try:
+            body = await request.json(); ids = [str(x) for x in body.get("account_ids") or []]; source_id = str(body.get("source_id", ""))
+            if not source_id:raise ValueError("必须选择共有方案")
+            known={item.id for item in account_store.list()};missing=[x for x in ids if x not in known]
+            if missing:raise ValueError("账号不存在: "+", ".join(missing))
+            current = account_plan_service.load()
+            if str(body.get("source_revision", "")) != current["revision"]: raise ConflictError("账号方案已修改，请刷新后重试")
+            return account_plan_service.bulk_enable(ids, source_id)
+        except Exception as exc: return failure(exc)
+
+    @app.post("/api/v1/accounts/plans/bulk-sync")
+    async def bulk_sync_account_plans(request: Request):
+        try:
+            body = await request.json(); source = account_plan_service.get(str(body.get("source_account_id", "")), str(body.get("source_plan_id", "")))
+            targets = [str(x) for x in body.get("account_ids") or []]
+            return account_plan_service.bulk_sync(targets, source, int(body.get("fixed_rounds", source.get("fixed_rounds", 1))))
+        except Exception as exc: return failure(exc)
+
+    @app.put("/api/v1/accounts/{account_id}/plans/{plan_id}")
+    async def save_account_plan(account_id: str, plan_id: str, request: Request):
+        try:
+            body = await request.json(); current=account_plan_service.load()
+            if str(body.get("source_revision", "")) != current["revision"]: raise ConflictError("账号方案已修改，请刷新后重试")
+            plan=account_plan_service.get(account_id,plan_id)
+            for key in ("name","enabled","fixed_rounds"):
+                if key in body:plan[key]=body[key]
+            return account_plan_service.save(plan)
+        except Exception as exc: return failure(exc)
+
+    @app.delete("/api/v1/accounts/{account_id}/plans/{plan_id}")
+    async def delete_account_plan(account_id: str, plan_id: str, request: Request):
+        try:
+            body=await request.json();current=account_plan_service.load()
+            if str(body.get("source_revision", "")) != current["revision"]:raise ConflictError("账号方案已修改，请刷新后重试")
+            return account_plan_service.delete(account_id, plan_id)
+        except Exception as exc: return failure(exc)
+
+    @app.get("/api/v1/accounts/{account_id}/plans/{plan_id}/editor")
+    def account_plan_editor(account_id: str, plan_id: str):
+        plan = account_plan_service.get(account_id, plan_id)
+        raw = {"schema_version": 2, "profiles": {plan_id: copy.deepcopy(plan.get("profile") or {})}}
+        text = yaml.safe_dump(raw, allow_unicode=True, sort_keys=False)
+        return {"revision": account_plan_service.load()["revision"], "yaml_text": text, "raw": raw}
+
+    @app.post("/api/v1/accounts/{account_id}/plans/{plan_id}/editor/preview")
+    async def preview_account_plan_editor(account_id: str, plan_id: str, request: Request):
+        try:
+            current = account_plan_service.load(); body = await request.json()
+            if str(body.get("source_revision", "")) != current["revision"]: raise ConflictError("账号方案已被修改，请重新加载")
+            proposed = yaml.safe_load(str(body.get("yaml_text", ""))) or {}
+            profile = (proposed.get("profiles") or {}).get(plan_id)
+            if proposed.get("schema_version") != 2 or not isinstance(profile, dict): raise ValueError("账号方案编辑内容无效")
+            from ..orchestration.config import parse_automation_config
+            parse_automation_config(proposed)
+            account_plan_service.get(account_id, plan_id)
+            text = yaml.safe_dump({"schema_version": 2, "profiles": {plan_id: profile}}, allow_unicode=True, sort_keys=False)
+            token = secrets.token_urlsafe(24)
+            app.state.task_previews[token] = (time.monotonic(), "account-plan:" + account_id + ":" + plan_id, current["revision"], text)
+            return {"revision": current["revision"], "yaml_text": text, "raw": yaml.safe_load(text), "preview_token": token}
+        except Exception as exc: return failure(exc)
+
+    @app.put("/api/v1/accounts/{account_id}/plans/{plan_id}/editor")
+    async def save_account_plan_editor(account_id: str, plan_id: str, request: Request):
+        try:
+            body = await request.json(); current = account_plan_service.load(); text = str(body.get("yaml_text", ""))
+            item = app.state.task_previews.pop(str(body.get("preview_token", "")), None)
+            expected = ("account-plan:" + account_id + ":" + plan_id, str(body.get("source_revision", "")), text)
+            if body.get("confirmed") is not True or item is None or time.monotonic() - item[0] > 600 or item[1:] != expected:
+                raise HTTPException(409, "账号方案预览已失效")
+            if current["revision"] != expected[1]: raise ConflictError("账号方案已被修改，请重新加载")
+            proposed = yaml.safe_load(text) or {}; profile = (proposed.get("profiles") or {}).get(plan_id)
+            plan = account_plan_service.get(account_id, plan_id); plan["profile"] = profile
+            if isinstance(profile.get("name"), str) and profile["name"].strip(): plan["name"] = profile["name"].strip()
+            account_plan_service.save(plan)
+            return account_plan_editor(account_id, plan_id)
+        except Exception as exc: return failure(exc)
+
+    @app.get("/api/v1/account-lifecycle")
+    def account_lifecycle():
+        text = config.account_lifecycle_path.read_text(encoding="utf-8") if config.account_lifecycle_path.exists() else ""
+        return {"revision": _revision(text), "yaml_text": text, "raw": yaml.safe_load(text) if text else {"schema_version": 1}}
+
+    @app.post("/api/v1/account-lifecycle/preview")
+    async def preview_account_lifecycle(request: Request):
+        body = await request.json(); text = str(body.get("yaml_text", "")); from ..orchestration.account_config import parse_account_lifecycle
+        raw=yaml.safe_load(text) or {}; parsed=parse_account_lifecycle(raw,validate_runtime=False); issues=[]
+        try: parse_account_lifecycle(raw)
+        except ValueError as exc: issues.append({"code":"runtime-safety","severity":"error","message":str(exc)})
+        if parsed.schema_version==2:
+            catalog={(item.get('task'),item.get('workflow')):item for item in service.workflow_catalog() if item.get('workflow')}
+            from ..orchestration.interrupts import load_interrupts
+            popup_ids=set(load_interrupts(config.interrupts_path))
+            definitions=account_store.field_definitions
+            for node_id,node in parsed.graph['nodes'].items():
+                if node.get('kind') not in {'workflow','identity-gate','safe-exit'}:continue
+                for popup_id in node.get('interrupts') or []:
+                    if popup_id not in popup_ids:issues.append({"code":"missing-popup","severity":"error","node_id":node_id,"message":f"节点 {node.get('label') or node_id} 选择的弹窗不存在: {popup_id}"})
+                item=catalog.get((node.get('task'),node.get('workflow')))
+                if not item:
+                    issues.append({"code":"missing-workflow","severity":"error","node_id":node_id,"message":f"节点 {node.get('label') or node_id} 绑定的 Task/Workflow 不存在"});continue
+                interface=item.get('interface')
+                if not interface:
+                    issues.append({"code":"missing-interface","severity":"error","node_id":node_id,"message":f"节点 {node.get('label') or node_id} 的 Workflow 未声明 interface"});continue
+                inputs=node.get('inputs') or {}
+                for name,mapping in inputs.items():
+                    spec=(interface.get('inputs') or {}).get(name)
+                    if spec is None:
+                        issues.append({"code":"stale-input","severity":"error","node_id":node_id,"parameter":name,"message":f"节点 {node.get('label') or node_id} 输入参数已失效: {name}"});continue
+                    if isinstance(mapping,dict) and 'account_field' in mapping:
+                        field=definitions.get(str(mapping['account_field']))
+                        if not field:issues.append({"code":"missing-field","severity":"error","node_id":node_id,"parameter":name,"message":f"节点 {node.get('label') or node_id} 引用了不存在的账号字段: {mapping['account_field']}"});continue
+                        if field.get('type')!=spec.get('type') and not (field.get('type')=='integer' and spec.get('type')=='float'):issues.append({"code":"type-mismatch","severity":"error","node_id":node_id,"parameter":name,"message":f"节点 {node.get('label') or node_id} 参数 {name} 与账号字段类型不兼容"})
+                    elif isinstance(mapping,dict) and 'literal' in mapping:
+                        try:
+                            from ..orchestration.account_config import _validate_literal
+                            _validate_literal(mapping['literal'],spec.get('type'),name)
+                        except ValueError as exc:issues.append({"code":"literal-type","severity":"error","node_id":node_id,"parameter":name,"message":str(exc)})
+                missing=set((interface.get('inputs') or {}))-set(inputs)
+                missing={name for name in missing if (interface.get('inputs') or {})[name].get('required',True) and 'default' not in (interface.get('inputs') or {})[name]}
+                for name in sorted(missing):issues.append({"code":"missing-input","severity":"error","node_id":node_id,"parameter":name,"message":f"节点缺少必填输入参数: {name}"})
+                output=node.get('output')
+                if output:
+                    spec=(interface.get('outputs') or {}).get(output)
+                    if not spec:issues.append({"code":"missing-output","severity":"error","node_id":node_id,"message":f"节点 {node.get('label') or node_id} 路由输出不存在: {output}"})
+                    elif node.get('kind')=='identity-gate' and spec.get('type')!='boolean':issues.append({"code":"identity-output-type","severity":"error","node_id":node_id,"message":f"身份核验节点 {node.get('label') or node_id} 必须选择 boolean 输出"})
+                    elif spec.get('type')!='boolean' and 'default' not in (node.get('routes') or {}):issues.append({"code":"missing-default-route","severity":"error","node_id":node_id,"message":f"非布尔输出节点 {node.get('label') or node_id} 必须配置其他结果默认去向"})
+        current_text=config.account_lifecycle_path.read_text(encoding="utf-8") if config.account_lifecycle_path.exists() else ""
+        diff="".join(difflib.unified_diff(current_text.splitlines(True),text.splitlines(True),fromfile="saved",tofile="proposed"))
+        revision = _revision(text); token = secrets.token_urlsafe(24)
+        app.state.task_previews[token] = (time.monotonic(), "account-lifecycle", revision, text)
+        return {"revision": revision, "yaml_text": text, "raw": yaml.safe_load(text), "preview_token": token,"runnable":not issues,"issues":issues,"diff":diff}
+
+    @app.put("/api/v1/account-lifecycle")
+    async def save_account_lifecycle(request: Request):
+        body = await request.json(); text = str(body.get("yaml_text", "")); from ..orchestration.account_config import parse_account_lifecycle
+        parse_account_lifecycle(yaml.safe_load(text) or {},validate_runtime=False)
+        current = config.account_lifecycle_path.read_text(encoding="utf-8") if config.account_lifecycle_path.exists() else ""
+        item = app.state.task_previews.pop(str(body.get("preview_token", "")), None)
+        if body.get("confirmed") is not True or item is None or time.monotonic() - item[0] > 600 or item[1:] != ("account-lifecycle", _revision(text), text): raise HTTPException(409, "账号生命周期预览已失效")
+        if _revision(current) != str(body.get("source_revision", "")): raise HTTPException(409, "账号生命周期配置已修改")
+        config.account_lifecycle_path.parent.mkdir(parents=True, exist_ok=True); config.account_lifecycle_path.write_text(text, encoding="utf-8")
+        return account_lifecycle()
 
     @app.get("/api/v1/tasks/{task_id}")
     def task(task_id:str):
@@ -279,6 +570,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             documents=popup_service if '/popups/' in request.url.path else scene_service if '/scenes/' in request.url.path else service
             doc=documents.load(task_id);root=documents._root(task_id)
             prefix='scenes' if documents is scene_service else 'popups' if documents is popup_service else 'tasks'
+            kind='scene' if documents is scene_service else 'popup' if documents is popup_service else 'task'
             registered={str(item.get("file")) for item in (doc.raw.get("templates") or {}).values()}
             images=[]
             for path in root.rglob("*.png"):
@@ -305,7 +597,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                         variables.setdefault(f"{prefix}_{name}_text",{"type":"string","default":"0"})
                     regex_data["groups"]=groups
                     recipes.append({"id":recipe_id,"file":path.relative_to(root).as_posix(),"ocr":{key:value for key,value in ocr.items() if key not in {"id","type"}},"regex":regex_data,"variables":variables})
-            return {"templates":doc.raw.get("templates") or {},"images":images,"ocr_recipes":recipes}
+            managed=asset_service.list(kind,task_id)
+            return {"templates":doc.raw.get("templates") or {},"images":images,"ocr_recipes":recipes,**managed}
         except Exception as exc:return failure(exc)
 
     @app.get("/api/v1/tasks/{task_id}/asset")
@@ -328,7 +621,15 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     def nodes():return NodeTypeRegistry().public()
 
     @app.get("/api/v1/catalog/workflows")
-    def workflows():return service.workflow_catalog()
+    def workflows():
+        output=[{**item,'document_kind':'task'} for item in service.workflow_catalog()]
+        for kind,documents,entries in (('scene',scene_service,scene_service.list_scenes()),('popup',popup_service,popup_service.list_popups())):
+            for entry in entries:
+                try:
+                    task=TaskDefinitionLoader().load_raw(documents.load(entry['id']).raw,documents._root(entry['id']),allow_static=False)
+                    output.extend({'document_kind':kind,'task':entry['id'],'task_name':entry.get('name') or entry['id'],'workflow':name,'interface':workflow.interface} for name,workflow in task.workflows.items())
+                except (ValueError,OSError) as exc:output.append({'document_kind':kind,'task':entry['id'],'error':str(exc)})
+        return output
 
     @app.get("/api/v1/scenes")
     def scene_documents():return scene_service.list_scenes()
@@ -499,7 +800,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             result=scope_review(raw)
             try:
                 task=TaskDefinitionLoader().load_raw(raw,root,allow_static=documents.kind=='task')
-                WorkflowLibrary(getattr(documents,'library_root',documents.tasks_root),{task.id:task}).validate(task)
+                documents._workflow_library({task.id:task,(documents.kind,task_id):task}).validate(task)
                 result['diagnostics']=[]
             except TaskValidationError as exc:result['diagnostics']=exc.errors
             return result
@@ -889,27 +1190,172 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             return {"id":session.id,"task_id":session.task_id,"mode":session.mode,"status":session.status}
         except Exception as exc:return failure(exc)
 
+    @app.post("/api/v1/account-lifecycle/runs")
+    async def start_lifecycle_debug(request:Request):
+        """Run one lifecycle node or the complete lifecycle graph with the existing lease."""
+        if runs is None: raise HTTPException(503,"当前工作台未连接设备")
+        body=await request.json(); mode=str(body.get("mode","node"))
+        if mode not in {"node","rehearsal"}: raise HTTPException(400,"调试模式必须为 node 或 rehearsal")
+        action_breakpoints=body.get("action_breakpoints") or []
+        if not isinstance(action_breakpoints,list) or any(not isinstance(item,str) or not item.strip() for item in action_breakpoints):raise HTTPException(400,"action_breakpoints 必须是节点 ID 字符串数组")
+        action_breakpoints={item.strip() for item in action_breakpoints}
+        task=str(body.get("task_id") or body.get("task") or ""); workflow=str(body.get("workflow") or "main")
+        try:
+            from ..orchestration.account_config import LifecycleBinding,account_fields_in,account_inputs,parse_account_lifecycle,validate_binding_inputs
+            requested=body.get('account_ids')
+            if requested is not None and (not isinstance(requested,list) or any(not isinstance(item,str) or not item for item in requested)):raise ValueError('account_ids 必须是非空账号字符串数组')
+            account_id=str(body.get('account_id') or '')
+            requested=list(requested) if requested is not None else ([account_id] if account_id else [])
+            if account_id and body.get('account_ids') is not None and requested!=[account_id]:raise ValueError('account_id 与 account_ids 内容不一致')
+            if not requested:raise ValueError('请选择至少一个测试账号')
+            if len(requested)!=len(set(requested)):raise ValueError('测试账号不能重复')
+            pool=account_store.list();known={account.id:account for account in pool};unknown=[item for item in requested if item not in known]
+            if unknown:raise ValueError('测试账号不存在: '+', '.join(unknown))
+            selected_accounts=[account for account in pool if account.id in set(requested)]
+            disabled=[account.name for account in selected_accounts if not account.enabled]
+            if disabled:raise ValueError('测试账号未启用: '+', '.join(disabled))
+            if mode=='node' and len(selected_accounts)!=1:raise ValueError('单节点调试只能选择一个账号')
+            account_id=selected_accounts[0].id
+            include_plan=body.get('include_plan',False)
+            if type(include_plan) is not bool:raise ValueError('include_plan 必须为 boolean')
+            if mode=='node' and include_plan:raise ValueError('单节点调试不能执行账号方案')
+            account_failure_policy=str(body.get('account_failure_policy') or 'stop-all')
+            if account_failure_policy not in {'stop-all','continue-after-safe-exit'}:raise ValueError('account_failure_policy 必须为 stop-all 或 continue-after-safe-exit')
+            if mode=='node' and account_failure_policy!='stop-all':raise ValueError('单节点调试不能配置账号失败策略')
+            plan_rounds=body.get('plan_rounds',1)
+            if type(plan_rounds) is not int or isinstance(plan_rounds,bool) or not 1<=plan_rounds<=100:raise ValueError('plan_rounds 必须是 1 到 100 的整数')
+            run_mode=str(body.get('run_mode') or 'dry-run')
+            if run_mode not in {'dry-run','confirm','execute'}:raise ValueError('run_mode 必须为 dry-run、confirm 或 execute')
+            if run_mode=='execute' and (body.get('execute_unlock')!='MULTI-ACCOUNT' or body.get('execute_serial')!=config.serial):raise ValueError('execute 需要输入 MULTI-ACCOUNT 并确认当前设备 serial')
+            preview_token=str(body.get('preview_token') or '')
+            if not preview_token:raise ValueError('调试必须使用生命周期预览令牌')
+            preview=app.state.task_previews.get(preview_token)
+            if not preview or time.monotonic()-preview[0]>600 or preview[1]!='account-lifecycle':raise ValueError('生命周期预览令牌已失效')
+            draft=parse_account_lifecycle(yaml.safe_load(preview[3]) or {},validate_runtime=False)
+            if mode=='rehearsal':
+                lifecycle=parse_account_lifecycle(yaml.safe_load(preview[3]) or {})
+                if lifecycle.schema_version!=2:raise ValueError('完整演练需要 schema v2 生命周期图')
+                # Rehearsal must validate every reachable workflow before any device work starts.
+                library=__import__('shengshu_bot.workflow.library',fromlist=['WorkflowLibrary']).WorkflowLibrary.from_config(config)
+                popup_definitions=__import__('shengshu_bot.orchestration.interrupts',fromlist=['load_interrupts']).load_interrupts(config.interrupts_path);selected_popup_ids=set()
+                required=set(); bindings=[]; reachable=set(); pending=[lifecycle.graph.get('entry') or lifecycle.graph.get('entry_node')]
+                while pending:
+                    node_id=pending.pop()
+                    if not node_id or node_id in reachable:continue
+                    reachable.add(node_id)
+                    pending.extend((lifecycle.graph.get('nodes',{}).get(node_id,{}).get('routes') or {}).values())
+                for node_id,node in lifecycle.graph.get('nodes',{}).items():
+                    if node_id not in reachable:continue
+                    if node.get('kind',node.get('type')) not in {'workflow','identity-gate','safe-exit'}:continue
+                    binding=LifecycleBinding(str(node.get('task') or ''),str(node.get('workflow') or ''),node.get('inputs') or {},node.get('output'),tuple(node.get('interrupts') or ()))
+                    task_def=library.resolve(binding.task);library.validate(task_def,binding.workflow)
+                    for popup_id in binding.interrupts:
+                        if popup_id not in popup_definitions:raise ValueError(f'选择的弹窗不存在: {popup_id}')
+                        selected_popup_ids.add(popup_id)
+                        popup=popup_definitions[popup_id];library.validate(popup.handler or library.resolve(popup.task),popup.workflow)
+                    signature=(task_def.workflows[binding.workflow].interface or {}).get('inputs',{})
+                    validate_binding_inputs(binding,signature,account_store.field_definitions)
+                    bindings.append(binding)
+                    for value in binding.inputs.values():
+                        if isinstance(value,dict) and 'account_field' in value:required.add(str(value['account_field']))
+                        elif isinstance(value,str) and value.startswith('account.'):
+                            alias=value.removeprefix('account.');required.add({'username':'login_name','password':'login_password','uuid':'account_uuid','server':'server'}.get(alias[7:] if alias.startswith('fields.') else alias,alias))
+                from ..orchestration.config import enabled_entries,enabled_profile_data,parse_automation_config,validate_complete_when
+                from ..workflow.parameters import main_arguments
+                plans=account_plan_service.list();targets=[];sensitive=[];account_errors=[]
+                for account in selected_accounts:
+                    account_required=set(required);plan=None;errors=[]
+                    if include_plan:
+                        enabled=[item for item in plans if item.get('account_id')==account.id and item.get('enabled')]
+                        if len(enabled)!=1:errors.append('必须恰好启用一份账号方案')
+                        else:
+                            plan=enabled[0];profile_raw=enabled_profile_data(plan.get('profile') or {});account_required|=account_fields_in(profile_raw)
+                            try:
+                                profile=parse_automation_config({'schema_version':2,'profiles':{plan['id']:profile_raw}}).profiles[plan['id']]
+                                for entry in enabled_entries(profile):
+                                    task_def=library.resolve(entry.task);library.validate(task_def);main_arguments(task_def,entry.inputs);validate_complete_when(task_def,entry.complete_when)
+                                    if hasattr(entry,'anchor_template') and entry.anchor_template not in task_def.templates:raise ValueError(f'随机任务 {entry.task} 引用未知入口模板: {entry.anchor_template}')
+                                selected_popups=set(profile.enabled_interrupts)
+                                for entry in enabled_entries(profile):selected_popups.update(profile.interrupts_for(entry))
+                                for popup_id in selected_popups:
+                                    if popup_id not in popup_definitions:raise ValueError(f'选择的弹窗不存在: {popup_id}')
+                                    selected_popup_ids.add(popup_id)
+                                    popup=popup_definitions[popup_id];library.validate(popup.handler or library.resolve(popup.task),popup.workflow)
+                            except Exception as exc:errors.append(f'账号方案不可运行: {exc}')
+                    try:
+                        credentials=account_store.credentials(account.id,account_required)
+                        missing=[key for key in account_required if credentials.get(key) in (None,'')]
+                        if missing:errors.append('缺少账号字段: '+', '.join(sorted(missing)))
+                    except Exception as exc:credentials={};errors.append(str(exc))
+                    if errors:account_errors.append(f'{account.name}: '+ '；'.join(errors))
+                    targets.append({'account_id':account.id,'account_name':account.name,'credentials':credentials,'plan':plan})
+                    sensitive.extend(value for key,value in credentials.items() if account_store.field_definitions.get(key,{}).get('secret'))
+                if account_errors:raise ValueError('完整流程调试预检未通过: '+'；'.join(account_errors))
+                node_ids=set(lifecycle.graph.get('nodes',{}));breakpoints={str(node) for node in (body.get('breakpoints') or []) if str(node) in node_ids}
+                session=runs.start_lifecycle(lifecycle.graph,targets,include_plan=include_plan,plan_rounds=plan_rounds,account_failure_policy=account_failure_policy,mode=run_mode,sensitive_values=sensitive,breakpoints=breakpoints,action_breakpoints=action_breakpoints,library=library,definitions=popup_definitions,popup_ids=selected_popup_ids)
+            else:
+                node_id=str(body.get('node_id') or '')
+                if not node_id:raise ValueError('单节点调试必须选择生命周期节点')
+                node=draft.graph.get('nodes',{}).get(node_id)
+                if not isinstance(node,dict):raise ValueError('生命周期节点不存在')
+                if node.get('kind',node.get('type')) not in {'workflow','identity-gate','safe-exit'}:raise ValueError('该节点不是可独立调试的 Workflow 节点')
+                task=str(node.get('task') or '');workflow=str(node.get('workflow') or '')
+                if not task or not workflow:raise ValueError('节点未绑定 Task 或 Workflow')
+                binding=LifecycleBinding(task,workflow,node.get('inputs') or {},node.get('output'),tuple(node.get('interrupts') or ()))
+                from ..workflow.library import WorkflowLibrary
+                library=WorkflowLibrary.from_config(config);task_def=library.resolve(task);library.validate(task_def,workflow)
+                signature=(task_def.workflows[workflow].interface or {}).get('inputs',{})
+                validate_binding_inputs(binding,signature,account_store.field_definitions)
+                required=set()
+                for value in binding.inputs.values():
+                    if isinstance(value,dict) and 'account_field' in value:required.add(str(value['account_field']))
+                    elif isinstance(value,str) and value.startswith('account.'):
+                        alias=value.removeprefix('account.');required.add({'username':'login_name','password':'login_password','uuid':'account_uuid','server':'server'}.get(alias[7:] if alias.startswith('fields.') else alias,alias))
+                credentials=account_store.credentials(account_id,required)
+                inputs=account_inputs(binding,credentials)
+                # RunManager's execute guard is task-scoped; the outer lifecycle guard is the user-facing phrase.
+                sensitive=[value for key,value in credentials.items() if account_store.field_definitions.get(key,{}).get('secret')]
+                session=runs.start(task,run_mode,action_breakpoints,task if run_mode=='execute' else None,inputs,workflow,binding.interrupts,True,str(body.get("document_kind","task")),True,True,sensitive,{"node_id":node_id,"kind":node.get('kind',node.get('type')),"output":node.get('output'),"routes":node.get('routes') or {}})
+            return {"id":session.id,"mode":mode,"status":session.status,"account_id":account_id if len(selected_accounts)==1 else None,"account_ids":[account.id for account in selected_accounts],"include_plan":include_plan,"plan_rounds":plan_rounds,"node_id":body.get("node_id")}
+        except Exception as exc:return failure(exc)
+
     @app.post("/api/v1/recognize/scenes")
     def recognize_scenes(body:dict):
         from ..scenes import SceneLoader, SceneRecognizer
         from ..vision import VisionEngine
         try:
             catalog=SceneLoader().load(config.scenes_path)
-            screen=capture_screen(body);recognizer=SceneRecognizer(VisionEngine((config.width,config.height)),catalog)
+            screen=capture_screen(body);recognizer=SceneRecognizer(VisionEngine((config.width,config.height)),catalog,ocr_service=ocr_service)
             detailed=recognizer.recognize_detailed(screen);result=detailed["observation"];selected_id=str(body.get("scene_id") or "")
             if selected_id not in catalog.scenes:raise ValueError("未知 Scene ID")
             scene=catalog.scenes[selected_id];path=tuple(reversed(catalog.ancestors(selected_id)))+(selected_id,)
             anchor_details=detailed["details"].get(selected_id,[])
-            selected={"id":scene.id,"name":scene.name,"parent":scene.parent,"path":list(path),"contains":any(selected_id in item.path for item in result.candidates),"anchors":anchor_details}
-            return {"screen":image_url(screen),"selected_scene":selected,"primary":result.primary,"ambiguous":result.ambiguous,"contains":selected["contains"],"candidates":[asdict(item) for item in result.candidates],"top_three":[asdict(item) for item in result.candidates[:3]],"diagnostics":detailed["details"]}
+            selected={"id":scene.id,"name":scene.name,"parent":scene.parent,"path":list(path),"scene_is":not result.ambiguous and result.primary == selected_id,"anchors":anchor_details}
+            return {"screen":image_url(screen),"selected_scene":selected,"primary":result.primary,"ambiguous":result.ambiguous,"scene_is":selected["scene_is"],"candidates":[asdict(item) for item in result.candidates],"top_three":[asdict(item) for item in result.candidates[:3]],"diagnostics":detailed["details"]}
         except Exception as exc:return failure(exc)
+
+    def run_payload(session):
+        from .runs import _redact
+        snapshot=session.snapshot or _redact(runs.sink.snapshot(),session.sensitive_values)
+        trace=_redact(session.lifecycle_trace,session.sensitive_values)
+        live_accounts=[]
+        for item in session.account_runs:
+            current=dict(item);sink=session.account_debug_sinks.get(str(item.get("account_id")))
+            if sink:current["debug_snapshot"]=sink.snapshot()
+            live_accounts.append(current)
+        account_runs=_redact(live_accounts,session.sensitive_values)
+        snapshot={**snapshot,"current_node_id":session.current_node_id,"current_route":session.current_route,"lifecycle_trace":trace,"current_account_id":session.current_account_id,"account_runs":account_runs}
+        return {"id":session.id,"task_id":session.task_id,"mode":session.mode,"status":"paused" if session.controller.paused else session.status,"result":"[REDACTED]" if session.sensitive_values and session.result is not None else str(session.result),"snapshot":snapshot,"current_node_id":session.current_node_id,"current_route":session.current_route,"lifecycle_trace":trace,"account_ids":session.account_ids,"current_account_id":session.current_account_id,"account_runs":account_runs,"include_plan":session.include_plan,"plan_rounds":session.plan_rounds,"account_failure_policy":session.account_failure_policy,"documents":session.documents,"confirmation":_redact(session.confirmation.pending,session.sensitive_values)}
+
+    @app.get("/api/v1/runs/active")
+    def active_run_state():
+        if runs is None:raise HTTPException(503,"当前工作台未连接设备")
+        return run_payload(runs.get(runs._active)) if runs._active else {"active":False}
 
     @app.get("/api/v1/runs/{run_id}")
     def run_state(run_id:str):
         if runs is None:raise HTTPException(503,"当前工作台未连接设备")
-        try:
-            session=runs.get(run_id)
-            return {"id":session.id,"task_id":session.task_id,"mode":session.mode,"status":"paused" if session.controller.paused else session.status,"result":str(session.result),"snapshot":session.snapshot or runs.sink.snapshot(),"documents":session.documents,"confirmation":session.confirmation.pending}
+        try:return run_payload(runs.get(run_id))
         except Exception as exc:return failure(exc)
 
     @app.post("/api/v1/runs/{run_id}/{command}")
@@ -1040,6 +1486,94 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         daemon.confirmation.answer(str(body.get("confirmation_id")),body.get("accepted") is True,body.get("choice"))
         return {"ok":True}
 
+    @app.get("/api/v1/account-daemon/state")
+    def account_daemon_state(): return account_daemon.snapshot() if account_daemon else {"status": "unavailable", "accounts": []}
+
+    def account_daemon_preflight_data(body):
+        from ..orchestration.account_config import LifecycleBinding, account_fields_in, lifecycle_field_references, load_account_lifecycle, validate_binding_inputs
+        from ..orchestration.config import enabled_entries, enabled_profile_data, parse_automation_config, validate_complete_when
+        from ..orchestration.interrupts import load_interrupts
+        from ..workflow.parameters import main_arguments
+        from ..workflow.library import WorkflowLibrary
+        account_failure_policy=str(body.get('account_failure_policy') or 'stop-all')
+        if account_failure_policy not in {'stop-all','continue-after-safe-exit'}:raise ValueError('account_failure_policy 必须为 stop-all 或 continue-after-safe-exit')
+        lifecycle=load_account_lifecycle(config.account_lifecycle_path);library=WorkflowLibrary.from_config(config);popups=load_interrupts(config.interrupts_path);lifecycle_errors=[]
+        if lifecycle.schema_version==2:
+            nodes=lifecycle.graph.get("nodes",{})
+            bindings=[(node_id,node,LifecycleBinding(str(node.get("task") or ""),str(node.get("workflow") or ""),node.get("inputs") or {},node.get("output"),tuple(node.get("interrupts") or ()))) for node_id,node in nodes.items() if node.get("kind",node.get("type")) in {"workflow","identity-gate","safe-exit"}]
+        else:
+            bindings=[(role,{},binding) for role,binding in (("bootstrap",lifecycle.bootstrap),("login",lifecycle.login),("server",lifecycle.server),("identity",lifecycle.identity),("logout",lifecycle.logout)) if binding]
+        for node_id,node,binding in bindings:
+            try:
+                task=library.resolve(binding.task);library.validate(task,binding.workflow);interface=task.workflows[binding.workflow].interface
+                if interface is None:raise ValueError(f"{binding.task}/{binding.workflow} 未声明 interface")
+                validate_binding_inputs(binding,interface.get("inputs") or {},account_store.field_definitions)
+                for popup_id in binding.interrupts:
+                    if popup_id not in popups:raise ValueError(f"选择的弹窗不存在: {popup_id}")
+                    popup=popups[popup_id];library.validate(popup.handler or library.resolve(popup.task),popup.workflow)
+                if lifecycle.schema_version==2 and binding.output:
+                    output=(interface.get("outputs") or {}).get(binding.output)
+                    if output is None:raise ValueError(f"路由输出不存在: {binding.output}")
+                    kind=node.get("kind",node.get("type"));output_type=output.get("type")
+                    if kind=="identity-gate" and output_type!="boolean":raise ValueError("身份核验输出必须为 boolean")
+                    if output_type!="boolean" and "default" not in (node.get("routes") or {}):raise ValueError("非布尔输出必须配置其他结果去向")
+            except Exception as exc:lifecycle_errors.append(f"切号步骤 {node.get('label') or node_id}: {exc}")
+        selected=set(map(str,body.get("account_ids") or []));plans=account_plan_service.list();lifecycle_fields={field for field,_,_ in lifecycle_field_references(lifecycle)};checks=[]
+        for account in account_store.list():
+            if selected and account.id not in selected:continue
+            errors=list(lifecycle_errors)
+            if not account.enabled:errors.append("账号未启用")
+            enabled=[plan for plan in plans if plan.get("account_id")==account.id and plan.get("enabled")]
+            if len(enabled)!=1:errors.append("必须恰好启用一份账号方案")
+            plan=enabled[0] if len(enabled)==1 else None
+            rounds=(plan or {}).get("fixed_rounds",1)
+            if type(rounds) is not int or not 1<=rounds<=100:errors.append("后续轮数必须是 1 到 100 的整数")
+            profile_raw=(plan or {}).get("profile") or {}
+            active_raw=enabled_profile_data(profile_raw)
+            required=set(lifecycle_fields)|account_fields_in(active_raw)
+            if plan:
+                try:
+                    profile=parse_automation_config({"schema_version":2,"profiles":{plan["id"]:active_raw}}).profiles[plan["id"]]
+                    for entry in enabled_entries(profile):
+                        task=library.resolve(entry.task);library.validate(task);main_arguments(task,entry.inputs);validate_complete_when(task,entry.complete_when)
+                        if hasattr(entry,'anchor_template') and entry.anchor_template not in task.templates:raise ValueError(f'随机任务 {entry.task} 引用未知入口模板: {entry.anchor_template}')
+                except Exception as exc:errors.append(f"账号方案不可运行: {exc}")
+            try:
+                credentials=account_store.credentials(account.id,required)
+                for key in required:
+                    if credentials.get(key) in (None,""):errors.append(f"缺少账号字段: {key}")
+            except Exception as exc:errors.append(str(exc))
+            checks.append({"account_id":account.id,"account_name":account.name,"plan_id":(plan or {}).get("id"),"ok":not errors,"errors":errors})
+        if not checks:raise ValueError("没有选择可运行账号")
+        return {"ok":all(item["ok"] for item in checks),"lifecycle_schema":lifecycle.schema_version,"accounts":checks,"device":config.serial}
+
+    @app.post("/api/v1/account-daemon/preflight")
+    async def account_daemon_preflight(request: Request):
+        try:
+            return account_daemon_preflight_data(await request.json())
+        except Exception as exc: return failure(exc)
+
+    @app.post("/api/v1/account-daemon/start")
+    async def account_daemon_start(request: Request):
+        if account_daemon is None: raise HTTPException(503, "当前工作台未连接设备")
+        body = await request.json(); from ..runtime import RunMode
+        if body.get("mode") == "execute" and body.get("execute_unlock") != "MULTI-ACCOUNT": raise HTTPException(400, "execute 多账号调度必须输入 MULTI-ACCOUNT")
+        if body.get("mode") == "execute" and body.get("execute_serial") != config.serial: raise HTTPException(400, "execute 多账号调度必须确认设备 serial")
+        try:
+            checked=account_daemon_preflight_data(body)
+            if not checked["ok"]:raise ValueError("多账号调度预检未通过: "+"；".join(error for item in checked["accounts"] for error in item["errors"]))
+            account_daemon.start(RunMode(str(body.get("mode", "confirm"))), body.get("account_ids"), str(body.get("account_failure_policy") or "stop-all")); return account_daemon.snapshot()
+        except Exception as exc: return failure(exc)
+
+    @app.post("/api/v1/account-daemon/pause")
+    def account_daemon_pause():
+        raise HTTPException(409, "多账号调度暂不支持可恢复暂停；请使用安全停止")
+
+    @app.post("/api/v1/account-daemon/stop")
+    def account_daemon_stop():
+        if account_daemon is None: raise HTTPException(503, "当前工作台未连接设备")
+        account_daemon.stop(); return account_daemon.snapshot()
+
 
     @app.get("/api/v1/logs")
     def logs():
@@ -1081,6 +1615,9 @@ def run_workbench(config, *, task_id: str | None=None, port: int=0, open_browser
     print(f"工作台访问地址（仅本机，请勿分享）: {url}")
     if open_browser:threading.Timer(.5,lambda:webbrowser.open(url)).start()
     uvicorn.run(app,host="127.0.0.1",port=port,log_level="warning")
+
+
+
 
 
 

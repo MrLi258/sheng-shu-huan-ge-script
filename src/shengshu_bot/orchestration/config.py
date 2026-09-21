@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import ast
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 from datetime import datetime, time
 from pathlib import Path
@@ -18,6 +18,22 @@ class AutomationConfigError(ValueError):
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
+def _failure_policy(item, label, errors):
+    value=item.get('failure_policy','skip-round')
+    if value not in {'skip-round','stop-account'}:
+        errors.append(f'{label}.failure_policy 必须为 skip-round 或 stop-account')
+        return 'skip-round'
+    return value
+
+def _completion_target(item, label, complete, errors):
+    if 'completion_target' not in item:return None
+    value=item.get('completion_target')
+    if type(value) not in {int,float} or not math.isfinite(value):
+        errors.append(f'{label}.completion_target 必须是有限数字')
+        return None
+    if complete is not None:errors.append(f'{label} 不能同时配置 completion_target 和 complete_when')
+    return value
+
 
 @dataclass(frozen=True)
 class RoutineDefinition:
@@ -32,6 +48,8 @@ class RoutineDefinition:
     ensure_home_on_preempt: bool = True
     interrupt_inputs: dict = field(default_factory=dict)
     post_delay_seconds: float = 0
+    failure_policy: str = "skip-round"
+    completion_target: int | float | None = None
 
 @dataclass(frozen=True)
 class RandomDefinition:
@@ -46,6 +64,8 @@ class RandomDefinition:
     ensure_home_after: bool = True
     interrupt_inputs: dict = field(default_factory=dict)
     post_delay_seconds: float = 0
+    failure_policy: str = "skip-round"
+    completion_target: int | float | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +97,8 @@ class ScheduledDefinition:
     ensure_home_on_timeout: bool = True
     interrupt_inputs: dict = field(default_factory=dict)
     post_delay_seconds: float = 0
+    failure_policy: str = "skip-round"
+    completion_target: int | float | None = None
 
     def active_window(self, now: datetime) -> ScheduleWindow | None:
         return next((window for window in self.windows if window.active(now)), None)
@@ -95,6 +117,7 @@ class AutomationProfile:
     mode: str = 'continuous'
     interrupt_inputs: dict = field(default_factory=dict)
     scene_recovery_attempts: int = 1
+    chain_timeout_seconds: float = 180.0
 
     def interrupts_for(self, task: RoutineDefinition | ScheduledDefinition | RandomDefinition) -> tuple[str, ...]:
         return self.enabled_interrupts if task.interrupts is None else tuple(item for item in self.enabled_interrupts if item in task.interrupts)
@@ -103,6 +126,24 @@ class AutomationProfile:
 @dataclass(frozen=True)
 class AutomationConfig:
     profiles: dict[str, AutomationProfile]
+
+
+def enabled_entries(profile: AutomationProfile):
+    return tuple(entry for entry in (*profile.routine,*profile.scheduled,*profile.random) if entry.enabled)
+
+def enabled_profile_data(raw):
+    """Return the executable part of a profile without validating disabled task drafts."""
+    result=dict(raw or {})
+    for key in ('routine','scheduled','random'):
+        result[key]=[dict(entry) for entry in result.get(key,[]) if isinstance(entry,dict) and entry.get('enabled',True) is not False]
+    routine={str(entry.get('task')) for entry in result['routine']}
+    sequence=[]
+    for item in result.get('round_sequence',[]):
+        if not isinstance(item,dict) or not isinstance(item.get('tasks'),list):sequence.append(item);continue
+        tasks=[task for task in item['tasks'] if str(task) in routine]
+        if tasks:sequence.append({**item,'tasks':tasks})
+    result['round_sequence']=sequence
+    return result
 
 
 def _clock(value: object, label: str, errors: list[str]) -> time:
@@ -139,6 +180,8 @@ def parse_automation_config(data) -> AutomationConfig:
         except (TypeError, ValueError): errors.append(f"profile {pid}.default_retry_seconds 必须为正数"); retry = 30
         scene_attempts=raw.get('scene_recovery_attempts',1)
         if type(scene_attempts) is not int or not 1<=scene_attempts<=100:errors.append(f'profile {pid}.scene_recovery_attempts 必须是 1..100 的整数');scene_attempts=1
+        chain_timeout=raw.get('chain_timeout_seconds',180)
+        if type(chain_timeout) not in (int,float) or not math.isfinite(chain_timeout) or chain_timeout<=0:errors.append(f'profile {pid}.chain_timeout_seconds 必须为正数');chain_timeout=180.0
 
         routine: list[RoutineDefinition] = []
         for index, item in enumerate(raw.get("routine") or []):
@@ -157,7 +200,7 @@ def parse_automation_config(data) -> AutomationConfig:
             if not isinstance(popup_inputs,dict) or any(str(key) not in enabled or not isinstance(value,dict) for key,value in popup_inputs.items()): errors.append(f"routine {task}.interrupt_inputs 无效") ; popup_inputs={}
             delay=item.get('post_delay_seconds',0)
             if type(delay) not in (int,float) or not math.isfinite(delay) or delay<0:errors.append(f'routine {task}.post_delay_seconds 必须为非负数');delay=0
-            routine.append(RoutineDefinition(task,priority,interrupts,active,inputs,complete.strip() if complete else None,before,after,on_preempt,popup_inputs,delay))
+            routine.append(RoutineDefinition(task,priority,interrupts,active,inputs,complete.strip() if complete else None,before,after,on_preempt,popup_inputs,delay,_failure_policy(item,f'routine {task}',errors),_completion_target(item,f'routine {task}',complete,errors)))
         if len({item.task for item in routine}) != len(routine): errors.append(f"profile {pid} 普通任务重复")
 
         scheduled: list[ScheduledDefinition] = []
@@ -189,7 +232,7 @@ def parse_automation_config(data) -> AutomationConfig:
             if not isinstance(popup_inputs,dict) or any(str(key) not in enabled or not isinstance(value,dict) for key,value in popup_inputs.items()): errors.append(f"scheduled {sid}.interrupt_inputs 无效"); popup_inputs={}
             delay=item.get('post_delay_seconds',0)
             if type(delay) not in (int,float) or not math.isfinite(delay) or delay<0:errors.append(f'scheduled {sid}.post_delay_seconds 必须为非负数');delay=0
-            scheduled.append(ScheduledDefinition(sid,task,priority,tuple(windows),interrupts,inputs,active,complete.strip() if complete else None,before,after,on_timeout,popup_inputs,delay))
+            scheduled.append(ScheduledDefinition(sid,task,priority,tuple(windows),interrupts,inputs,active,complete.strip() if complete else None,before,after,on_timeout,popup_inputs,delay,_failure_policy(item,f'scheduled {sid}',errors),_completion_target(item,f'scheduled {sid}',complete,errors)))
         if len({item.id for item in scheduled}) != len(scheduled): errors.append(f"profile {pid} 定时任务 ID 重复")
         if len({item.task for item in scheduled}) != len(scheduled): errors.append(f"profile {pid} 同一 Task 只能配置一个定时条目")
         overlap={item.task for item in routine}&{item.task for item in scheduled}
@@ -211,7 +254,7 @@ def parse_automation_config(data) -> AutomationConfig:
             if type(active) is not bool or not isinstance(inputs,dict) or any(type(value) is not bool for value in (before,after)):errors.append(f'random {task}: enabled/inputs/主页恢复开关无效')
             if complete is not None and (not isinstance(complete,str) or not complete.strip()):errors.append(f'random {task}.complete_when 必须是非空表达式');complete=None
             if not isinstance(popup_inputs,dict) or any(str(key) not in enabled or not isinstance(value,dict) for key,value in popup_inputs.items()):errors.append(f'random {task}.interrupt_inputs 无效');popup_inputs={}
-            random_defs.append(RandomDefinition(task,template,priority,interrupts,active,inputs,complete.strip() if complete else None,before,after,popup_inputs,delay))
+            random_defs.append(RandomDefinition(task,template,priority,interrupts,active,inputs,complete.strip() if complete else None,before,after,popup_inputs,delay,_failure_policy(item,f'random {task}',errors),_completion_target(item,f'random {task}',complete,errors)))
         if len({item.task for item in random_defs})!=len(random_defs):errors.append(f'profile {pid} 随机任务重复')
         sequence=[]
         for index,item in enumerate(raw.get('round_sequence') or []):
@@ -224,7 +267,7 @@ def parse_automation_config(data) -> AutomationConfig:
         sequence_tasks={task for item in sequence for task in item['tasks']}
         routine_tasks={item.task for item in routine}
         if sequence_tasks-routine_tasks:errors.append(f"profile {pid}.round_sequence 只能引用普通任务: {', '.join(sorted(sequence_tasks-routine_tasks))}")
-        profiles[pid] = AutomationProfile(pid,name,retry,enabled,tuple(routine),tuple(scheduled),tuple(random_defs),tuple(sequence),mode,interrupt_inputs,scene_attempts)
+        profiles[pid] = AutomationProfile(pid,name,retry,enabled,tuple(routine),tuple(scheduled),tuple(random_defs),tuple(sequence),mode,interrupt_inputs,scene_attempts,float(chain_timeout))
     if not profiles: errors.append("profiles 不能为空")
     if errors: raise AutomationConfigError(errors)
     return AutomationConfig(profiles)
@@ -241,3 +284,34 @@ def validate_complete_when(task, expression: str | None) -> None:
             raise ExpressionError('complete_when 不能使用视觉函数')
         if ExpressionEvaluator.result_types(expression,variables)!={'boolean'}:raise ExpressionError('complete_when 必须返回 boolean')
     except (ExpressionError,KeyError,SyntaxError) as exc:raise AutomationConfigError([f'routine {task.id}.complete_when 无效: {exc}']) from exc
+
+
+def resolve_completion(entry, task):
+    """Resolve the user target to the existing expression engine once."""
+    if entry.completion_target is None:
+        validate_complete_when(task,entry.complete_when)
+        return entry,None
+    metric=task.completion_metric
+    if metric is None:raise AutomationConfigError([f'routine {task.id}.completion_target 无效: Task 未声明 completion_metric'])
+    target=entry.completion_target
+    if metric['cast']=='integer' and type(target) is not int:
+        raise AutomationConfigError([f'routine {task.id}.completion_target 必须是整数'])
+    symbol={'lte':'<=','gte':'>=','eq':'=='}[metric['operator']]
+    expression=f"{metric['cast'] == 'integer' and 'int' or 'float'}({metric['variable']}) {symbol} {target!r}"
+    validate_complete_when(task,expression)
+    return replace(entry,complete_when=expression),{**metric,'target':target}
+
+
+def resolve_profile_completions(profile, tasks):
+    metrics={}
+    def resolve(entries):
+        output=[]
+        for entry in entries:
+            if not entry.enabled:
+                output.append(entry)
+                continue
+            resolved,metric=resolve_completion(entry,tasks[entry.task])
+            output.append(resolved)
+            if metric is not None:metrics[entry.task]=metric
+        return tuple(output)
+    return replace(profile,routine=resolve(profile.routine),scheduled=resolve(profile.scheduled),random=resolve(profile.random)),metrics

@@ -127,7 +127,10 @@ class AssetService:
                 refs.append({'kind':'swipe-background','field':'background','preset':preset.relative_to(root).as_posix()})
         if kind in {'scene','popup'}:
             for anchor in service.properties(id)['raw'].get('anchors',[]):
-                if (root/anchor['file']).resolve()==path:refs.append({'kind':kind+'-anchor','field':'anchors',kind+'_id':id})
+                file_ref=anchor.get('file') if isinstance(anchor,dict) else None
+                if file_ref and (root/file_ref).resolve()==path:refs.append({'kind':kind+'-anchor','field':'anchors',kind+'_id':id})
+                ocr_ref=anchor.get('ocr') if isinstance(anchor,dict) else None
+                if ocr_ref and path==(root/'ocr'/f'{ocr_ref}.yaml').resolve():refs.append({'kind':kind+'-ocr-anchor','field':'anchors',kind+'_id':id})
         return [{**r,'document_kind':kind,'document_id':id} for r in refs]
 
     def list(self,kind,id):
@@ -198,7 +201,7 @@ class AssetService:
         from ..workflow import TaskDefinitionLoader
         from ..workflow.library import WorkflowLibrary
         task=TaskDefinitionLoader().load_raw(raw,root,pending_files=frozenset(p.resolve() for p in updates))
-        WorkflowLibrary(self.config.tasks_path).validate(task)
+        WorkflowLibrary.from_config(self.config).validate(task)
 
     def preview(self,kind,id,request):
         service,root=self.owner(kind,id);file=request['file'];path=self.path(kind,id,file)
