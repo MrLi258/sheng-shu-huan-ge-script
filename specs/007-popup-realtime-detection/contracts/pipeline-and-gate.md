@@ -1,0 +1,112 @@
+# Contracts: 帧源 / 检测流水线 / 动作前门禁（阶段一）
+
+**Date**: 2026-09-22 | **Feature**: 007-popup-realtime-detection
+
+本期无新增对外 HTTP/CLI 接口，本契约描述三个内部 Python 接口的签名、前置条件、后置条件与不变量。所有接口同步、线程约束见 data-model.md §11。类型注解为契约的一部分。
+
+---
+
+## C1. FrameSource
+
+```python
+class FrameSource(Protocol):
+    def latest(self, max_age: float | None = None) -> FrameSnapshot: ...
+    def capture(self) -> FrameSnapshot: ...
+    def stats(self) -> FrameSourceStats: ...
+```
+
+**前置条件**
+- 底层设备 `is_online()` 为 True（离线时行为同现有 `device.screenshot()`，抛 DeviceError）。
+
+**后置条件 / 不变量**
+- `capture()` 每次返回 revision 严格 +1 的新快照；`latest(max_age)` 在帧龄 ≤ max_age 时返回同一 revision（复用），否则返回新 revision。
+- `latest(None)`：有缓存即复用、无缓存则 capture；永不返回 None。
+- 快照 screen 尺寸为 720×1280（由设备/validate 保证）。
+- stats 计数满足 `captures + reuses == latest/capture 总调用数`。
+
+**OnDemandFrameSource 额外约束**
+- 仅在 capture 路径调用一次 `device.screenshot()`；复用路径不得触碰设备锁。
+- 设备截图异常向上抛 DeviceError，不产生半更新快照（revision 不自增）。
+
+**阶段二兼容契约**：StreamFrameSource 必须满足同一协议；帧流不可用时 latest/capture 退化为 screencap，调用方无感知（SC-007 的两实现结果一致性即指：同一画面下 recognizer 对两种帧源的检出集合相同）。
+
+## C2. 检测流水线（PopupRecognizer 扩展）
+
+```python
+class PopupRecognizer:
+    def __init__(self, vision: VisionEngine, differ: FrameDiffer | None = None,
+                 health: PopupHealthRegistry | None = None,
+                 event_sink=None, clock=time.monotonic): ...
+
+    def detect(self, screen: np.ndarray,
+               definitions: dict[str, PopupDefinition],
+               enabled: Collection[str],
+               *,
+               mode: str = "full",   # "full" | "fast"
+               frame_revision: int = -1) -> list[tuple[PopupDefinition, MatchResult]]: ...
+```
+
+**mode 语义**
+- `full`（monitor / drain 扫描用）：帧差 → 探针 → 模板 → OCR，完整流水线。
+- `fast`（动作前门禁用）：帧差 → 探针 → 模板；**跳过所有 uses_ocr 的弹窗**；不得调用 ocr_service。
+
+**前置条件**
+- screen 通过 720×1280 校验；enabled 中的未知 id 忽略（沿用现状）。
+
+**后置条件 / 不变量**
+- 返回顺序按 priority 降序（沿用现状）。
+- all 模式：所有锚点命中才返回该弹窗，且首个模板锚点探针/匹配失败即短路（不跑后续 OCR）；any 模式语义不变。
+- 静止帧（differ.is_idle）：full 模式返回 []，且本轮 template_matches=0、ocr_runs=0。
+- 单弹窗检测抛任何异常：记录 PopupHealth、发 popup-detect-error，**不传播到 detect 之外**；其余弹窗继续检测。
+- detect 本身永不因单个弹窗/单次 OCR 失败而抛异常（配置级加载错误仍在 load_interrupts 阶段暴露）。
+- fast 模式下 ocr_runs 必须恒为 0（测试断言）。
+- MatchResult.screen_revision 在 monitor/handler 填充 frame_revision（沿用现有 replace 机制）。
+
+**OCR 锚点条件求值**：以 `evaluate_condition(condition: str, values: dict[str, bool]) -> bool` 取代 eval；非法表达式在 load_interrupts 拒绝（现有白名单校验保留），求值器不访问任何外部名字。
+
+## C3. 动作前门禁（NestedPopupHandler.action_gate）
+
+```python
+class NestedPopupHandler:
+    def action_gate(self, executor: WorkflowExecutor, *,
+                    node_id: str, action_kind: str) -> ActionGateResult: ...
+```
+
+**前置条件**
+- 在工作线程调用；调用点位于禁点检查之后、设备动作发出之前。
+- action_kind ∈ {"tap", "input-text", "swipe"}。
+
+**行为序列**
+1. `_guard(context)`（错误态/超时/链上限检查，沿用）。
+2. `_drain(scan=False)`：处理全部已 pending 弹窗（含 monitor 入队）。
+3. 取 `frame.capture()` 新帧，跑 recognizer.detect(mode="fast")；命中经 observe 入稳定流程后再 drain 处理（fast 通道命中的弹窗若 stable_hits=2，门禁当轮是否立即处理：**当轮立即处理一次**——门禁场景以 fresh 帧模板命中为准入，避免动作窗口漏拦；该豁免仅作用于 fast 通道并记入 instant_detected）。
+4. 汇总 ActionGateResult。
+
+**后置条件 / 安全不变量**
+- 返回 allowed=True 时：pending 队列为空且 fast 检测无命中；此后 executor 方可发设备动作。
+- 处理了弹窗时返回 allowed=False，executor 必须放弃本次已定位坐标、重新定位/重试（不得带着旧坐标补发点击）。
+- DRY_RUN：drain 与 fast 检测可扫描/发事件，但不调用任何设备动作、不执行弹窗工作流（沿用 _drain 中 DRY_RUN 早退语义）。
+- 禁点检查顺序不变：禁点异常优先于门禁放行（门禁不绕过宪章原则 II）。
+- fast 检测总耗时超过 30ms（p95 目标，硬上限可设 50ms）：budget_exceeded=True，跳过当轮 instant 检测直接按 drain 结果放行并发事件；门禁自身不得让动作卡顿超过硬上限。
+- 门禁只触发已定义弹窗的既有处理工作流，不产生任何新点击坐标。
+
+**executor 接入契约**
+- tap/input-text/swipe（含 swipe 的 tap_at_end/release 追加动作）发出设备调用前必须经过 action_gate；现有 `preemption.checkpoint` 语义保留在 gate 内部链路中，不允许出现"绕过 gate 的真实动作"路径（DRY_RUN 除外，其本来就不发动作）。
+- CONFIRM 模式：门禁在用户确认之后、动作发出之前执行（保证确认时画面状态与动作一致）。
+
+## C4. 模板缓存（VisionEngine）
+
+```python
+class VisionEngine:
+    def invalidate_template_cache(self, path: Path | None = None) -> None: ...
+```
+
+- match/find_all/best_confidence 读缓存：key 为绝对路径字符串，命中条件含文件 mtime 未变；mtime 变化自动重读。
+- 缓存只读使用模板数组，调用方不得修改返回的 ndarray。
+- 热更弹窗定义（daemon.refresh_interrupts）后必须调用 invalidate_template_cache(None) 全量失效。
+
+## C5. 验收可测试性契约
+
+- 以上全部接口必须可用 FakeDevice + 合成 ndarray（纯色底 + 模板贴入/抹除序列）在无 ADB 环境测试。
+- 时间相关行为（熔断 30s、帧龄、stable_hits）经注入 clock 控制，禁止真实 sleep。
+- SC-001 的 100 次注入试验以参数化测试表达：随机在动作节点前插入弹窗帧，断言 FakeDevice.actions 中无弹窗帧上的 tap/swipe。
