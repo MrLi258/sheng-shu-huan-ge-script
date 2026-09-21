@@ -33,13 +33,13 @@ description: "Task list for spec 007 popup realtime detection (阶段一)"
 
 **⚠️ CRITICAL**: 本阶段完成前不得开始任何用户故事。
 
-- [ ] T003 [P] 写 `tests/test_frame_source.py`：latest 帧龄内复用同 revision、超龄 capture、首帧不返回 None、截图失败 revision 不自增、stats 计数守恒（captures+reuses=调用数）、clock 注入可控
-- [ ] T004 实现 `src/shengshu_bot/frame.py`：`FrameSnapshot`、`FrameSource` 协议、`FrameSourceStats`、`OnDemandFrameSource`（RLock + latest(max_age)/capture()/stats()，契约见 contracts C1）
-- [ ] T005 [P] 写 `tests/test_template_cache.py`：二次匹配不再 imread（monkeypatch cv2.imread 断言调用次数）、覆写模板后 mtime 变化自动重读、`invalidate_template_cache(None)` 全清、`invalidate_template_cache(path)` 单清
-- [ ] T006 实现 `src/shengshu_bot/vision.py` 模板缓存：`dict[abs path -> (mtime, ndarray)]`，改造 `match/find_all/best_confidence` 读缓存，新增 `invalidate_template_cache()`；缓存数组只读语义在 docstring 声明
-- [ ] T007 接线帧源到运行时：`src/shengshu_bot/runtime.py` 的 `TaskContext` 增加 `frame: FrameSource` 字段，`screenshot()` 改为 `frame.capture()`（保持 screen_revision/last_screen/event_sink 语义不变）；`src/shengshu_bot/workbench/daemon.py` 装配单一 OnDemandFrameSource 注入 context 与 monitor
-- [ ] T008 改造 `src/shengshu_bot/orchestration/popup_monitor.py`：经 FrameSource 取帧（本轮先 `latest(max_age=min poll_interval)`，替换直接 device.screenshot），recognizer.detect 传入 frame_revision；保持"只检测不动作"铁律
-- [ ] T009 跑全量 `uv run pytest -p no:cacheprovider`，修复接线导致的既有测试（FakeDevice 构造处补 frame），确认 330 基线全绿后提交地基（feat: frame source + template cache）
+- [x] T003 [P] 写 `tests/test_frame_source.py`：latest 帧龄内复用同 revision、超龄 capture、首帧不返回 None、截图失败 revision 不自增、stats 计数守恒（captures+reuses=调用数）、clock 注入可控
+- [x] T004 实现 `src/shengshu_bot/frame.py`：`FrameSnapshot`、`FrameSource` 协议、`FrameSourceStats`、`OnDemandFrameSource`（RLock + latest(max_age)/capture()/stats()，契约见 contracts C1）
+- [x] T005 [P] 写 `tests/test_template_cache.py`：二次匹配不再 imread（monkeypatch cv2.imread 断言调用次数）、覆写模板后 mtime 变化自动重读、`invalidate_template_cache(None)` 全清、`invalidate_template_cache(path)` 单清
+- [x] T006 实现 `src/shengshu_bot/vision.py` 模板缓存：`dict[abs path -> (mtime, ndarray)]`，改造 `match/find_all/best_confidence` 读缓存，新增 `invalidate_template_cache()`；缓存数组只读语义在 docstring 声明
+- [x] T007 接线帧源到运行时：`src/shengshu_bot/runtime.py` 的 `TaskContext` 增加 `frame_source: FrameSource | None` 字段（注：context.frame 名称已被 popup_stage dict 占用，故命名 frame_source），`screenshot()` 改为 `frame_source.capture()`（保持 screen_revision/last_screen/event_sink 语义不变）；`daemon.py`/`runs.py` 三处生产装配点注入同一 OnDemandFrameSource 到 context 与 monitor，daemon 热更弹窗后清模板缓存
+- [x] T008 改造 `src/shengshu_bot/orchestration/popup_monitor.py`：经 FrameSource 取帧（本轮先 `latest(max_age=min poll_interval)`，替换直接 device.screenshot），recognizer.detect 传入 frame_revision（模板锚点 MatchResult 透传，OCR 分支留待 US3）；保持"只检测不动作"铁律
+- [x] T009 跑全量 `uv run pytest -p no:cacheprovider`，修复接线导致的既有测试（test_nested_popups 内 stub vision.match 补 screen_revision 关键字），330 基线 + 新增 16 测试全绿（346 passed），地基分两个提交落地（e29a16a、b9ea6b8）
 
 **Checkpoint**: 工作线程与监测线程共享同一帧源、模板不再每帧解码，既有行为不变、测试全绿。
 
