@@ -1,0 +1,70 @@
+schema_version: 2
+id: daily-activity-dungeon-adventure-exp-times-recognize
+name: daily-activity-dungeon-adventure-exp-times-recognize OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  daily_activity_dungeon_adventure_exp_times_recognize_raw:
+    type: string
+    default: ''
+  daily_activity_dungeon_adventure_exp_times_recognize_confidence:
+    type: float
+    default: 0.0
+  daily_activity_dungeon_adventure_exp_times_recognize_accepted:
+    type: boolean
+    default: false
+  daily_activity_dungeon_adventure_exp_times_recognize_matched:
+    type: boolean
+    default: false
+  daily_activity_dungeon_adventure_exp_times_recognize_remain_text:
+    type: string
+    default: '0'
+  daily_activity_dungeon_adventure_exp_times_recognize_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-daily-activity-dungeon-adventure-exp-times-recognize
+      type: ocr
+      region:
+        x: 247
+        y: 799
+        width: 163
+        height: 30
+      output: daily_activity_dungeon_adventure_exp_times_recognize_raw
+      confidence_output: 
+        daily_activity_dungeon_adventure_exp_times_recognize_confidence
+      accepted_output: 
+        daily_activity_dungeon_adventure_exp_times_recognize_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2.0
+        threshold: otsu
+        invert: false
+    - id: extract-daily-activity-dungeon-adventure-exp-times-recognize
+      type: regex
+      input: daily_activity_dungeon_adventure_exp_times_recognize_raw
+      pattern: 剩余次数：\s*(?P<remain>\d+)/(?P<total>\d+)
+      matched_output: 
+        daily_activity_dungeon_adventure_exp_times_recognize_matched
+      groups:
+        remain:
+          output: 
+            daily_activity_dungeon_adventure_exp_times_recognize_remain_text
+          default: '0'
+        total:
+          output: 
+            daily_activity_dungeon_adventure_exp_times_recognize_total_text
+          default: '0'
+capture_sample:
+  text: 剩余次数： 2/2
+  confidence: 0.99908
+  matched: true
+  groups:
+    remain: '2'
+    total: '2'
+

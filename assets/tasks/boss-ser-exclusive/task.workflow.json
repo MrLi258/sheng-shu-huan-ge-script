@@ -1,0 +1,108 @@
+{
+  "source_revision": "sha256:0d241d1edef7f1400df07778e9da1bdf734b71ae0f2a9e4e06ba0318b9580e9e",
+  "schema_version": 1,
+  "task_id": "boss-ser-exclusive",
+  "nodes": {
+    "click": {
+      "x": -1176.3242173652513,
+      "y": -224.65181358990054
+    },
+    "wait-boss-enterd": {
+      "x": -1164.6517339603333,
+      "y": -103.3320248963582,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-ser": {
+      "x": -1161.8495826369935,
+      "y": 0.43790174187819986
+    },
+    "wait-ser-selected": {
+      "x": -1136.9492356284431,
+      "y": 118.64725281715198,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-exclusive": {
+      "x": -1136.6543319532896,
+      "y": 227.89183341939824,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "wait-exclusive": {
+      "x": -1137.8406079648519,
+      "y": 335.7678625902124,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-purchase-btn": {
+      "x": -984.2536706416298,
+      "y": -441.78548768758395,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "regex-2": {
+      "x": -979.6226364376477,
+      "y": -222.30985947836825
+    },
+    "purchase-times-ocr": {
+      "x": -975.4347693365233,
+      "y": -310.81304275359673,
+      "ocr_recipe": "pur-times-ocr"
+    },
+    "while": {
+      "x": -1007.9705790571704,
+      "y": -19.570789476575385
+    },
+    "click-purchase-times-btn": {
+      "x": -221.5312001479515,
+      "y": -137.5098488548796,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "set-purchase-remain-times": {
+      "x": -220.99909655244784,
+      "y": 3.0107883091821606
+    },
+    "wait-popup-close-btn": {
+      "x": -983.8375890507643,
+      "y": 504.6722553033453,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-popup-close-btn": {
+      "x": -987.2169593890666,
+      "y": 635.84931410408,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "wait-return-exclusive": {
+      "x": -984.0674128642744,
+      "y": 799.8528174800579,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-exclusive-gointo-btn": {
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "wait-return-home": {
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "ocr": {
+      "ocr_recipe": "cal-times-ocr"
+    },
+    "if-purchase-times": {
+      "x": -1187.2786418722387,
+      "y": 723.3589871336532,
+      "detailsCollapsed": true,
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    }
+  },
+  "workflow_order": [
+    "main",
+    "time-purchase"
+  ]
+}

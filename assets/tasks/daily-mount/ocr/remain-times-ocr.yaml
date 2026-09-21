@@ -1,0 +1,71 @@
+schema_version: 2
+id: remain-times-ocr
+name: remain-times-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  remain_times_ocr_raw:
+    type: string
+    default: ''
+  remain_times_ocr_confidence:
+    type: float
+    default: 0.0
+  remain_times_ocr_accepted:
+    type: boolean
+    default: false
+  remain_times_ocr_matched:
+    type: boolean
+    default: false
+  remain_times_ocr_go_remain_text:
+    type: string
+    default: '0'
+  remain_times_ocr_go_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-remain-times-ocr
+      type: ocr
+      region:
+        x: 258
+        y: 808
+        width: 170
+        height: 46
+      output: remain_times_ocr_raw
+      confidence_output: remain_times_ocr_confidence
+      accepted_output: remain_times_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-remain-times-ocr
+      type: regex
+      input: remain_times_ocr_raw
+      pattern: 剩余次数[:：]\s*(?P<go_remain>\d+)/(?P<go_total>\d+)
+      matched_output: remain_times_ocr_matched
+      groups:
+        go_remain:
+          output: remain_times_ocr_go_remain_text
+          default: '0'
+        go_total:
+          output: remain_times_ocr_go_total_text
+          default: '0'
+capture_sample:
+  text: 剩余次数： 2/2
+  confidence: 0.99653
+  matched: true
+  groups:
+    go_remain: '2'
+    go_total: '2'
+

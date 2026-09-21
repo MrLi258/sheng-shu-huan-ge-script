@@ -1,0 +1,20 @@
+schema_version: 2
+id: usable-items
+name: 可使用的道具
+anchors:
+- file: anchors/usable-item-anchor.png
+  threshold: 0.98
+  region:
+    x: 637
+    y: 790
+    width: 29
+    height: 26
+anchor_mode: all
+workflow: main
+stable_hits: 1
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000
+

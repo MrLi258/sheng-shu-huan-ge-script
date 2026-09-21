@@ -1,0 +1,57 @@
+schema_version: 2
+id: redpoint-sett-entered-ocr
+name: redpoint-sett-entered-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  redpoint_sett_entered_ocr_raw:
+    type: string
+    default: ''
+  redpoint_sett_entered_ocr_confidence:
+    type: float
+    default: 0.0
+  redpoint_sett_entered_ocr_accepted:
+    type: boolean
+    default: false
+  redpoint_sett_entered_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-redpoint-sett-entered-ocr
+      type: ocr
+      region:
+        x: 47
+        y: 120
+        width: 80
+        height: 49
+      output: redpoint_sett_entered_ocr_raw
+      confidence_output: redpoint_sett_entered_ocr_confidence
+      accepted_output: redpoint_sett_entered_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-redpoint-sett-entered-ocr
+      type: regex
+      input: redpoint_sett_entered_ocr_raw
+      pattern: (红点)
+      matched_output: redpoint_sett_entered_ocr_matched
+      groups: {}
+capture_sample:
+  text: 红点
+  confidence: 0.99994
+  matched: true
+  groups: {}
+

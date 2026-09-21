@@ -1,0 +1,60 @@
+schema_version: 2
+id: crystal2-go-ocr
+name: crystal2-go-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  crystal2_go_ocr_raw:
+    type: string
+    default: ''
+  crystal2_go_ocr_confidence:
+    type: float
+    default: 0.0
+  crystal2_go_ocr_accepted:
+    type: boolean
+    default: false
+  crystal2_go_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-crystal2-go-ocr
+      type: ocr
+      region:
+        x: 110
+        y: 687
+        width: 100
+        height: 63
+      output: crystal2_go_ocr_raw
+      confidence_output: crystal2_go_ocr_confidence
+      accepted_output: crystal2_go_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: true
+          r: 112
+          g: 208
+          b: 147
+          tolerance: 25
+          tolerance_r: 25
+          tolerance_g: 46
+          tolerance_b: 25
+    - id: extract-crystal2-go-ocr
+      type: regex
+      input: crystal2_go_ocr_raw
+      pattern: (前往水晶)
+      matched_output: crystal2_go_ocr_matched
+      groups: {}
+capture_sample:
+  text: 前往水晶
+  confidence: 0.99965
+  matched: true
+  groups: {}
+

@@ -1,0 +1,51 @@
+schema_version: 2
+id: could-purchase-times
+name: could-purchase-times OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  could_purchase_times_raw:
+    type: string
+    default: ''
+  could_purchase_times_confidence:
+    type: float
+    default: 0.0
+  could_purchase_times_accepted:
+    type: boolean
+    default: false
+  could_purchase_times_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-could-purchase-times
+      type: ocr
+      region:
+        x: 497
+        y: 878
+        width: 174
+        height: 35
+      output: could_purchase_times_raw
+      confidence_output: could_purchase_times_confidence
+      accepted_output: could_purchase_times_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-could-purchase-times
+      type: regex
+      input: could_purchase_times_raw
+      pattern: (可购买次数)
+      matched_output: could_purchase_times_matched
+      groups: {}
+capture_sample:
+  text: 可购买次数
+  confidence: 0.99998
+  matched: true
+  groups: {}
+

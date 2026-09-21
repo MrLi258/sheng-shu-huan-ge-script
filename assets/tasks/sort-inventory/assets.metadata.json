@@ -1,0 +1,38 @@
+{
+  "actions/inventory-entry.png": {
+    "kind": "task-template",
+    "name": "inventory-entry"
+  },
+  "states/inventory-entered.png": {
+    "kind": "task-template",
+    "name": "inventory-entered"
+  },
+  "actions/sort-all-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "sort-all-popup-close-btn"
+  },
+  "states/star-core-entered.png": {
+    "kind": "task-template",
+    "name": "star-core-entered"
+  },
+  "states/return-btn.png": {
+    "kind": "task-template",
+    "name": "return-btn"
+  },
+  "states/star-cor-dismantle-popup.png": {
+    "kind": "task-template",
+    "name": "star-cor-dismantle-popup"
+  },
+  "actions/dismantle-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "dismantle-popup-close-btn"
+  },
+  "states/reward-notice-popup.png": {
+    "kind": "task-template",
+    "name": "reward-notice-popup"
+  },
+  "actions/reward-notice-popup-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "reward-notice-popup-ensure-btn"
+  }
+}

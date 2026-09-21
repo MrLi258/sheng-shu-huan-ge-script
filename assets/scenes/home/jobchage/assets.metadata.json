@@ -1,0 +1,6 @@
+{
+  "actions/return-btn.png": {
+    "kind": "scene-template",
+    "name": "return-btn"
+  }
+}

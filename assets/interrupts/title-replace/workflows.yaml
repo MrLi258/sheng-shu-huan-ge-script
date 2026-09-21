@@ -1,0 +1,27 @@
+schema_version: 2
+id: title-replace-popup
+name: 称号替换处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  title-replace-popup-close-btn:
+    file: actions/title-replace-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 630
+      y: 227
+      width: 34
+      height: 31
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: title-replace-popup-close-btn
+      retry:
+        max_retries: 5
+        interval_seconds: 1
+

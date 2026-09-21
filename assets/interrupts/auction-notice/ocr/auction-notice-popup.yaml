@@ -1,0 +1,56 @@
+schema_version: 2
+id: auction-notice-popup
+name: auction-notice-popup OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  auction_notice_popup_raw:
+    type: string
+    default: ''
+  auction_notice_popup_confidence:
+    type: float
+    default: 0.0
+  auction_notice_popup_accepted:
+    type: boolean
+    default: false
+  auction_notice_popup_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-auction-notice-popup
+      type: ocr
+      region:
+        x: 114
+        y: 530
+        width: 499
+        height: 92
+      output: auction_notice_popup_raw
+      confidence_output: auction_notice_popup_confidence
+      accepted_output: auction_notice_popup_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-auction-notice-popup
+      type: regex
+      input: auction_notice_popup_raw
+      pattern: (\s*拍\s*卖\s*)
+      matched_output: auction_notice_popup_matched
+      groups: {}
+capture_sample:
+  text: 今日圣天城战拍卖已上架， 稀有装备和材料等 待您的竞拍， 是否立即查看？
+  confidence: 0.95468
+  matched: true
+  groups: {}

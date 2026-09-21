@@ -19,5 +19,9 @@
   "actions/level-up-popup-close-btn.png": {
     "kind": "task-template",
     "name": "level-up-popup-close-btn"
+  },
+  "states/home.png": {
+    "kind": "task-template",
+    "name": "home"
   }
 }

@@ -1,0 +1,14 @@
+schema_version: 2
+id: elf-equipment-full-notice
+name: 精灵装备满了提示
+anchors:
+- ocr: elf-equip-full-notice
+  condition: accepted and matched
+anchor_mode: all
+workflow: go-elf-equ-page-and-deal
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 600
+chain_timeout_seconds: 600
+max_depth: 8
+priority: 1000

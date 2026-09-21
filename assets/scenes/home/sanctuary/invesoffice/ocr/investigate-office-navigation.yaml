@@ -1,0 +1,56 @@
+schema_version: 2
+id: investigate-office-navigation
+name: investigate-office-navigation OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  investigate_office_navigation_raw:
+    type: string
+    default: ''
+  investigate_office_navigation_confidence:
+    type: float
+    default: 0.0
+  investigate_office_navigation_accepted:
+    type: boolean
+    default: false
+  investigate_office_navigation_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-investigate-office-navigation
+      type: ocr
+      region:
+        x: 38
+        y: 1245
+        width: 436
+        height: 29
+      output: investigate_office_navigation_raw
+      confidence_output: investigate_office_navigation_confidence
+      accepted_output: investigate_office_navigation_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-investigate-office-navigation
+      type: regex
+      input: investigate_office_navigation_raw
+      pattern: (种植)
+      matched_output: investigate_office_navigation_matched
+      groups: {}
+capture_sample:
+  text: 种植 侦查 圣灵 圣兽幻境
+  confidence: 0.90832
+  matched: true
+  groups: {}

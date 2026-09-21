@@ -1,0 +1,71 @@
+schema_version: 2
+id: normal-water-others-times
+name: normal-water-others-times OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  normal_water_others_times_raw:
+    type: string
+    default: ''
+  normal_water_others_times_confidence:
+    type: float
+    default: 0.0
+  normal_water_others_times_accepted:
+    type: boolean
+    default: false
+  normal_water_others_times_matched:
+    type: boolean
+    default: false
+  normal_water_others_times_normal_water_others_remain_text:
+    type: string
+    default: '0'
+  normal_water_others_times_normal_water_others_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-normal-water-others-times
+      type: ocr
+      region:
+        x: 268
+        y: 647
+        width: 37
+        height: 23
+      output: normal_water_others_times_raw
+      confidence_output: normal_water_others_times_confidence
+      accepted_output: normal_water_others_times_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-normal-water-others-times
+      type: regex
+      input: normal_water_others_times_raw
+      pattern: \s*(?P<normal_water_others_remain>\d)\s*/\s*(?P<normal_water_others_total>\d)
+      matched_output: normal_water_others_times_matched
+      groups:
+        normal_water_others_remain:
+          output: normal_water_others_times_normal_water_others_remain_text
+          default: '0'
+        normal_water_others_total:
+          output: normal_water_others_times_normal_water_others_total_text
+          default: '0'
+capture_sample:
+  text: 5/5
+  confidence: 0.99934
+  matched: true
+  groups:
+    normal_water_others_remain: '5'
+    normal_water_others_total: '5'
+

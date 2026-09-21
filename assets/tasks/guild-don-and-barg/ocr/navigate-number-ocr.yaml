@@ -1,0 +1,63 @@
+schema_version: 2
+id: navigate-number-ocr
+name: navigate-number-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  navigate_number_ocr_raw:
+    type: string
+    default: ''
+  navigate_number_ocr_confidence:
+    type: float
+    default: 0.0
+  navigate_number_ocr_accepted:
+    type: boolean
+    default: false
+  navigate_number_ocr_matched:
+    type: boolean
+    default: false
+  navigate_number_ocr_navigate_number_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-navigate-number-ocr
+      type: ocr
+      region:
+        x: 348
+        y: 679
+        width: 196
+        height: 50
+      output: navigate_number_ocr_raw
+      confidence_output: navigate_number_ocr_confidence
+      accepted_output: navigate_number_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-navigate-number-ocr
+      type: regex
+      input: navigate_number_ocr_raw
+      pattern: \s*现\s*价\s*[:：]\s*[-](?P<navigate_number>\d+)\s*
+      matched_output: navigate_number_ocr_matched
+      groups:
+        navigate_number:
+          output: navigate_number_ocr_navigate_number_text
+          default: '0'
+capture_sample:
+  text: 现价：-40
+  confidence: 0.98717
+  matched: true
+  groups:
+    navigate_number: '40'

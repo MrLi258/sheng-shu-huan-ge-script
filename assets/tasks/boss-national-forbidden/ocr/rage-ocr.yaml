@@ -1,0 +1,74 @@
+schema_version: 2
+id: rage-ocr
+name: rage-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  rage_ocr_raw:
+    type: string
+    default: ''
+  rage_ocr_confidence:
+    type: float
+    default: 0.0
+  rage_ocr_accepted:
+    type: boolean
+    default: false
+  rage_ocr_matched:
+    type: boolean
+    default: false
+  rage_ocr_rage_remain_text:
+    type: string
+    default: '0'
+  rage_ocr_rage_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-rage-ocr
+      type: ocr
+      region:
+        x: 109
+        y: 754
+        width: 78
+        height: 29
+      output: rage_ocr_raw
+      confidence_output: rage_ocr_confidence
+      accepted_output: rage_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: true
+          r: 240
+          g: 240
+          b: 240
+          tolerance: 25
+          tolerance_r: 25
+          tolerance_g: 25
+          tolerance_b: 25
+    - id: extract-rage-ocr
+      type: regex
+      input: rage_ocr_raw
+      pattern: \s*(?P<rage_remain>\d+)/(?P<rage_total>\d+)
+      matched_output: rage_ocr_matched
+      groups:
+        rage_remain:
+          output: rage_ocr_rage_remain_text
+          default: '0'
+        rage_total:
+          output: rage_ocr_rage_total_text
+          default: '0'
+capture_sample:
+  text: 45/100
+  confidence: 0.99716
+  matched: true
+  groups:
+    rage_remain: '45'
+    rage_total: '100'
+

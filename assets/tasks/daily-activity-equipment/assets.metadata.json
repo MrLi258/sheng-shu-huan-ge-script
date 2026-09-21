@@ -26,5 +26,9 @@
   "states/dailly-dung-adv-sel.png": {
     "kind": "task-template",
     "name": "dailly-dung-adv-sel"
+  },
+  "actions/return-btn.png": {
+    "kind": "task-template",
+    "name": "返回按钮"
   }
 }

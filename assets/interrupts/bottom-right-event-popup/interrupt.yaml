@@ -1,0 +1,19 @@
+schema_version: 2
+id: bottom-right-event-popup
+name: 右下角活动弹窗
+anchors:
+- file: anchors/bot-rig-event-popup.png
+  threshold: 0.93
+  region:
+    x: 628
+    y: 782
+    width: 39
+    height: 41
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

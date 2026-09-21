@@ -1,0 +1,261 @@
+schema_version: 2
+id: daily-mount
+name: 日常活动-坐骑本
+screen:
+  width: 720
+  height: 1280
+completion_metric: {variable: remain_times_ocr_go_remain_text, label: 剩余次数, cast: integer, operator: lte}
+variables:
+  if_purchase_go_times:
+    type: boolean
+    default: false
+  remain_times_ocr_raw:
+    type: string
+    default: ''
+  remain_times_ocr_confidence:
+    type: float
+    default: 0.0
+  remain_times_ocr_accepted:
+    type: boolean
+    default: false
+  remain_times_ocr_matched:
+    type: boolean
+    default: false
+  remain_times_ocr_go_remain_text:
+    type: string
+    default: '1'
+    static: true
+  remain_times_ocr_go_total_text:
+    type: string
+    default: '0'
+templates:
+  home:
+    file: states/home.png
+    threshold: 0.86
+    region:
+      x: 12
+      y: 1047
+      width: 109
+      height: 34
+  daily-entry:
+    file: actions/daily-entry.png
+    threshold: 0.86
+    region:
+      x: 628
+      y: 507
+      width: 92
+      height: 47
+  daily-entered:
+    file: states/daily-entered.png
+    threshold: 0.97
+    region:
+      x: 446
+      y: 1181
+      width: 111
+      height: 92
+  daily-mount-btn:
+    file: actions/daily-mount-btn.png
+    threshold: 0.86
+    region:
+      x: 313
+      y: 1003
+      width: 99
+      height: 86
+  daily-mount-selected:
+    file: actions/daily-mount-selected.png
+    threshold: 0.86
+    region:
+      x: 12
+      y: 1
+      width: 178
+      height: 51
+  daily-dungeon:
+    file: actions/daily-dungeon.png
+    threshold: 0.93
+    region:
+      x: 145
+      y: 1195
+      width: 64
+      height: 72
+  daily-dungeon-selecteed:
+    file: states/daily-dungeon-selecteed.png
+    threshold: 0.9
+    region:
+      x: 225
+      y: 1114
+      width: 262
+      height: 40
+  daily-dungeon-chal:
+    file: actions/daily-dungeon-chal.png
+    threshold: 0.8
+    region:
+      x: 231
+      y: 1113
+      width: 114
+      height: 40
+  dungeon-chal:
+    file: states/dungeon-chal.png
+    threshold: 0.95
+    region:
+      x: 73
+      y: 1005
+      width: 579
+      height: 86
+  go-btn:
+    file: actions/go-btn.png
+    threshold: 0.97
+    region:
+      x: 134
+      y: 888
+      width: 142
+      height: 53
+  purchase-entry:
+    file: actions/purchase-entry.png
+    threshold: 0.86
+    region:
+      x: 426
+      y: 811
+      width: 51
+      height: 49
+workflows:
+  main:
+    steps:
+    - id: click-daily-entry
+      type: click
+      target:
+        template: daily-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-entered
+      type: wait-until
+      condition: matches("daily-entered")
+    - id: click-dungeon
+      type: click
+      target:
+        template: daily-dungeon
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-dungeon-selecteed
+      type: wait-until
+      condition: matches("daily-dungeon-selecteed")
+    - id: click-daily-dungeon-chal
+      type: click
+      target:
+        template: daily-dungeon-chal
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-udungeon-chal-selected
+      type: wait-until
+      condition: matches("dungeon-chal")
+    - id: click-daily-mount-btn
+      type: click
+      target:
+        template: daily-mount-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-mount-selected
+      type: wait-until
+      condition: matches("daily-mount-selected")
+    - id: ocr-go-times-remain
+      type: ocr
+      output: remain_times_ocr_raw
+      confidence_output: remain_times_ocr_confidence
+      accepted_output: remain_times_ocr_accepted
+      region:
+        x: 258
+        y: 808
+        width: 170
+        height: 46
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: remain_times_ocr_raw
+      pattern: 剩余次数[:：]\s*(?P<go_remain>\d+)/(?P<go_total>\d+)
+      matched_output: remain_times_ocr_matched
+      groups:
+        go_remain:
+          output: remain_times_ocr_go_remain_text
+          default: '0'
+        go_total:
+          output: remain_times_ocr_go_total_text
+          default: '0'
+    - id: if-remain-times-ocr-matched
+      type: if
+      condition: remain_times_ocr_matched
+      then: []
+      else:
+      - id: click-go
+        type: click
+        target:
+          template: go-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-home-copy
+        type: wait-until
+        condition: matches("home")
+        timeout_seconds: 600
+        poll_interval_seconds: 5
+      - id: return
+        type: return
+        value:
+          status: success
+          outputs: {}
+    - id: if-purchase-go-times
+      type: if
+      condition: if_purchase_go_times
+      then:
+      - id: click-purchase-entry
+        type: click
+        target:
+          template: purchase-entry
+      - id: call-purchase-go-times
+        type: call-workflow
+        workflow: purchase-go-times
+        task: daily-activity-exp
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: if-remain-times-gt0
+      type: if
+      condition: int(remain_times_ocr_go_remain_text) > 0
+      then:
+      - id: click-go-btn
+        type: click
+        target:
+          template: go-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-home
+        type: wait-until
+        condition: matches("home")
+        timeout_seconds: 600
+        poll_interval_seconds: 5
+      else: []
+user_parameters:
+  if_purchase_go_times:
+    variable: if_purchase_go_times
+    label: if_purchase_go_times
+    default: true
+    required: true
+    description: 是否购买进入次数
+    choices:
+    - true
+    - false
+

@@ -1,0 +1,30 @@
+schema_version: 2
+id: scene-home-inventory-routes
+name: 主页-背包
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  inventory-return-btn:
+    file: actions/inventory-return-btn.png
+    threshold: 0.97
+    region:
+      x: 608
+      y: 1168
+      width: 88
+      height: 108
+workflows:
+  main:
+    steps:
+    - id: click-inventory-return-btn
+      type: click
+      target:
+        template: inventory-return-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("inventory-return-btn")
+    - id: wait-scene-home
+      type: wait-until
+      condition: scene_is("scene.home")

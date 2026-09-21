@@ -1,0 +1,57 @@
+schema_version: 2
+id: revive-in-place
+name: revive-in-place OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  revive_in_place_raw:
+    type: string
+    default: ''
+  revive_in_place_confidence:
+    type: float
+    default: 0.0
+  revive_in_place_accepted:
+    type: boolean
+    default: false
+  revive_in_place_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-revive-in-place
+      type: ocr
+      region:
+        x: 436
+        y: 791
+        width: 142
+        height: 37
+      output: revive_in_place_raw
+      confidence_output: revive_in_place_confidence
+      accepted_output: revive_in_place_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-revive-in-place
+      type: regex
+      input: revive_in_place_raw
+      pattern: (原地复活)
+      matched_output: revive_in_place_matched
+      groups: {}
+capture_sample:
+  text: 原地复活
+  confidence: 0.99994
+  matched: true
+  groups: {}
+

@@ -1,0 +1,24 @@
+{
+  "anchors/wedding-belss-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "wedding-belss-anchor",
+    "threshold": 0.97,
+    "region": {
+      "x": 188,
+      "y": 290,
+      "width": 335,
+      "height": 130
+    }
+  },
+  "actions/close-btn.png": {
+    "kind": "popup-template",
+    "name": "close-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 617,
+      "y": 294,
+      "width": 53,
+      "height": 60
+    }
+  }
+}

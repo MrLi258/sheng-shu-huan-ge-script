@@ -1,0 +1,64 @@
+schema_version: 2
+id: current-exp-level-up
+name: current-exp-level-up OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  current_exp_level_up_raw:
+    type: string
+    default: ''
+  current_exp_level_up_confidence:
+    type: float
+    default: 0.0
+  current_exp_level_up_accepted:
+    type: boolean
+    default: false
+  current_exp_level_up_matched:
+    type: boolean
+    default: false
+  current_exp_level_up_current_level_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-current-exp-level-up
+      type: ocr
+      region:
+        x: 123
+        y: 451
+        width: 474
+        height: 57
+      output: current_exp_level_up_raw
+      confidence_output: current_exp_level_up_confidence
+      accepted_output: current_exp_level_up_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-current-exp-level-up
+      type: regex
+      input: current_exp_level_up_raw
+      pattern: 当前经验加成[:：]\s*(?P<current_level>\d+)[%]*.*
+      matched_output: current_exp_level_up_matched
+      groups:
+        current_level:
+          output: current_exp_level_up_current_level_text
+          default: '0'
+capture_sample:
+  text: 当前经验加成： 50%,
+  confidence: 0.91008
+  matched: true
+  groups:
+    current_level: '50'
+

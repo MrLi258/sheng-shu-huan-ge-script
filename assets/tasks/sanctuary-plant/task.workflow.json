@@ -1,0 +1,21 @@
+{
+  "source_revision": "sha256:594281dd7d11e1f6727fe9f8ee94fd1819a28cb0f4af9a0bcc7389bf3aed6b4c",
+  "nodes": {
+    "wait-seed-choose-popup-copy": {},
+    "click-seed-6": {},
+    "click-seed-5": {},
+    "click-seed-4": {},
+    "click-seed-3": {},
+    "click-seed-2": {},
+    "click-seed-1": {},
+    "if-seed-7": {},
+    "if-seed-6": {},
+    "if-seed-5": {},
+    "if-seed-4": {},
+    "if-seed-3": {},
+    "if-seed-2": {},
+    "if-seed-1": {}
+  },
+  "schema_version": 1,
+  "task_id": "sanctuary-plant"
+}

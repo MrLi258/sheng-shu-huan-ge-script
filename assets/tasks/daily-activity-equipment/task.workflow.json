@@ -1,0 +1,49 @@
+{
+  "source_revision": "sha256:97cf70d79d0a133aa56dbb76e0d09d3d24bb3c4c34aa7931122e3c9adb930d63",
+  "viewport": {
+    "x": 1833.1974261204923,
+    "y": -81.83603886734033,
+    "zoom": 1.140705292711805
+  },
+  "nodes": {
+    "enter-daily": {
+      "x": -1269.1684646405624,
+      "y": -606.4455998263988,
+      "detailsCollapsed": false,
+      "structureCollapsed": false
+    },
+    "wait-daily": {
+      "x": -1243.059667945407,
+      "y": -506.37042710154304,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "extract-daily-equip-times": {
+      "x": -1167.3488769204544,
+      "y": -71.50727129406793
+    },
+    "read-daily-equip-times": {
+      "x": -1177.9411290851647,
+      "y": -176.71860351460828
+    },
+    "click-equip": {
+      "x": -1214.6828190317756,
+      "y": -425.47375135513033
+    },
+    "wait-equip-click-succ": {
+      "x": -1193.1973234591978,
+      "y": -319.1648539011195
+    },
+    "click-gointo-btn": {
+      "x": -3004.6330805385883,
+      "y": -1125.0235815275355
+    },
+    "if-remain-go-times-gt0": {
+      "detailsCollapsed": true,
+      "structureCollapsed": false
+    },
+    "wait-to-home-copy": {}
+  },
+  "schema_version": 1,
+  "task_id": "daily-activity-equipment"
+}

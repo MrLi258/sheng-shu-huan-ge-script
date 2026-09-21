@@ -1,0 +1,56 @@
+schema_version: 2
+id: elf-equip-full-notice
+name: elf-equip-full-notice OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  elf_equip_full_notice_raw:
+    type: string
+    default: ''
+  elf_equip_full_notice_confidence:
+    type: float
+    default: 0.0
+  elf_equip_full_notice_accepted:
+    type: boolean
+    default: false
+  elf_equip_full_notice_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-elf-equip-full-notice
+      type: ocr
+      region:
+        x: 185
+        y: 549
+        width: 360
+        height: 45
+      output: elf_equip_full_notice_raw
+      confidence_output: elf_equip_full_notice_confidence
+      accepted_output: elf_equip_full_notice_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-elf-equip-full-notice
+      type: regex
+      input: elf_equip_full_notice_raw
+      pattern: (您的精灵背包已满\s*，\s*请及时清理)
+      matched_output: elf_equip_full_notice_matched
+      groups: {}
+capture_sample:
+  text: 您的精灵背包已满， 请及时清理
+  confidence: 0.99974
+  matched: true
+  groups: {}

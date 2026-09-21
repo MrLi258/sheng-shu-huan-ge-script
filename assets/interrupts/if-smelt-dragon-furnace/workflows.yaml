@@ -7,7 +7,7 @@ screen:
 variables:
   if_smelt:
     type: boolean
-    default: false
+    default: true
 templates:
   ensure:
     file: actions/ensure.png
@@ -25,14 +25,14 @@ templates:
       y: 384
       width: 60
       height: 59
-  smelt-res-ensure:
-    file: actions/smelt-res-ensure.png
-    threshold: 0.93
+  draw-popup:
+    file: states/draw-popup.png
+    threshold: 0.97
     region:
-      x: 309
-      y: 812
-      width: 97
-      height: 43
+      x: 242
+      y: 377
+      width: 243
+      height: 72
 workflows:
   main:
     steps:
@@ -60,6 +60,9 @@ workflows:
       type: click
       target:
         template: ensure
+      retry:
+        max_retries: 3
+        interval_seconds: 1
     interface:
       locals: {}
   ensure-smelt:
@@ -71,23 +74,81 @@ workflows:
       retry:
         max_retries: 3
         interval_seconds: 1
+      on_error: skip-node
     - id: sleep-2
       type: sleep
-      seconds: 1
-    - id: if-match-smelt-res-ensure
+      seconds: 2
+    - id: ocr
+      type: ocr
+      output: smelt_result_ensure_btn_ocr_raw
+      confidence_output: smelt_result_ensure_btn_ocr_confidence
+      accepted_output: smelt_result_ensure_btn_ocr_accepted
+      region:
+        x: 314
+        y: 815
+        width: 87
+        height: 37
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: smelt_result_ensure_btn_ocr_raw
+      pattern: (\s*确\s*认\s*)
+      matched_output: smelt_result_ensure_btn_ocr_matched
+      groups: {}
+      retry:
+        max_retries: 8
+        interval_seconds: 1
+        until: smelt_result_ensure_btn_ocr_matched
+    - id: if
       type: if
-      condition: matches("smelt-res-ensure")
+      condition: smelt_result_ensure_btn_ocr_matched
       then:
-      - id: click-smelt-res-ensure
+      - id: click
         type: click
         target:
-          template: smelt-res-ensure
+          ocr: smelt-result-ensure-btn-ocr
+        condition: matched
         retry:
           max_retries: 3
           interval_seconds: 1
       else: []
     interface:
-      locals: {}
+      locals:
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        smelt_result_ensure_btn_ocr_raw:
+          type: string
+          default: ''
+        smelt_result_ensure_btn_ocr_confidence:
+          type: float
+          default: 0
+        smelt_result_ensure_btn_ocr_accepted:
+          type: boolean
+          default: false
+        smelt_result_ensure_btn_ocr_matched:
+          type: boolean
+          default: false
 user_parameters:
   if_smelt:
     variable: if_smelt

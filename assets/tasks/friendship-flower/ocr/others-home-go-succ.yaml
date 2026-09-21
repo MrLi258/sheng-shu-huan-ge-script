@@ -1,0 +1,56 @@
+schema_version: 2
+id: others-home-go-succ
+name: others-home-go-succ OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  others_home_go_succ_raw:
+    type: string
+    default: ''
+  others_home_go_succ_confidence:
+    type: float
+    default: 0.0
+  others_home_go_succ_accepted:
+    type: boolean
+    default: false
+  others_home_go_succ_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-others-home-go-succ
+      type: ocr
+      region:
+        x: 342
+        y: 321
+        width: 216
+        height: 48
+      output: others_home_go_succ_raw
+      confidence_output: others_home_go_succ_confidence
+      accepted_output: others_home_go_succ_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-others-home-go-succ
+      type: regex
+      input: others_home_go_succ_raw
+      pattern: (\s*房\s*间\s*)
+      matched_output: others_home_go_succ_matched
+      groups: {}
+capture_sample:
+  text: 坚强的莫杰的房间
+  confidence: 0.98233
+  matched: true
+  groups: {}

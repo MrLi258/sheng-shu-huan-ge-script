@@ -1,0 +1,63 @@
+{
+  "actions/avatar.png": {
+    "kind": "task-template",
+    "name": "头像"
+  },
+  "states/avatar-setting.png": {
+    "kind": "task-template",
+    "name": "头像设置"
+  },
+  "actions/avatar-setting-entry.png": {
+    "kind": "task-template",
+    "name": "头像设置入口"
+  },
+  "actions/setting-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "设置弹窗关闭按钮"
+  },
+  "swipes/scroll-up.yaml": {
+    "kind": "swipe",
+    "name": "scroll-up",
+    "description": ""
+  },
+  "actions/return-signin-btn.png": {
+    "kind": "task-template",
+    "name": "返回登陆按钮"
+  },
+  "actions/ui-should-checkpoint.png": {
+    "kind": "task-template",
+    "name": "界面应勾选选项"
+  },
+  "actions/should-checkpoint-in-redpoint.png": {
+    "kind": "task-template",
+    "name": "红点设置中应该全部勾选"
+  },
+  "actions/screen-lock-if-open.png": {
+    "kind": "task-template",
+    "name": "锁屏设置是否开启"
+  },
+  "states/home.png": {
+    "kind": "task-template",
+    "name": "home"
+  },
+  "actions/should-checkpoints-in-ui-sett-p1.png": {
+    "kind": "task-template",
+    "name": "界面设置中应该勾选的设置第一部分"
+  },
+  "actions/should-checkpoints-in-ui-sett-p2.png": {
+    "kind": "task-template",
+    "name": "界面设置中应该勾选的设置第二部分"
+  },
+  "actions/should-checkpoints-in-ui-sett-p3.png": {
+    "kind": "task-template",
+    "name": "界面设置中应该勾选的设置第三部分"
+  },
+  "actions/return-sign-in-popup-ensure.png": {
+    "kind": "task-template",
+    "name": "返回登陆弹窗确定按钮"
+  },
+  "states/signin-page.png": {
+    "kind": "task-template",
+    "name": "signin-page"
+  }
+}

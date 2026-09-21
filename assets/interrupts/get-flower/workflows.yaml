@@ -1,0 +1,27 @@
+schema_version: 2
+id: get-flower-popup
+name: 收到鲜花处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  return-kiss:
+    file: actions/return-kiss.png
+    threshold: 0.97
+    region:
+      x: 427
+      y: 746
+      width: 109
+      height: 50
+workflows:
+  main:
+    steps:
+    - id: click-return-kiss
+      type: click
+      target:
+        template: return-kiss
+      retry:
+        max_retries: 5
+        interval_seconds: 1
+        success_condition: not matches("return-kiss")

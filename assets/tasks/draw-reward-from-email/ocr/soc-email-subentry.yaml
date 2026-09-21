@@ -1,0 +1,56 @@
+schema_version: 2
+id: soc-email-subentry
+name: soc-email-subentry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  soc_email_subentry_raw:
+    type: string
+    default: ''
+  soc_email_subentry_confidence:
+    type: float
+    default: 0.0
+  soc_email_subentry_accepted:
+    type: boolean
+    default: false
+  soc_email_subentry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-soc-email-subentry
+      type: ocr
+      region:
+        x: 364
+        y: 1238
+        width: 63
+        height: 37
+      output: soc_email_subentry_raw
+      confidence_output: soc_email_subentry_confidence
+      accepted_output: soc_email_subentry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-soc-email-subentry
+      type: regex
+      input: soc_email_subentry_raw
+      pattern: (邮\s*件)
+      matched_output: soc_email_subentry_matched
+      groups: {}
+capture_sample:
+  text: 邮件
+  confidence: 0.99985
+  matched: true
+  groups: {}

@@ -1,0 +1,412 @@
+schema_version: 2
+id: daily-star-core
+name: 日常-星核
+screen:
+  width: 720
+  height: 1280
+variables:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  daily_dungeon_entry_raw:
+    type: string
+    default: ''
+  daily_dungeon_entry_confidence:
+    type: float
+    default: 0.0
+  daily_dungeon_entry_accepted:
+    type: boolean
+    default: false
+  daily_dungeon_entry_matched:
+    type: boolean
+    default: false
+  ocr_raw_2:
+    type: string
+    default: ''
+  ocr_confidence_2:
+    type: float
+    default: 0.0
+  ocr_accepted_2:
+    type: boolean
+    default: false
+  ocr_matched_2:
+    type: boolean
+    default: false
+  star_core_remain_times_ocr_raw:
+    type: string
+    default: ''
+  star_core_remain_times_ocr_confidence:
+    type: float
+    default: 0.0
+  star_core_remain_times_ocr_accepted:
+    type: boolean
+    default: false
+  star_core_remain_times_ocr_matched:
+    type: boolean
+    default: false
+  star_core_remain_times_ocr_remain_times_text:
+    type: string
+    default: '0'
+  star_core_remain_times_ocr_total_times_text:
+    type: string
+    default: '0'
+  ocr_raw_3:
+    type: string
+    default: ''
+  ocr_confidence_3:
+    type: float
+    default: 0.0
+  ocr_accepted_3:
+    type: boolean
+    default: false
+  ocr_matched_3:
+    type: boolean
+    default: false
+  remain_times_in_scene_ocr_raw:
+    type: string
+    default: ''
+  remain_times_in_scene_ocr_confidence:
+    type: float
+    default: 0.0
+  remain_times_in_scene_ocr_accepted:
+    type: boolean
+    default: false
+  remain_times_in_scene_ocr_matched:
+    type: boolean
+    default: false
+  remain_times_in_scene_ocr_remain_times_in_scene_text:
+    type: string
+    default: '0'
+  remain_times_in_scene_ocr_total_times_in_scene_text:
+    type: string
+    default: '0'
+  star_core_task_over_flag:
+    type: boolean
+    static: true
+    default: false
+  begin_to_dig_raw:
+    type: string
+    default: ''
+  begin_to_dig_confidence:
+    type: float
+    default: 0.0
+  begin_to_dig_accepted:
+    type: boolean
+    default: false
+  begin_to_dig_matched:
+    type: boolean
+    default: false
+templates:
+  daily-entry:
+    file: states/daily-entry.png
+    threshold: 0.97
+    region:
+      x: 633
+      y: 501
+      width: 83
+      height: 59
+  star-core-entered:
+    file: states/star-core-entered.png
+    threshold: 0.97
+    region:
+      x: 41
+      y: 0
+      width: 147
+      height: 59
+  go-btn:
+    file: actions/go-btn.png
+    threshold: 0.97
+    region:
+      x: 156
+      y: 874
+      width: 105
+      height: 69
+  begin-to-work-in-scene:
+    file: actions/begin-to-work-in-scene.png
+    threshold: 0.97
+    region:
+      x: 144
+      y: 833
+      width: 192
+      height: 45
+  dig-star-core-succ-popup:
+    file: states/dig-star-core-succ-popup.png
+    threshold: 0.97
+    region:
+      x: 306
+      y: 535
+      width: 109
+      height: 111
+  dig-star-core-succ-popup-ensure-btn:
+    file: actions/dig-star-core-succ-popup-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 296
+      y: 714
+      width: 115
+      height: 53
+  out-btn:
+    file: states/out-btn.png
+    threshold: 0.97
+    region:
+      x: 646
+      y: 322
+      width: 53
+      height: 60
+  out-popup-ensure-btn:
+    file: states/out-popup-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 443
+      y: 680
+      width: 109
+      height: 58
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: daily-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("daily-entry")
+    - id: sleep
+      type: sleep
+      seconds: 1
+    - id: click-daily-dungeon-entry
+      type: click
+      target:
+        ocr: daily-dungeon-entry
+      condition: matched
+      retry:
+        max_retries: 6
+        interval_seconds: 1
+    - id: click-dungeon-team-adv-entry
+      type: click
+      target:
+        ocr: dungeon-team-adv-entry
+      condition: matched
+      retry:
+        max_retries: 6
+        interval_seconds: 1
+    - id: click-team-adv-star-core
+      type: click
+      target:
+        ocr: team-adv-star-core
+      condition: matched
+      retry:
+        max_retries: 6
+        interval_seconds: 1
+    - id: wait-star-core-entered
+      type: wait-until
+      condition: matches("star-core-entered")
+    - id: ocr-star-remain-times
+      type: ocr
+      output: star_core_remain_times_ocr_raw
+      confidence_output: star_core_remain_times_ocr_confidence
+      accepted_output: star_core_remain_times_ocr_accepted
+      region:
+        x: 231
+        y: 795
+        width: 251
+        height: 46
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: star_core_remain_times_ocr_raw
+      pattern: 今日探宝任务[:：](?P<remain_times>\s*\d+\s*)/(?P<total_times>\s*\d+\s*)
+      matched_output: star_core_remain_times_ocr_matched
+      groups:
+        remain_times:
+          output: star_core_remain_times_ocr_remain_times_text
+          default: '0'
+        total_times:
+          output: star_core_remain_times_ocr_total_times_text
+          default: '0'
+    - id: if-remain-times-gt0
+      type: if
+      condition: int(star_core_remain_times_ocr_remain_times_text) > 0
+      then:
+      - id: click-go-btn
+        type: click
+        target:
+          template: go-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 3
+          success_condition: not matches("go-btn")
+      - id: while-2
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 150
+        body:
+        - id: click-begin-to-dig
+          type: click
+          target:
+            ocr: begin-to-dig
+          condition: matched
+          retry:
+            max_retries: 3
+            interval_seconds: 2
+          on_error: skip-node
+        - id: sleep-2
+          type: sleep
+          seconds: 7
+        - id: ocr-begin-to-dig
+          type: ocr
+          output: begin_to_dig_raw
+          confidence_output: begin_to_dig_confidence
+          accepted_output: begin_to_dig_accepted
+          region:
+            x: 149
+            y: 871
+            width: 118
+            height: 34
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: false
+              r: 255
+              g: 255
+              b: 255
+              tolerance: 25
+          on_error: skip-node
+        - id: regex-2-copy
+          type: regex
+          input: begin_to_dig_raw
+          pattern: (神\s*秘\s*人)
+          matched_output: begin_to_dig_matched
+          groups: {}
+          on_error: skip-node
+        - id: if-begin-to-dig
+          type: if
+          condition: begin_to_dig_matched
+          then: []
+          else:
+          - id: break
+            type: break
+      - id: while
+        type: while
+        max_iterations: 3
+        max_duration_seconds: 600
+        body:
+        - id: wait-dig-star-core-succ-popup
+          type: wait-until
+          condition: matches("dig-star-core-succ-popup")
+          timeout_seconds: 300
+          on_error: skip-node
+        - id: if-dig-star-core-succ-popup
+          type: if
+          condition: matches("dig-star-core-succ-popup")
+          then:
+          - id: sleep-3
+            type: sleep
+            seconds: 5
+          - id: click-dig-star-core-succ-popup-ensure-btn
+            type: click
+            target:
+              template: dig-star-core-succ-popup-ensure-btn
+            retry:
+              max_retries: 3
+              interval_seconds: 1
+              success_condition: not 
+                matches("dig-star-core-succ-popup-ensure-btn")
+            on_error: skip-node
+          - id: break-2
+            type: break
+          else: []
+        - id: ocr-remain-times-in-scene
+          type: ocr
+          output: remain_times_in_scene_ocr_raw
+          confidence_output: remain_times_in_scene_ocr_confidence
+          accepted_output: remain_times_in_scene_ocr_accepted
+          region:
+            x: 146
+            y: 871
+            width: 251
+            height: 45
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: false
+              r: 255
+              g: 255
+              b: 255
+              tolerance: 25
+          on_error: skip-node
+        - id: regex-2
+          type: regex
+          input: remain_times_in_scene_ocr_raw
+          pattern: 
+            (?P<remain_times_in_scene>\s*\d+\s*)/(?P<total_times_in_scene>\s*\d+\s*)
+          matched_output: remain_times_in_scene_ocr_matched
+          groups:
+            remain_times_in_scene:
+              output: remain_times_in_scene_ocr_remain_times_in_scene_text
+              default: '0'
+            total_times_in_scene:
+              output: remain_times_in_scene_ocr_total_times_in_scene_text
+              default: '0'
+          on_error: skip-node
+        - id: if-remain-times-in-scene-lt10
+          type: if
+          condition: remain_times_in_scene_ocr_matched and 
+            int(remain_times_in_scene_ocr_remain_times_in_scene_text) < 10
+          then:
+          - id: click-remain-times-in-scene-ocr
+            type: click
+            target:
+              ocr: remain-times-in-scene-ocr
+            condition: matched
+          else: []
+      - id: click-out-btn
+        type: click
+        target:
+          template: out-btn
+        retry:
+          max_retries: 6
+          interval_seconds: 1
+          success_condition: not matches("out-btn")
+      - id: click-out-popup-ensure-btn
+        type: click
+        target:
+          template: out-popup-ensure-btn
+        retry:
+          max_retries: 6
+          interval_seconds: 1
+          success_condition: not matches("out-popup-ensure-btn")
+      else:
+      - id: set-task-over-flag
+        type: set
+        variable: star_core_task_over_flag
+        value: 'true'

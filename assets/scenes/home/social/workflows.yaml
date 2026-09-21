@@ -1,0 +1,30 @@
+schema_version: 2
+id: scene-home-social-routes
+name: 主页-社交
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  return-btn:
+    file: actions/return-btn.png
+    threshold: 0.97
+    region:
+      x: 604
+      y: 1175
+      width: 109
+      height: 104
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 60
+        interval_seconds: 3
+    - id: sleep
+      type: sleep
+      seconds: 1
+

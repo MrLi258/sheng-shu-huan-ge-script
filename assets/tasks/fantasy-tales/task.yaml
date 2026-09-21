@@ -1,0 +1,303 @@
+schema_version: 2
+id: fantasy-tales
+name: 奇幻物语
+screen:
+  width: 720
+  height: 1280
+variables:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  leaves_count_ocr_raw:
+    type: string
+    default: ''
+  leaves_count_ocr_confidence:
+    type: float
+    default: 0.0
+  leaves_count_ocr_accepted:
+    type: boolean
+    default: false
+  leaves_count_ocr_matched:
+    type: boolean
+    default: false
+  leaves_count_ocr_leaves_count_get_text:
+    type: string
+    default: '0'
+templates:
+  over-popup:
+    file: states/over-popup.png
+    threshold: 0.97
+    region:
+      x: 252
+      y: 282
+      width: 226
+      height: 75
+  go-draw-reward-btn:
+    file: actions/go-draw-reward-btn.png
+    threshold: 0.97
+    region:
+      x: 297
+      y: 666
+      width: 131
+      height: 44
+  could-draw-chest:
+    file: actions/could-draw-chest.png
+    threshold: 0.94
+    region:
+      x: 217
+      y: 882
+      width: 435
+      height: 58
+  chest-draw-succ-popup:
+    file: states/chest-draw-succ-popup.png
+    threshold: 0.97
+    region:
+      x: 230
+      y: 390
+      width: 256
+      height: 80
+  chest-draw-succ-popup-ensure-btn:
+    file: states/chest-draw-succ-popup-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 314
+      y: 777
+      width: 88
+      height: 37
+  had-drawd-chest:
+    file: actions/had-drawd-chest.png
+    threshold: 0.97
+    region:
+      x: 217
+      y: 871
+      width: 441
+      height: 80
+  chest-draw-popup-close-btn:
+    file: actions/chest-draw-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 660
+      y: 106
+      width: 26
+      height: 36
+  fantasy-tales-entry:
+    file: states/fantasy-tales-entry.png
+    threshold: 0.97
+    region:
+      x: 292
+      y: 412
+      width: 428
+      height: 144
+  over-popup-close-btn:
+    file: actions/over-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 609
+      y: 312
+      width: 35
+      height: 34
+workflows:
+  main:
+    steps:
+    - id: wait-over-popup
+      type: wait-until
+      condition: matches("over-popup")
+      timeout_seconds: 1200
+      poll_interval_seconds: 10
+    - id: ocr-leaves-count
+      type: ocr
+      output: leaves_count_ocr_raw
+      confidence_output: leaves_count_ocr_confidence
+      accepted_output: leaves_count_ocr_accepted
+      region:
+        x: 225
+        y: 726
+        width: 270
+        height: 30
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: leaves_count_ocr_raw
+      pattern: 本次获得奇幻晶叶\s*[:：]\s*(?P<leaves_count_get>\d+)\s*
+      matched_output: leaves_count_ocr_matched
+      groups:
+        leaves_count_get:
+          output: leaves_count_ocr_leaves_count_get_text
+          default: '0'
+    - id: click-over-popup-close-btn
+      type: click
+      target:
+        template: over-popup-close-btn
+      retry:
+        max_retries: 6
+        interval_seconds: 1
+        success_condition: not matches("over-popup-close-btn")
+    - id: call-draw-chest-reward
+      type: call-workflow
+      workflow: draw-chest-reward
+      task: fantasy-tales
+      inputs: {}
+      outputs: {}
+  draw-chest-reward:
+    steps:
+    - id: click-fantasy-tales-entry
+      type: click
+      target:
+        template: fantasy-tales-entry
+      retry:
+        max_retries: 6
+        interval_seconds: 1
+        success_condition: not matches("fantasy-tales-entry")
+    - id: wait-chest-draw-popup-close-btn
+      type: wait-until
+      condition: matches("chest-draw-popup-close-btn")
+    - id: swipe-right
+      type: swipe
+      start:
+        x: 310
+        y: 906
+      end:
+        x: 571
+        y: 903
+      duration_ms: 200
+      tap_at_end: false
+      end_hold_ms: 0
+    - id: sleep
+      type: sleep
+      seconds: 3
+    - id: match-could-draw-chest
+      type: match
+      target:
+        template: could-draw-chest
+      output: match_chest_could_draw
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: if-len-chests-could-draw-gt0
+      type: if
+      condition: len(match_chest_could_draw) > 0
+      then:
+      - id: while
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 300
+        body:
+        - id: if-could-draw-chest-eist
+          type: if
+          condition: matches("could-draw-chest")
+          then:
+          - id: click-could-draw-chest
+            type: click
+            target:
+              template: could-draw-chest
+            retry:
+              max_retries: 3
+              interval_seconds: 1
+          else:
+          - id: break
+            type: break
+        - id: wait-chest-draw-succ-popup
+          type: wait-until
+          condition: matches("chest-draw-succ-popup")
+        - id: click-chest-draw-succ-popup-ensure-btn
+          type: click
+          target:
+            template: chest-draw-succ-popup-ensure-btn
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+            success_condition: not matches("chest-draw-succ-popup-ensure-btn")
+      else: []
+    - id: swipe-left
+      type: swipe
+      start:
+        x: 558
+        y: 903
+      end:
+        x: 283
+        y: 908
+      duration_ms: 200
+      tap_at_end: false
+      end_hold_ms: 0
+    - id: sleep-copy
+      type: sleep
+      seconds: 3
+    - id: match-could-draw-chest-copy
+      type: match
+      target:
+        template: could-draw-chest
+      output: match_chest_could_draw
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: if-len-chests-could-draw-gt0-copy
+      type: if
+      condition: len(match_chest_could_draw) > 0
+      then:
+      - id: while-copy
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 300
+        body:
+        - id: if-could-draw-chest-eist-copy
+          type: if
+          condition: matches("could-draw-chest")
+          then:
+          - id: click-could-draw-chest-copy
+            type: click
+            target:
+              template: could-draw-chest
+            retry:
+              max_retries: 3
+              interval_seconds: 1
+          else:
+          - id: break-copy
+            type: break
+        - id: wait-chest-draw-succ-popup-copy
+          type: wait-until
+          condition: matches("chest-draw-succ-popup")
+        - id: click-chest-draw-succ-popup-ensure-btn-copy
+          type: click
+          target:
+            template: chest-draw-succ-popup-ensure-btn
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+            success_condition: not matches("chest-draw-succ-popup-ensure-btn")
+      else: []
+    - id: click-chest-draw-popup-close-btn
+      type: click
+      target:
+        template: chest-draw-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("chest-draw-popup-close-btn")
+    - id: sleep-2
+      type: sleep
+      seconds: 1
+    interface:
+      locals:
+        match_chest_could_draw:
+          type: match-list
+          default:

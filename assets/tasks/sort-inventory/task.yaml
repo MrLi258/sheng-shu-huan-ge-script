@@ -1,0 +1,257 @@
+schema_version: 2
+id: sort-inventory
+name: 整理背包
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  inventory-entry:
+    file: actions/inventory-entry.png
+    threshold: 0.97
+    region:
+      x: 241
+      y: 1198
+      width: 58
+      height: 45
+  inventory-entered:
+    file: states/inventory-entered.png
+    threshold: 0.97
+    region:
+      x: 45
+      y: 10
+      width: 72
+      height: 42
+  sort-all-popup-close-btn:
+    file: actions/sort-all-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 614
+      y: 266
+      width: 39
+      height: 43
+  star-core-entered:
+    file: states/star-core-entered.png
+    threshold: 0.97
+    region:
+      x: 47
+      y: 7
+      width: 73
+      height: 40
+  return-btn:
+    file: states/return-btn.png
+    threshold: 0.97
+    region:
+      x: 610
+      y: 1173
+      width: 85
+      height: 106
+  star-cor-dismantle-popup:
+    file: states/star-cor-dismantle-popup.png
+    threshold: 0.97
+    region:
+      x: 74
+      y: 283
+      width: 159
+      height: 54
+  dismantle-popup-close-btn:
+    file: actions/dismantle-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 619
+      y: 271
+      width: 60
+      height: 65
+  reward-notice-popup:
+    file: states/reward-notice-popup.png
+    threshold: 0.97
+    region:
+      x: 115
+      y: 265
+      width: 497
+      height: 322
+  reward-notice-popup-ensure-btn:
+    file: actions/reward-notice-popup-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 195
+      y: 660
+      width: 327
+      height: 273
+workflows:
+  main:
+    steps:
+    - id: click-inventory-entry
+      type: click
+      target:
+        template: inventory-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: call-real-sort-inventory-process
+      type: call-workflow
+      workflow: real-sort-inventory-process
+      task: sort-inventory
+      document_kind: task
+      inputs: {}
+      outputs: {}
+  sort-star-core:
+    steps:
+    - id: ocr-star-cor-inventory-notice
+      type: ocr
+      output: star_cor_inventory_notic_raw
+      confidence_output: star_cor_inventory_notic_confidence
+      accepted_output: star_cor_inventory_notic_accepted
+      region:
+        x: 176
+        y: 548
+        width: 366
+        height: 46
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: star_cor_inventory_notic_raw
+      pattern: (\s*星\s*核\s*背\s*包\s*已\s*满\s*)
+      matched_output: star_cor_inventory_notic_matched
+      groups: {}
+    - id: if-star-cor-inventory-notic-matched
+      type: if
+      condition: star_cor_inventory_notic_matched
+      then:
+      - id: call-real-deal-process
+        type: call-workflow
+        workflow: real-star-coredeal-process
+        inputs: {}
+        outputs: {}
+        task: sort-inventory
+        document_kind: task
+      else: []
+    interface:
+      locals:
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        ocr_raw_2:
+          type: string
+          default: ''
+        ocr_confidence_2:
+          type: float
+          default: 0
+        ocr_accepted_2:
+          type: boolean
+          default: false
+        ocr_matched_2:
+          type: boolean
+          default: false
+        star_cor_inventory_notic_raw:
+          type: string
+          default: ''
+        star_cor_inventory_notic_confidence:
+          type: float
+          default: 0
+        star_cor_inventory_notic_accepted:
+          type: boolean
+          default: false
+        star_cor_inventory_notic_matched:
+          type: boolean
+          default: false
+  real-star-coredeal-process:
+    steps:
+    - id: click-go-to-sort-star-core-btn-copy
+      type: click
+      target:
+        ocr: go-to-sort-star-core-btn
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-star-core-entered-copy
+      type: wait-until
+      condition: matches("star-core-entered")
+    - id: click-star-core-dismantle-all-btn-copy
+      type: click
+      target:
+        ocr: star-core-dismantle-all-btn
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-star-cor-dismantle-popup-copy
+      type: wait-until
+      condition: matches("star-cor-dismantle-popup")
+    - id: click-star-cor-ensure-to-dismantle-btn-copy
+      type: click
+      target:
+        ocr: star-cor-ensure-to-dismantle-btn
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-return-btn-copy
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("return-btn")
+  real-sort-inventory-process:
+    steps:
+    - id: wait-inventory-entered-copy
+      type: wait-until
+      condition: matches("inventory-entered")
+    - id: click-sort-all-btn-copy
+      type: click
+      target:
+        ocr: sort-all-btn
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-sort-all-popup-copy
+      type: wait-until
+      condition: matches("sort-all-popup-close-btn")
+    - id: click-use-all-btn-copy
+      type: click
+      target:
+        ocr: use-all-btn
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep-copy
+      type: sleep
+      seconds: 1
+    - id: if-reward-notice-popup-copy
+      type: if
+      condition: matches("reward-notice-popup")
+      then:
+      - id: click-reward-notice-popup-ensure-btn-copy
+        type: click
+        target:
+          template: reward-notice-popup-ensure-btn
+        retry:
+          max_retries: 7
+          interval_seconds: 1
+          success_condition: not matches("reward-notice-popup-ensure-btn")
+      else: []

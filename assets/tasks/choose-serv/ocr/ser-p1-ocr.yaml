@@ -1,0 +1,57 @@
+schema_version: 2
+id: ser-p1-ocr
+name: ser-p1-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  ser_p1_ocr_raw:
+    type: string
+    default: ''
+  ser_p1_ocr_confidence:
+    type: float
+    default: 0.0
+  ser_p1_ocr_accepted:
+    type: boolean
+    default: false
+  ser_p1_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-ser-p1-ocr
+      type: ocr
+      region:
+        x: 326
+        y: 503
+        width: 253
+        height: 59
+      output: ser_p1_ocr_raw
+      confidence_output: ser_p1_ocr_confidence
+      accepted_output: ser_p1_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-ser-p1-ocr
+      type: regex
+      input: ser_p1_ocr_raw
+      pattern: ()
+      matched_output: ser_p1_ocr_matched
+      groups: {}
+capture_sample:
+  text: 70007服-双线70007服
+  confidence: 0.99858
+  matched: true
+  groups: {}
+

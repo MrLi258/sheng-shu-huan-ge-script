@@ -1,0 +1,1923 @@
+schema_version: 2
+id: friendship-flower
+name: 情谊之花
+screen:
+  width: 720
+  height: 1280
+variables:
+  cutie_entry_match:
+    type: match
+    default:
+  match_second_entry:
+    type: match
+    default:
+  match_match:
+    type: match
+    default:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  friendship_entry_raw:
+    type: string
+    default: ''
+  friendship_entry_confidence:
+    type: float
+    default: 0.0
+  friendship_entry_accepted:
+    type: boolean
+    default: false
+  friendship_entry_matched:
+    type: boolean
+    default: false
+  ocr_raw_2:
+    type: string
+    default: ''
+  ocr_confidence_2:
+    type: float
+    default: 0.0
+  ocr_accepted_2:
+    type: boolean
+    default: false
+  ocr_matched_2:
+    type: boolean
+    default: false
+  normal_plant_btn_raw:
+    type: string
+    default: ''
+  normal_plant_btn_confidence:
+    type: float
+    default: 0.0
+  normal_plant_btn_accepted:
+    type: boolean
+    default: false
+  normal_plant_btn_matched:
+    type: boolean
+    default: false
+  summon_entry_match:
+    type: match
+    default:
+  match_hero_entry:
+    type: match
+    default:
+templates:
+  cutie-entry:
+    file: states/cutie-entry.png
+    threshold: 0.97
+    region:
+      x: 8
+      y: 425
+      width: 192
+      height: 351
+  scend-entry:
+    file: states/scend-entry.png
+    threshold: 0.97
+    region:
+      x: 14
+      y: 429
+      width: 408
+      height: 364
+  normal-water-self-btn:
+    file: actions/normal-water-self-btn.png
+    threshold: 0.97
+    region:
+      x: 134
+      y: 669
+      width: 48
+      height: 46
+  draw-water-reward-btn:
+    file: actions/draw-water-reward-btn.png
+    threshold: 0.97
+    region:
+      x: 322
+      y: 781
+      width: 74
+      height: 30
+  invite-normal-water-btn:
+    file: actions/invite-normal-water-btn.png
+    threshold: 0.97
+    region:
+      x: 606
+      y: 427
+      width: 53
+      height: 41
+  invite-all-btn:
+    file: actions/invite-all-btn.png
+    threshold: 0.97
+    region:
+      x: 279
+      y: 901
+      width: 157
+      height: 40
+  invite-popup:
+    file: states/invite-popup.png
+    threshold: 0.97
+    region:
+      x: 79
+      y: 238
+      width: 146
+      height: 32
+  return-to-home:
+    file: actions/return-to-home.png
+    threshold: 0.97
+    region:
+      x: 601
+      y: 1093
+      width: 77
+      height: 65
+  invite-popup-close-btn:
+    file: actions/invite-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 639
+      y: 234
+      width: 37
+      height: 32
+  single-popup-close-btn:
+    file: actions/single-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 617
+      y: 390
+      width: 40
+      height: 40
+  summon-entry:
+    file: actions/summon-entry.png
+    threshold: 0.96
+    region:
+      x: 14
+      y: 433
+      width: 182
+      height: 352
+  hero-entry:
+    file: actions/hero-entry.png
+    threshold: 0.96
+    region:
+      x: 5
+      y: 420
+      width: 181
+      height: 357
+  which-one-could-help:
+    file: states/which-one-could-help.png
+    threshold: 0.99
+    region:
+      x: 463
+      y: 313
+      width: 91
+      height: 563
+  normal-center-water-btn:
+    file: actions/normal-center-water-btn.png
+    threshold: 0.97
+    region:
+      x: 184
+      y: 673
+      width: 43
+      height: 36
+  flowers-could-pick-by-helped:
+    file: actions/flowers-could-pick-by-helped.png
+    threshold: 0.97
+    region:
+      x: 95
+      y: 333
+      width: 264
+      height: 206
+  normal-flower-completed:
+    file: states/normal-flower-completed.png
+    threshold: 0.97
+    region:
+      x: 193
+      y: 529
+      width: 42
+      height: 30
+  from-others-home-return-to-self:
+    file: actions/from-others-home-return-to-self.png
+    threshold: 0.97
+    region:
+      x: 609
+      y: 320
+      width: 54
+      height: 54
+  partner-water-self-btn:
+    file: actions/partner-water-self-btn.png
+    threshold: 0.97
+    region:
+      x: 455
+      y: 671
+      width: 43
+      height: 38
+  flowers-helped-by-partner:
+    file: actions/flowers-helped-by-partner.png
+    threshold: 0.97
+    region:
+      x: 388
+      y: 369
+      width: 299
+      height: 176
+  partner-water-center-btn:
+    file: actions/partner-water-center-btn.png
+    threshold: 0.97
+    region:
+      x: 506
+      y: 671
+      width: 42
+      height: 39
+  partner-flower-completed:
+    file: actions/partner-flower-completed.png
+    threshold: 0.97
+    region:
+      x: 511
+      y: 529
+      width: 43
+      height: 33
+  login-reward-could-draw:
+    file: actions/login-reward-could-draw.png
+    threshold: 0.97
+    region:
+      x: 435
+      y: 311
+      width: 239
+      height: 466
+  reconnaissance-reward-could-draw:
+    file: actions/reconnaissance-reward-could-draw.png
+    threshold: 0.97
+    region:
+      x: 456
+      y: 311
+      width: 214
+      height: 593
+  login-reward-entered:
+    file: states/login-reward-entered.png
+    threshold: 0.97
+    region:
+      x: 116
+      y: 139
+      width: 405
+      height: 121
+  reconnaissance-entered:
+    file: states/reconnaissance-entered.png
+    threshold: 0.97
+    region:
+      x: 96
+      y: 123
+      width: 590
+      height: 86
+workflows:
+  main:
+    steps:
+    - id: match-cutie-entry
+      type: match
+      target:
+        template: cutie-entry
+      output: cutie_entry_match
+      retry:
+        max_retries: 2
+        interval_seconds: 1
+    - id: match-summon-entry
+      type: match
+      target:
+        template: summon-entry
+      output: summon_entry_match
+      retry:
+        max_retries: 2
+        interval_seconds: 1
+    - id: match-match-hero-entry
+      type: match
+      target:
+        template: hero-entry
+      output: match_hero_entry
+      retry:
+        max_retries: 2
+        interval_seconds: 1
+    - id: if-cutie-entry-match
+      type: if
+      condition: cutie_entry_match
+      then:
+      - id: click-cutie-entry
+        type: click
+        target:
+          variable: cutie_entry_match
+        candidate_validation: none
+      - id: sleep
+        type: sleep
+        seconds: 1
+      - id: call-abstract-flower-plant-and-water
+        type: call-workflow
+        workflow: abstract-flower-plant-and-water
+        task: friendship-flower
+        inputs: {}
+        outputs: {}
+      - id: click-cutie-entry-to-close-second-popup
+        type: click
+        target:
+          template: cutie-entry
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      else: []
+    - id: if-summon-entry-match
+      type: if
+      condition: summon_entry_match
+      then:
+      - id: click-summon-entry
+        type: click
+        target:
+          template: summon-entry
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep-copy
+        type: sleep
+        seconds: 1
+      - id: call-abstract-flower-plant-and-water-copy
+        type: call-workflow
+        workflow: abstract-flower-plant-and-water
+        task: friendship-flower
+        inputs: {}
+        outputs: {}
+      - id: click-summon-entry-to-close-second-popup
+        type: click
+        target:
+          template: summon-entry
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      else: []
+    - id: if-hero-entry-match
+      type: if
+      condition: match_hero_entry
+      then:
+      - id: click-hero-entry
+        type: click
+        target:
+          template: hero-entry
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep-copy-copy
+        type: sleep
+        seconds: 1
+      - id: call-abstract-flower-plant-and-water-copy-copy
+        type: call-workflow
+        workflow: abstract-flower-plant-and-water
+        task: friendship-flower
+        inputs: {}
+        outputs: {}
+      - id: click-hero-entry-to-close-second-popup
+        type: click
+        target:
+          template: hero-entry
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      else: []
+  friendship-normal-flower-plant-and-water:
+    steps:
+    - id: ocr-normal-plant-btn-copy
+      type: ocr
+      output: normal_plant_btn_raw
+      confidence_output: normal_plant_btn_confidence
+      accepted_output: normal_plant_btn_accepted
+      region:
+        x: 176
+        y: 707
+        width: 62
+        height: 32
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-2-copy
+      type: regex
+      input: normal_plant_btn_raw
+      pattern: (种植)
+      matched_output: normal_plant_btn_matched
+      groups: {}
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        until: normal_plant_btn_accepted and normal_plant_btn_matched
+    - id: if-normal-plant-btn-matched
+      type: if
+      condition: normal_plant_btn_matched
+      then:
+      - id: click-normal-plant-btn
+        type: click
+        target:
+          ocr: normal-plant-btn
+        condition: normal_plant_btn_matched
+        recheck_ocr: false
+      - id: sleep-4
+        type: sleep
+        seconds: 1
+      else: []
+    - id: ocr-normal-water-self-times-copy
+      type: ocr
+      output: normal_water_self_times_raw
+      confidence_output: normal_water_self_times_confidence
+      accepted_output: normal_water_self_times_accepted
+      region:
+        x: 166
+        y: 646
+        width: 35
+        height: 26
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-2-copy-2
+      type: regex
+      input: normal_water_self_times_raw
+      pattern: 
+        \s*(?P<normal_water_self_remain>\d)\s*/\s*(?P<normal_water_self_total>\d)
+      matched_output: normal_water_self_times_matched
+      groups:
+        normal_water_self_remain:
+          output: normal_water_self_times_normal_water_self_remain_text
+          default: '0'
+        normal_water_self_total:
+          output: normal_water_self_times_normal_water_self_total_text
+          default: '0'
+    - id: if-normal-self-remain-gt-0-copy
+      type: if
+      condition: normal_water_self_times_matched and 
+        int(normal_water_self_times_normal_water_self_remain_text) > 0
+      then:
+      - id: while-copy
+        type: while
+        max_iterations: 10
+        max_duration_seconds: 600
+        body:
+        - id: click-normal-water-self-btn-copy
+          type: click
+          target:
+            template: normal-water-self-btn
+          retry:
+            max_retries: 5
+            interval_seconds: 1
+          on_error: skip-node
+        - id: sleep-4-copy
+          type: sleep
+          seconds: 1
+        - id: click-draw-water-reward-btn-copy
+          type: click
+          target:
+            template: draw-water-reward-btn
+          retry:
+            max_retries: 20
+            interval_seconds: 1
+        - id: set-normal-self-water-remain-times-copy
+          type: set
+          variable: normal_water_self_times_normal_water_self_remain_text
+          value: 
+            string(int(normal_water_self_times_normal_water_self_remain_text) - 
+            1)
+        condition: int(normal_water_self_times_normal_water_self_remain_text) > 
+          0
+      else: []
+    - id: match-flowers-could-pick-by-helped
+      type: match
+      target:
+        template: flowers-could-pick-by-helped
+      output: match_flowers_could_pick_by_helped
+    - id: if-match-flowers-could-pick-by-helped-gt0
+      type: if
+      condition: len(match_flowers_could_pick_by_helped) > 0
+      then:
+      - id: while
+        type: while
+        max_iterations: 10
+        max_duration_seconds: 300
+        body:
+        - id: if-no-flowers-could-pick-by-helped
+          type: if
+          condition: not matches("flowers-could-pick-by-helped")
+          then:
+          - id: break-2
+            type: break
+          else: []
+        - id: click-flowers-could-pick-by-helped
+          type: click
+          target:
+            template: flowers-could-pick-by-helped
+            selection:
+              order: left-to-right
+          retry:
+            max_retries: 5
+            interval_seconds: 1
+          on_error: skip-node
+        - id: sleep-7
+          type: sleep
+          seconds: 0.5
+        - id: click-draw-water-reward-btn
+          type: click
+          target:
+            template: draw-water-reward-btn
+          retry:
+            max_retries: 20
+            interval_seconds: 1
+        - id: sleep-7-copy-2
+          type: sleep
+          seconds: 0.5
+      else: []
+    - id: if-normal-flower-completed
+      type: if
+      condition: matches("normal-flower-completed")
+      then:
+      - id: click-normal-flower-completed
+        type: click
+        target:
+          template: normal-flower-completed
+      - id: sleep-7-copy-3
+        type: sleep
+        seconds: 0.5
+      - id: click-draw-water-reward-btn-copy-2
+        type: click
+        target:
+          template: draw-water-reward-btn
+        retry:
+          max_retries: 20
+          interval_seconds: 1
+      - id: sleep-7-copy-2-copy
+        type: sleep
+        seconds: 0.5
+      else: []
+    - id: click-invite-normal-water-btn-copy
+      type: click
+      target:
+        template: invite-normal-water-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-until-copy
+      type: wait-until
+      condition: matches("invite-popup")
+    - id: if-invite-popup-copy
+      type: if
+      condition: matches("invite-popup")
+      then:
+      - id: click-invite-all-btn-copy
+        type: click
+        target:
+          template: invite-all-btn
+        retry:
+          max_retries: 1
+          interval_seconds: 1
+        on_error: skip-node
+      - id: sleep-2
+        type: sleep
+        seconds: 0.5
+      - id: click-help-guild-sub-entry
+        type: click
+        target:
+          ocr: help-guild-sub-entry
+        condition: matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: match-which-one-could-help
+        type: match
+        target:
+          template: which-one-could-help
+          selection:
+            index: 0
+            order: top-to-bottom
+        output: match_which_one_need_help
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: if-match-which-one-need-help
+        type: if
+        condition: match_which_one_need_help
+        then:
+        - id: click-match-which-one-need-help
+          type: click
+          target:
+            variable: match_which_one_need_help
+          candidate_validation: none
+        - id: sleep-3
+          type: sleep
+          seconds: 1
+        - id: ocr-others-home-go-succ
+          type: ocr
+          output: others_home_go_succ_raw
+          confidence_output: others_home_go_succ_confidence
+          accepted_output: others_home_go_succ_accepted
+          region:
+            x: 342
+            y: 321
+            width: 216
+            height: 48
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: false
+              r: 255
+              g: 255
+              b: 255
+              tolerance: 25
+        - id: regex
+          type: regex
+          input: others_home_go_succ_raw
+          pattern: (\s*房\s*间\s*)
+          matched_output: others_home_go_succ_matched
+          groups: {}
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+            until: others_home_go_succ_accepted and others_home_go_succ_matched
+        - id: if-others-home-go-succ-matched
+          type: if
+          condition: others_home_go_succ_matched
+          then:
+          - id: normal-water-center-others-times-ocr
+            type: ocr
+            output: normal_water_center_others_times_ocr_raw
+            confidence_output: normal_water_center_others_times_ocr_confidence
+            accepted_output: normal_water_center_others_times_ocr_accepted
+            region:
+              x: 217
+              y: 650
+              width: 35
+              height: 21
+            minimum_confidence: 0.8
+            preprocess:
+              grayscale: true
+              scale: 2
+              threshold: otsu
+              invert: false
+              color_filter:
+                enabled: false
+                r: 255
+                g: 255
+                b: 255
+                tolerance: 25
+          - id: regex-2-copy-2-copy
+            type: regex
+            input: normal_water_center_others_times_ocr_raw
+            pattern: 
+              \s*(?P<normal_water_center_others_remain>\d)\s*/\s*(?P<normal_water_center_others_total>\d)
+            matched_output: normal_water_center_others_times_ocr_matched
+            groups:
+              normal_water_center_others_remain:
+                output: 
+                  normal_water_center_others_times_ocr_normal_water_center_others_remain_text
+                default: '0'
+              normal_water_center_others_total:
+                output: 
+                  normal_water_center_others_times_ocr_normal_water_center_others_total_text
+                default: '0'
+          - id: if-normal-water-center-others-remain-gt-0
+            type: if
+            condition: normal_water_center_others_times_ocr_matched and 
+              int(normal_water_center_others_times_ocr_normal_water_center_others_remain_text)
+              > 0
+            then:
+            - id: while-copy-copy
+              type: while
+              max_iterations: 10
+              max_duration_seconds: 600
+              body:
+              - id: if-normal-center-water-btn-exist
+                type: if
+                condition: matches("normal-center-water-btn")
+                then:
+                - id: click-normal-center-water-btn
+                  type: click
+                  target:
+                    template: normal-center-water-btn
+                  retry:
+                    max_retries: 3
+                    interval_seconds: 1
+                  on_error: skip-node
+                else:
+                - id: break
+                  type: break
+              - id: sleep-4-copy-copy
+                type: sleep
+                seconds: 1
+              - id: click-draw-water-reward-btn-copy-copy
+                type: click
+                target:
+                  template: draw-water-reward-btn
+                retry:
+                  max_retries: 20
+                  interval_seconds: 1
+              - id: normal-water-center-others-times-ocr-copy
+                type: ocr
+                output: normal_water_center_others_times_ocr_raw
+                confidence_output: 
+                  normal_water_center_others_times_ocr_confidence
+                accepted_output: normal_water_center_others_times_ocr_accepted
+                region:
+                  x: 217
+                  y: 650
+                  width: 35
+                  height: 21
+                minimum_confidence: 0.8
+                preprocess:
+                  grayscale: true
+                  scale: 2
+                  threshold: otsu
+                  invert: false
+                  color_filter:
+                    enabled: false
+                    r: 255
+                    g: 255
+                    b: 255
+                    tolerance: 25
+              - id: regex-2-copy-2-copy-copy
+                type: regex
+                input: normal_water_center_others_times_ocr_raw
+                pattern: 
+                  \s*(?P<normal_water_center_others_remain>\d)\s*/\s*(?P<normal_water_center_others_total>\d)
+                matched_output: normal_water_center_others_times_ocr_matched
+                groups:
+                  normal_water_center_others_remain:
+                    output: 
+                      normal_water_center_others_times_ocr_normal_water_center_others_remain_text
+                    default: '0'
+                  normal_water_center_others_total:
+                    output: 
+                      normal_water_center_others_times_ocr_normal_water_center_others_total_text
+                    default: '0'
+              condition: normal_water_center_others_times_ocr_matched and int( 
+                normal_water_center_others_times_ocr_normal_water_center_others_remain_text)
+                > 0
+            else: []
+          - id: click-from-others-home-return-to-self
+            type: click
+            target:
+              template: from-others-home-return-to-self
+            retry:
+              max_retries: 3
+              interval_seconds: 1
+            on_error: skip-node
+          else: []
+        else:
+        - id: click-invite-popup-close-btn-copy
+          type: click
+          target:
+            template: invite-popup-close-btn
+          retry:
+            max_retries: 10
+            interval_seconds: 1
+            success_condition: not matches("invite-popup-close-btn")
+      else: []
+    - id: sleep-5
+      type: sleep
+      seconds: 1
+    interface:
+      locals:
+        normal_plant_btn_accepted:
+          type: boolean
+          default: false
+        normal_plant_btn_confidence:
+          type: float
+          default: 0
+        normal_plant_btn_matched:
+          type: boolean
+          default: false
+        normal_plant_btn_raw:
+          type: string
+          default: ''
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        normal_water_self_times_raw:
+          type: string
+          default: ''
+        normal_water_self_times_confidence:
+          type: float
+          default: 0
+        normal_water_self_times_accepted:
+          type: boolean
+          default: false
+        normal_water_self_times_matched:
+          type: boolean
+          default: false
+        normal_water_self_times_normal_water_self_remain_text:
+          type: string
+          default: '0'
+        normal_water_self_times_normal_water_self_total_text:
+          type: string
+          default: '0'
+        match_which_one_need_help:
+          type: match
+          default:
+        ocr_3_raw:
+          type: string
+          default: ''
+        ocr_3_confidence:
+          type: float
+          default: 0
+        ocr_3_accepted:
+          type: boolean
+          default: false
+        ocr_3_matched:
+          type: boolean
+          default: false
+        ocr_3_raw_2:
+          type: string
+          default: ''
+        ocr_3_confidence_2:
+          type: float
+          default: 0
+        ocr_3_accepted_2:
+          type: boolean
+          default: false
+        ocr_3_matched_2:
+          type: boolean
+          default: false
+        others_home_go_succ_raw:
+          type: string
+          default: ''
+        others_home_go_succ_confidence:
+          type: float
+          default: 0
+        others_home_go_succ_accepted:
+          type: boolean
+          default: false
+        others_home_go_succ_matched:
+          type: boolean
+          default: false
+        normal_water_center_others_times_ocr_raw:
+          type: string
+          default: ''
+        normal_water_center_others_times_ocr_confidence:
+          type: float
+          default: 0
+        normal_water_center_others_times_ocr_accepted:
+          type: boolean
+          default: false
+        normal_water_center_others_times_ocr_matched:
+          type: boolean
+          default: false
+        normal_water_center_others_times_ocr_normal_water_center_others_remain_text:
+          type: string
+          default: '0'
+        normal_water_center_others_times_ocr_normal_water_center_others_total_text:
+          type: string
+          default: '0'
+        match_flowers_could_pick_by_helped:
+          type: match-list
+          default:
+        for_each_match_current:
+          type: match
+          default:
+        for_each_match_index:
+          type: integer
+          default: 0
+  abstract-flower-plant-and-water:
+    steps:
+    - id: match-scend-entry-copy
+      type: match
+      target:
+        template: scend-entry
+      output: match_second_entry
+    - id: if-match-second-entry-copy
+      type: if
+      condition: match_second_entry
+      then:
+      - id: click-match-seconde-ntry-copy
+        type: click
+        target:
+          variable: match_second_entry
+        candidate_validation: none
+      - id: sleep-2-copy
+        type: sleep
+        seconds: 1
+      - id: call-draw-login-reward
+        type: call-workflow
+        workflow: draw-login-reward
+        task: friendship-flower
+        inputs: {}
+        outputs: {}
+      - id: call-draw-reconnaissance-reward
+        type: call-workflow
+        workflow: draw-reconnaissance-reward
+        task: friendship-flower
+        inputs: {}
+        outputs: {}
+      - id: ocr-friendship-entry-copy-2
+        type: ocr
+        output: friendship_entry_raw
+        confidence_output: friendship_entry_confidence
+        accepted_output: friendship_entry_accepted
+        region:
+          x: 413
+          y: 1102
+          width: 74
+          height: 69
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-copy-2
+        type: regex
+        input: friendship_entry_raw
+        pattern: (情谊)
+        matched_output: friendship_entry_matched
+        groups: {}
+      - id: if-friendship-entry-matched-copy
+        type: if
+        condition: friendship_entry_matched
+        then:
+        - id: click-copy
+          type: click
+          target:
+            ocr: friendship-entry
+          condition: friendship_entry_matched
+          recheck_ocr: false
+        - id: sleep-3-copy
+          type: sleep
+          seconds: 1
+        - id: call-friendship-normal-flower-plant-and-water-copy
+          type: call-workflow
+          workflow: friendship-normal-flower-plant-and-water
+          task: friendship-flower
+          inputs: {}
+          outputs: {}
+        - id: sleep-7-copy
+          type: sleep
+          seconds: 1
+        - id: call-friendship-partner-flower-plant-and-water-copy
+          type: call-workflow
+          workflow: abstract-friendship-partner-flower-plant-and-water
+          task: friendship-flower
+          inputs: {}
+          outputs: {}
+        else: []
+      else: []
+    - id: ocr-friendship-entry-copy-copy
+      type: ocr
+      output: friendship_entry_raw
+      confidence_output: friendship_entry_confidence
+      accepted_output: friendship_entry_accepted
+      region:
+        x: 413
+        y: 1102
+        width: 74
+        height: 69
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-copy-copy
+      type: regex
+      input: friendship_entry_raw
+      pattern: (情谊)
+      matched_output: friendship_entry_matched
+      groups: {}
+    - id: if-copy
+      type: if
+      condition: friendship_entry_matched
+      then:
+      - id: click-return-to-home-copy
+        type: click
+        target:
+          template: return-to-home
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      else: []
+    interface:
+      locals:
+        friendship_entry_accepted:
+          type: boolean
+          default: false
+        friendship_entry_confidence:
+          type: float
+          default: 0
+        friendship_entry_matched:
+          type: boolean
+          default: false
+        friendship_entry_raw:
+          type: string
+          default: ''
+        match_second_entry:
+          type: match
+          default:
+  abstract-friendship-partner-flower-plant-and-water:
+    steps:
+    - id: ocr-partner-plant-btn
+      type: ocr
+      output: partner_plant_btn_raw
+      confidence_output: partner_plant_btn_confidence
+      accepted_output: partner_plant_btn_accepted
+      region:
+        x: 502
+        y: 709
+        width: 56
+        height: 30
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-2
+      type: regex
+      input: partner_plant_btn_raw
+      pattern: (种植)
+      matched_output: partner_plant_btn_matched
+      groups: {}
+    - id: if-ocr-partner-plant-btn
+      type: if
+      condition: partner_plant_btn_matched
+      then:
+      - id: click-partner-plant-btn
+        type: click
+        target:
+          ocr: partner-plant-btn
+        condition: partner_plant_btn_matched
+        recheck_ocr: false
+      - id: sleep-6
+        type: sleep
+        seconds: 1
+      - id: ocr-single-popup-notice
+        type: ocr
+        output: single_popup_notice_raw
+        confidence_output: single_popup_notice_confidence
+        accepted_output: single_popup_notice_accepted
+        region:
+          x: 138
+          y: 524
+          width: 450
+          height: 92
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-3
+        type: regex
+        input: single_popup_notice_raw
+        pattern: (孤单一人)
+        matched_output: single_popup_notice_matched
+        groups: {}
+      - id: if-single-popup-notice-matched
+        type: if
+        condition: single_popup_notice_matched
+        then:
+        - id: click-single-popup-close-btn
+          type: click
+          target:
+            template: single-popup-close-btn
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        - id: return
+          type: return
+          value:
+            status: success
+            outputs: {}
+        else:
+        - id: call-detail-partner-flower-plant-and-water
+          type: call-workflow
+          workflow: detail-partner-flower-plant-and-water
+          task: friendship-flower
+          inputs: {}
+          outputs: {}
+      else:
+      - id: call-detail-partner-flower-plant-and-water-copy
+        type: call-workflow
+        workflow: detail-partner-flower-plant-and-water
+        task: friendship-flower
+        inputs: {}
+        outputs: {}
+    interface:
+      locals:
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        partner_plant_btn_raw:
+          type: string
+          default: ''
+        partner_plant_btn_confidence:
+          type: float
+          default: 0
+        partner_plant_btn_accepted:
+          type: boolean
+          default: false
+        partner_plant_btn_matched:
+          type: boolean
+          default: false
+        ocr_2_raw:
+          type: string
+          default: ''
+        ocr_2_confidence:
+          type: float
+          default: 0
+        ocr_2_accepted:
+          type: boolean
+          default: false
+        ocr_2_matched:
+          type: boolean
+          default: false
+        single_popup_notice_raw:
+          type: string
+          default: ''
+        single_popup_notice_confidence:
+          type: float
+          default: 0
+        single_popup_notice_accepted:
+          type: boolean
+          default: false
+        single_popup_notice_matched:
+          type: boolean
+          default: false
+  detail-partner-flower-plant-and-water:
+    steps:
+    - id: ocr-partner-water-self-remain-times-ocr
+      type: ocr
+      output: partner_water_self_remain_times_ocr_raw
+      confidence_output: partner_water_self_remain_times_ocr_confidence
+      accepted_output: partner_water_self_remain_times_ocr_accepted
+      region:
+        x: 485
+        y: 648
+        width: 40
+        height: 23
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-4
+      type: regex
+      input: partner_water_self_remain_times_ocr_raw
+      pattern: 
+        \s*(?P<partner_water_self_remain>\d)\s*/\s*(?P<partner_water_self_total>\d)
+      matched_output: partner_water_self_remain_times_ocr_matched
+      groups:
+        partner_water_self_remain:
+          output: 
+            partner_water_self_remain_times_ocr_partner_water_self_remain_text
+          default: '0'
+        partner_water_self_total:
+          output: 
+            partner_water_self_remain_times_ocr_partner_water_self_total_text
+          default: '0'
+    - id: if-partner-self-remain-gt-0
+      type: if
+      condition: 
+        int(partner_water_self_remain_times_ocr_partner_water_self_remain_text) 
+        > 0
+      then:
+      - id: while-copy-copy-2
+        type: while
+        max_iterations: 10
+        max_duration_seconds: 600
+        body:
+        - id: click-partner-water-self-btn
+          type: click
+          target:
+            template: partner-water-self-btn
+          retry:
+            max_retries: 5
+            interval_seconds: 1
+          on_error: skip-node
+        - id: sleep-4-copy-copy-2
+          type: sleep
+          seconds: 1
+        - id: click-draw-water-reward-btn-copy-copy-2
+          type: click
+          target:
+            template: draw-water-reward-btn
+          retry:
+            max_retries: 20
+            interval_seconds: 1
+        - id: set-normal-self-water-remain-times-copy-copy-2
+          type: set
+          variable: 
+            partner_water_self_remain_times_ocr_partner_water_self_remain_text
+          value: 
+            string(int(partner_water_self_remain_times_ocr_partner_water_self_remain_text)
+            - 1)
+        condition: 
+          int(partner_water_self_remain_times_ocr_partner_water_self_remain_text)
+          > 0
+      else: []
+    - id: match-flowers-helped-by-partner
+      type: match
+      target:
+        template: flowers-helped-by-partner
+      output: match_flowers_helped_by_partner
+    - id: if-match-flowers-could-pick-by-helped-gt0-copy
+      type: if
+      condition: len(match_flowers_helped_by_partner) > 0
+      then:
+      - id: while-copy-2
+        type: while
+        max_iterations: 10
+        max_duration_seconds: 300
+        body:
+        - id: if-no-flowers-helped-by-partner
+          type: if
+          condition: not matches("flowers-helped-by-partner")
+          then:
+          - id: break-2-copy
+            type: break
+          else: []
+        - id: click-flowers-helped-by-partner
+          type: click
+          target:
+            template: flowers-helped-by-partner
+            selection:
+              order: left-to-right
+          retry:
+            max_retries: 5
+            interval_seconds: 1
+          on_error: skip-node
+        - id: sleep-7-copy-4
+          type: sleep
+          seconds: 0.5
+        - id: click-draw-water-reward-btn-copy-3
+          type: click
+          target:
+            template: draw-water-reward-btn
+          retry:
+            max_retries: 20
+            interval_seconds: 1
+        - id: sleep-7-copy-2-copy-2
+          type: sleep
+          seconds: 0.5
+      else: []
+    - id: if-partner-flower-completed
+      type: if
+      condition: matches("partner-flower-completed")
+      then:
+      - id: click-partner-flower-completed
+        type: click
+        target:
+          template: partner-flower-completed
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep-7-copy-3-copy
+        type: sleep
+        seconds: 0.5
+      - id: click-draw-water-reward-btn-copy-2-copy
+        type: click
+        target:
+          template: draw-water-reward-btn
+        retry:
+          max_retries: 20
+          interval_seconds: 1
+      - id: sleep-7-copy-2-copy-copy
+        type: sleep
+        seconds: 0.5
+      else: []
+    - id: click-invite-normal-water-btn-copy-copy
+      type: click
+      target:
+        template: invite-normal-water-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-until-copy-copy
+      type: wait-until
+      condition: matches("invite-popup")
+    - id: if-invite-popup-copy-copy
+      type: if
+      condition: matches("invite-popup")
+      then:
+      - id: click-invite-all-btn-copy-copy
+        type: click
+        target:
+          template: invite-all-btn
+        retry:
+          max_retries: 1
+          interval_seconds: 1
+        on_error: skip-node
+      - id: sleep-2-copy-2
+        type: sleep
+        seconds: 0.5
+      - id: click-help-guild-sub-entry-copy
+        type: click
+        target:
+          ocr: help-guild-sub-entry
+        condition: matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: match-which-one-could-help-copy
+        type: match
+        target:
+          template: which-one-could-help
+          selection:
+            index: 0
+            order: top-to-bottom
+        output: match_which_one_need_help
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: if-match-which-one-need-help-copy
+        type: if
+        condition: match_which_one_need_help
+        then:
+        - id: click-match-which-one-need-help-copy
+          type: click
+          target:
+            variable: match_which_one_need_help
+          candidate_validation: none
+        - id: sleep-3-copy-2
+          type: sleep
+          seconds: 1
+        - id: ocr-others-home-go-succ-copy
+          type: ocr
+          output: others_home_go_succ_raw
+          confidence_output: others_home_go_succ_confidence
+          accepted_output: others_home_go_succ_accepted
+          region:
+            x: 342
+            y: 321
+            width: 216
+            height: 48
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: false
+              r: 255
+              g: 255
+              b: 255
+              tolerance: 25
+        - id: regex-copy
+          type: regex
+          input: others_home_go_succ_raw
+          pattern: (\s*房\s*间\s*)
+          matched_output: others_home_go_succ_matched
+          groups: {}
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+            until: others_home_go_succ_accepted and others_home_go_succ_matched
+        - id: if-others-home-go-succ-matched-copy
+          type: if
+          condition: others_home_go_succ_matched
+          then:
+          - id: ocr-partner-water-others-remain-ocr
+            type: ocr
+            output: partner_water_others_remain_ocr_raw
+            confidence_output: partner_water_others_remain_ocr_confidence
+            accepted_output: partner_water_others_remain_ocr_accepted
+            region:
+              x: 530
+              y: 646
+              width: 53
+              height: 28
+            minimum_confidence: 0.8
+            preprocess:
+              grayscale: true
+              scale: 2
+              threshold: otsu
+              invert: false
+              color_filter:
+                enabled: false
+                r: 255
+                g: 255
+                b: 255
+                tolerance: 25
+          - id: regex-5
+            type: regex
+            input: partner_water_others_remain_ocr_raw
+            pattern: 
+              \s*(?P<partner_water_others_remain>\d)\s*/\s*(?P<partner_water_others_total>\d)
+            matched_output: partner_water_others_remain_ocr_matched
+            groups:
+              partner_water_others_remain:
+                output: 
+                  partner_water_others_remain_ocr_partner_water_others_remain_text
+                default: '0'
+              partner_water_others_total:
+                output: 
+                  partner_water_others_remain_ocr_partner_water_others_total_text
+                default: '0'
+          - id: if-partner-water-center-others-remain-gt-0
+            type: if
+            condition: partner_water_others_remain_ocr_matched and 
+              int(partner_water_others_remain_ocr_partner_water_others_remain_text)
+              > 0
+            then:
+            - id: while-copy-copy-copy
+              type: while
+              max_iterations: 10
+              max_duration_seconds: 600
+              body:
+              - id: if-partner-water-center-btn-exist
+                type: if
+                condition: matches("partner-water-center-btn")
+                then:
+                - id: click-partner-water-center-btn
+                  type: click
+                  target:
+                    template: partner-water-center-btn
+                  retry:
+                    max_retries: 3
+                    interval_seconds: 1
+                  on_error: skip-node
+                else:
+                - id: break-copy
+                  type: break
+              - id: sleep-4-copy-copy-copy
+                type: sleep
+                seconds: 1
+              - id: click-draw-water-reward-btn-copy-copy-copy
+                type: click
+                target:
+                  template: draw-water-reward-btn
+                retry:
+                  max_retries: 20
+                  interval_seconds: 1
+              - id: ocr-partner-water-others-remain-ocr-copy
+                type: ocr
+                output: partner_water_others_remain_ocr_raw
+                confidence_output: partner_water_others_remain_ocr_confidence
+                accepted_output: partner_water_others_remain_ocr_accepted
+                region:
+                  x: 530
+                  y: 646
+                  width: 53
+                  height: 28
+                minimum_confidence: 0.8
+                preprocess:
+                  grayscale: true
+                  scale: 2
+                  threshold: otsu
+                  invert: false
+                  color_filter:
+                    enabled: false
+                    r: 255
+                    g: 255
+                    b: 255
+                    tolerance: 25
+              - id: regex-5-copy
+                type: regex
+                input: partner_water_others_remain_ocr_raw
+                pattern: 
+                  \s*(?P<partner_water_others_remain>\d)\s*/\s*(?P<partner_water_others_total>\d)
+                matched_output: partner_water_others_remain_ocr_matched
+                groups:
+                  partner_water_others_remain:
+                    output: 
+                      partner_water_others_remain_ocr_partner_water_others_remain_text
+                    default: '0'
+                  partner_water_others_total:
+                    output: 
+                      partner_water_others_remain_ocr_partner_water_others_total_text
+                    default: '0'
+              condition: partner_water_others_remain_ocr_matched and 
+                int(partner_water_others_remain_ocr_partner_water_others_remain_text)
+                > 0
+            else: []
+          - id: click-from-others-home-return-to-self-copy
+            type: click
+            target:
+              template: from-others-home-return-to-self
+            retry:
+              max_retries: 3
+              interval_seconds: 1
+            on_error: skip-node
+          else: []
+        else:
+        - id: click-invite-popup-close-btn-copy-copy
+          type: click
+          target:
+            template: invite-popup-close-btn
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+      else: []
+    - id: sleep-5-copy
+      type: sleep
+      seconds: 1
+    interface:
+      locals:
+        match_flowers_could_pick_by_helped:
+          type: match-list
+          default:
+        match_which_one_need_help:
+          type: match
+          default:
+        normal_plant_btn_accepted:
+          type: boolean
+          default: false
+        normal_plant_btn_confidence:
+          type: float
+          default: 0
+        normal_plant_btn_matched:
+          type: boolean
+          default: false
+        normal_plant_btn_raw:
+          type: string
+          default: ''
+        normal_water_center_others_times_ocr_accepted:
+          type: boolean
+          default: false
+        normal_water_center_others_times_ocr_confidence:
+          type: float
+          default: 0
+        normal_water_center_others_times_ocr_matched:
+          type: boolean
+          default: false
+        normal_water_center_others_times_ocr_normal_water_center_others_remain_text:
+          type: string
+          default: '0'
+        normal_water_center_others_times_ocr_normal_water_center_others_total_text:
+          type: string
+          default: '0'
+        normal_water_center_others_times_ocr_raw:
+          type: string
+          default: ''
+        normal_water_self_times_accepted:
+          type: boolean
+          default: false
+        normal_water_self_times_confidence:
+          type: float
+          default: 0
+        normal_water_self_times_matched:
+          type: boolean
+          default: false
+        normal_water_self_times_normal_water_self_remain_text:
+          type: string
+          default: '0'
+        normal_water_self_times_normal_water_self_total_text:
+          type: string
+          default: '0'
+        normal_water_self_times_raw:
+          type: string
+          default: ''
+        others_home_go_succ_accepted:
+          type: boolean
+          default: false
+        others_home_go_succ_confidence:
+          type: float
+          default: 0
+        others_home_go_succ_matched:
+          type: boolean
+          default: false
+        others_home_go_succ_raw:
+          type: string
+          default: ''
+        partner_water_self_remain_times_ocr_raw:
+          type: string
+          default: ''
+        partner_water_self_remain_times_ocr_confidence:
+          type: float
+          default: 0
+        partner_water_self_remain_times_ocr_accepted:
+          type: boolean
+          default: false
+        partner_water_self_remain_times_ocr_matched:
+          type: boolean
+          default: false
+        partner_water_self_remain_times_ocr_partner_water_self_remain_text:
+          type: string
+          default: '0'
+        partner_water_self_remain_times_ocr_partner_water_self_total_text:
+          type: string
+          default: '0'
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        match_flowers_helped_by_partner:
+          type: match-list
+          default:
+        ocr_raw_2:
+          type: string
+          default: ''
+        ocr_confidence_2:
+          type: float
+          default: 0
+        ocr_accepted_2:
+          type: boolean
+          default: false
+        ocr_matched_2:
+          type: boolean
+          default: false
+        partner_water_others_remain_ocr_raw:
+          type: string
+          default: ''
+        partner_water_others_remain_ocr_confidence:
+          type: float
+          default: 0
+        partner_water_others_remain_ocr_accepted:
+          type: boolean
+          default: false
+        partner_water_others_remain_ocr_matched:
+          type: boolean
+          default: false
+        partner_water_others_remain_ocr_partner_water_others_remain_text:
+          type: string
+          default: '0'
+        partner_water_others_remain_ocr_partner_water_others_total_text:
+          type: string
+          default: '0'
+  draw-login-reward:
+    steps:
+    - id: ocr-login-reward-entry
+      type: ocr
+      output: login_reward_entry_raw
+      confidence_output: login_reward_entry_confidence
+      accepted_output: login_reward_entry_accepted
+      region:
+        x: 59
+        y: 1095
+        width: 63
+        height: 78
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-6
+      type: regex
+      input: login_reward_entry_raw
+      pattern: (\s*每\s*日\s*登\s*录\s*)
+      matched_output: login_reward_entry_matched
+      groups: {}
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        until: login_reward_entry_matched
+    - id: if-login-reward-entry-matched
+      type: if
+      condition: login_reward_entry_matched
+      then:
+      - id: click-login-reward-entry
+        type: click
+        target:
+          ocr: login-reward-entry
+        condition: matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-login-reward-entered
+        type: wait-until
+        condition: matches("login-reward-entered")
+      - id: match-login-reward-could-draw
+        type: match
+        target:
+          template: login-reward-could-draw
+        output: match_login_rewards_could_draw
+      - id: if-login-rewards-count-gt0
+        type: if
+        condition: len(match_login_rewards_could_draw) > 0
+        then:
+        - id: while-2
+          type: while
+          max_iterations: 20
+          max_duration_seconds: 200
+          body:
+          - id: if-login-reward-could-draw
+            type: if
+            condition: matches("login-reward-could-draw")
+            then:
+            - id: click-login-reward-could-draw
+              type: click
+              target:
+                template: login-reward-could-draw
+                selection:
+                  order: top-to-bottom
+              retry:
+                max_retries: 3
+                interval_seconds: 1
+            else:
+            - id: break-3
+              type: break
+          - id: sleep-8-copy
+            type: sleep
+            seconds: 1
+        else: []
+      else: []
+    interface:
+      locals:
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        login_reward_entry_raw:
+          type: string
+          default: ''
+        login_reward_entry_confidence:
+          type: float
+          default: 0
+        login_reward_entry_accepted:
+          type: boolean
+          default: false
+        login_reward_entry_matched:
+          type: boolean
+          default: false
+        match_login_rewards_could_draw:
+          type: match-list
+          default:
+  draw-reconnaissance-reward:
+    steps:
+    - id: ocr-reconnaissance-reward-entry
+      type: ocr
+      output: reconnaissance_reward_entry_raw
+      confidence_output: reconnaissance_reward_entry_confidence
+      accepted_output: reconnaissance_reward_entry_accepted
+      region:
+        x: 177
+        y: 1103
+        width: 67
+        height: 65
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-7
+      type: regex
+      input: reconnaissance_reward_entry_raw
+      pattern: '(\s*侦\s*查\s*) '
+      matched_output: reconnaissance_reward_entry_matched
+      groups: {}
+    - id: if-reconnaissance-reward-entry-matched
+      type: if
+      condition: reconnaissance_reward_entry_matched
+      then:
+      - id: click-reconnaissance-reward-entry
+        type: click
+        target:
+          ocr: reconnaissance-reward-entry
+        condition: matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-reconnaissance-entered
+        type: wait-until
+        condition: matches("reconnaissance-entered")
+      - id: match-reconnaissance-reward-could-draw
+        type: match
+        target:
+          template: reconnaissance-reward-could-draw
+        output: match_reconnaissance_rewards_could_draw
+      - id: if-reconnaissance-rewards-count-gt0-copy
+        type: if
+        condition: len(match_reconnaissance_rewards_could_draw) > 0
+        then:
+        - id: while-2-copy
+          type: while
+          max_iterations: 20
+          max_duration_seconds: 200
+          body:
+          - id: if-reconnaissance-reward-could-draw-copy
+            type: if
+            condition: matches("reconnaissance-reward-could-draw")
+            then:
+            - id: click-reconnaissance-reward-could-draw-copy
+              type: click
+              target:
+                template: reconnaissance-reward-could-draw
+                selection:
+                  order: top-to-bottom
+              retry:
+                max_retries: 3
+                interval_seconds: 1
+            else:
+            - id: break-3-copy
+              type: break
+          - id: sleep-8-copy-copy
+            type: sleep
+            seconds: 1
+        else: []
+      else: []
+    interface:
+      locals:
+        match_login_rewards_could_draw:
+          type: match-list
+          default:
+        reconnaissance_reward_entry_raw:
+          type: string
+          default: ''
+        reconnaissance_reward_entry_confidence:
+          type: float
+          default: 0
+        reconnaissance_reward_entry_accepted:
+          type: boolean
+          default: false
+        reconnaissance_reward_entry_matched:
+          type: boolean
+          default: false
+        match_reconnaissance_rewards_could_draw:
+          type: match-list
+          default:

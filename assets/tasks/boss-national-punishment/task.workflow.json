@@ -1,0 +1,141 @@
+{
+  "source_revision": "sha256:c1508828445522b04ac216ae83905e0be427cab2412017ba08a2fb1c17ce9994",
+  "schema_version": 1,
+  "task_id": "boss-national-punishment",
+  "nodes": {
+    "ocr-purchase-times": {
+      "ocr_recipe": "goddess-times-ocr"
+    },
+    "ocr-stamina": {
+      "ocr_recipe": "stamina-ocr"
+    },
+    "ocr-punishment-slot0-refresh": {
+      "ocr_recipe": "refresh-time-slot0"
+    },
+    "regex-3": {},
+    "if-slot0-refreshed": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "swipe": {
+      "swipe_source": {
+        "file": "swipes/boss-left-swip.yaml",
+        "version": "645ec23bb73ef7131a8ba0b714aa1adc622563ee5a69e7eb9a2b4471a74f1254"
+      }
+    },
+    "swipe-up-slot-in-scene": {
+      "swipe_source": {
+        "file": "swipes/slots-scroll-up-in-scene.yaml",
+        "version": "193afeeebf1331825fc61a0c4a781bafdc431d48921d624ce62365dbec4af49d"
+      }
+    },
+    "click-punishment-boss-copy": {},
+    "click-gointo-copy": {},
+    "wait-gointo-succ-copy": {},
+    "swipe-up-slot-in-scene-copy": {
+      "swipe_source": {
+        "file": "swipes/slots-scroll-up-in-scene.yaml",
+        "version": "193afeeebf1331825fc61a0c4a781bafdc431d48921d624ce62365dbec4af49d"
+      }
+    },
+    "while-copy": {},
+    "sleep-for-punish-over-copy": {},
+    "regex-4-copy": {},
+    "break-copy": {},
+    "click-go-out-copy": {},
+    "regex-slot-1": {},
+    "if-slot1-refreshed": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-slot1-refresh-time-in-scene-copy": {
+      "ocr_recipe": "slot1-refresh-time-in-scene"
+    },
+    "ocr-slot0-refresh-time-in-scene": {
+      "ocr_recipe": "slot0-refresh-time-in-scene"
+    },
+    "if-slot1-over-copy": {},
+    "wait-popup-copy": {},
+    "click-ensure-copy": {},
+    "click-punishment-boss-copy-copy": {},
+    "click-gointo-copy-copy": {},
+    "wait-gointo-succ-copy-copy": {},
+    "while-copy-copy": {},
+    "sleep-for-punish-over-copy-copy": {},
+    "swipe-up-slot-in-scene-copy-copy": {
+      "swipe_source": {
+        "file": "swipes/slots-scroll-up-in-scene.yaml",
+        "version": "193afeeebf1331825fc61a0c4a781bafdc431d48921d624ce62365dbec4af49d"
+      }
+    },
+    "regex-4-copy-copy": {},
+    "break-copy-copy": {},
+    "click-go-out-copy-copy": {},
+    "wait-popup-copy-copy": {},
+    "click-ensure-copy-copy": {},
+    "return-2-copy": {},
+    "ocr-punishment-slot2-refresh": {
+      "ocr_recipe": "refresh-time-slot2"
+    },
+    "regex-slot-2": {},
+    "if-slot2-refreshed": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-slot2-refresh-time-in-scene": {
+      "ocr_recipe": "slot2-refresh-time-in-scene"
+    },
+    "if-slot2-over-copy-copy": {},
+    "ocr-punishment-slot1-refresh": {
+      "ocr_recipe": "refresh-time-slot1"
+    },
+    "click-punishment-boss-copy-copy-copy": {},
+    "click-gointo-copy-copy-copy": {},
+    "wait-gointo-succ-copy-copy-copy": {},
+    "while-copy-copy-copy": {},
+    "sleep-for-punish-over-copy-copy-copy": {},
+    "swipe-up-slot-in-scene-copy-copy-copy": {
+      "swipe_source": {
+        "file": "swipes/slots-scroll-up-in-scene.yaml",
+        "version": "193afeeebf1331825fc61a0c4a781bafdc431d48921d624ce62365dbec4af49d"
+      }
+    },
+    "ocr-slot2-refresh-time-in-scene-copy": {
+      "ocr_recipe": "slot3-refresh-time-in-scene"
+    },
+    "regex-4-copy-copy-copy": {},
+    "if-slot2-over-copy-copy-copy": {},
+    "break-copy-copy-copy": {},
+    "click-go-out-copy-copy-copy": {},
+    "wait-popup-copy-copy-copy": {},
+    "click-ensure-copy-copy-copy": {},
+    "return-2-copy-copy": {},
+    "ocr-punishment-slot3-refresh-copy": {
+      "ocr_recipe": "refresh-time-slot3"
+    },
+    "regex-slot-3": {},
+    "if-slot3-refreshed": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "if-purchase-popup-close-btn-copy": {
+      "structureCollapsed": true
+    },
+    "click-purchase-popup-close-btn-copy": {},
+    "if-purchase-popup-close-btn-copy-2": {
+      "structureCollapsed": true
+    },
+    "click-purchase-popup-close-btn-copy-2": {},
+    "if-purchase-popup-close-btn-copy-2-copy": {
+      "structureCollapsed": true
+    },
+    "click-purchase-popup-close-btn-copy-2-copy": {},
+    "if-purchase-popup-close-btn": {
+      "structureCollapsed": true
+    },
+    "ocr-purchase-times-copy": {
+      "ocr_recipe": "goddess-times-ocr"
+    },
+    "regex-2-copy": {}
+  }
+}

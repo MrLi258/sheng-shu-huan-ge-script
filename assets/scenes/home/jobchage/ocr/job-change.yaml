@@ -1,0 +1,56 @@
+schema_version: 2
+id: job-change
+name: job-change OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  job_change_raw:
+    type: string
+    default: ''
+  job_change_confidence:
+    type: float
+    default: 0.0
+  job_change_accepted:
+    type: boolean
+    default: false
+  job_change_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-job-change
+      type: ocr
+      region:
+        x: 37
+        y: 1241
+        width: 72
+        height: 28
+      output: job_change_raw
+      confidence_output: job_change_confidence
+      accepted_output: job_change_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-job-change
+      type: regex
+      input: job_change_raw
+      pattern: (转职)
+      matched_output: job_change_matched
+      groups: {}
+capture_sample:
+  text: 转职
+  confidence: 0.99983
+  matched: true
+  groups: {}

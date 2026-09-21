@@ -1,0 +1,13 @@
+schema_version: 2
+id: inventory-full-notice
+name: 背包满了前去整理
+anchors:
+- ocr: inventory-full-notice
+  condition: accepted and matched
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 1
+timeout_seconds: 60
+max_depth: 8
+priority: 1000

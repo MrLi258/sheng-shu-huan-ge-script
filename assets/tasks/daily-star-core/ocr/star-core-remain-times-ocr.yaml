@@ -1,0 +1,70 @@
+schema_version: 2
+id: star-core-remain-times-ocr
+name: star-core-remain-times-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  star_core_remain_times_ocr_raw:
+    type: string
+    default: ''
+  star_core_remain_times_ocr_confidence:
+    type: float
+    default: 0.0
+  star_core_remain_times_ocr_accepted:
+    type: boolean
+    default: false
+  star_core_remain_times_ocr_matched:
+    type: boolean
+    default: false
+  star_core_remain_times_ocr_remain_times_text:
+    type: string
+    default: '0'
+  star_core_remain_times_ocr_total_times_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-star-core-remain-times-ocr
+      type: ocr
+      region:
+        x: 231
+        y: 795
+        width: 251
+        height: 46
+      output: star_core_remain_times_ocr_raw
+      confidence_output: star_core_remain_times_ocr_confidence
+      accepted_output: star_core_remain_times_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-star-core-remain-times-ocr
+      type: regex
+      input: star_core_remain_times_ocr_raw
+      pattern: 今日探宝任务[:：](?P<remain_times>\s*\d+\s*)/(?P<total_times>\s*\d+\s*)
+      matched_output: star_core_remain_times_ocr_matched
+      groups:
+        remain_times:
+          output: star_core_remain_times_ocr_remain_times_text
+          default: '0'
+        total_times:
+          output: star_core_remain_times_ocr_total_times_text
+          default: '0'
+capture_sample:
+  text: 今日探宝任务： 0/10
+  confidence: 0.99984
+  matched: true
+  groups:
+    remain_times: ' 0'
+    total_times: '10'

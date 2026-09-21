@@ -1,0 +1,568 @@
+schema_version: 2
+id: daily-activity-exp
+name: 日常活动-经验本
+screen:
+  width: 720
+  height: 1280
+completion_metric: {variable: 
+    daily_activity_dungeon_adventure_exp_times_recognize_remain_text, label: 
+    剩余次数, cast: integer, operator: lte}
+variables:
+  if_purchase_exp_up: {type: boolean, default: true}
+  purchase_exp_up_level: {type: integer, default: 3}
+  daily_activity_dungeon_adventure_exp_times_recognize_raw:
+    type: string
+    default: ''
+  daily_activity_dungeon_adventure_exp_times_recognize_confidence:
+    type: float
+    default: 0.0
+  daily_activity_dungeon_adventure_exp_times_recognize_accepted:
+    type: boolean
+    default: false
+  daily_activity_dungeon_adventure_exp_times_recognize_matched:
+    type: boolean
+    default: false
+  daily_activity_dungeon_adventure_exp_times_recognize_remain_text:
+    type: string
+    default: '1'
+    static: true
+  daily_activity_dungeon_adventure_exp_times_recognize_total_text:
+    type: string
+    default: '0'
+  if_purchase_go_times:
+    type: boolean
+    default: true
+  current_exp_level_up_raw:
+    type: string
+    default: ''
+  current_exp_level_up_confidence:
+    type: float
+    default: 0.0
+  current_exp_level_up_accepted:
+    type: boolean
+    default: false
+  current_exp_level_up_matched:
+    type: boolean
+    default: false
+  current_exp_level_up_current_level_text:
+    type: string
+    default: '0'
+templates:
+  daily-activity-entry:
+    file: action/daily-activity-entry.png
+    threshold: 0.86
+    region:
+      x: 616
+      y: 508
+      width: 104
+      height: 47
+  daily-activity-page-entered:
+    file: states/daily-activity-page-entered.png
+    threshold: 0.97
+    region:
+      x: 446
+      y: 1182
+      width: 111
+      height: 91
+  daily-activity-dungeon-entry:
+    file: action/daily-activity-dungeon-entry.png
+    threshold: 0.86
+    region:
+      x: 147
+      y: 1194
+      width: 63
+      height: 76
+  daily-activity-dungeon-entered:
+    file: states/daily-activity-dungeon-entered.png
+    threshold: 0.86
+    region:
+      x: 214
+      y: 1116
+      width: 294
+      height: 44
+  daily-activity-dungeon-adventure:
+    file: action/daily-activity-dungeon-adventure.png
+    threshold: 0.8
+    region:
+      x: 236
+      y: 1118
+      width: 107
+      height: 31
+  daily-activity-dungeon-adventure-enterd:
+    file: states/daily-activity-dungeon-adventure-enterd.png
+    threshold: 0.86
+    region:
+      x: 74
+      y: 1002
+      width: 574
+      height: 86
+  daily-activity-dungeon-adventure-exp-entry:
+    file: action/daily-activity-dungeon-adventure-exp-entry.png
+    threshold: 0.86
+    region:
+      x: 77
+      y: 1005
+      width: 88
+      height: 81
+  daily-activity-dungeon-adventure-exp-entered:
+    file: states/daily-activity-dungeon-adventure-exp-entered.png
+    threshold: 0.86
+    region:
+      x: 7
+      y: 4
+      width: 177
+      height: 47
+  daily-activity-dungeon-adventure-exp-purchase-count-button:
+    file: states/daily-activity-dungeon-adventure-exp-purchase-count-button.png
+    threshold: 0.86
+    region:
+      x: 421
+      y: 798
+      width: 36
+      height: 35
+  daily-activity-dungeon-adventure-exp-purchase-count-popup:
+    file: states/daily-activity-dungeon-adventure-exp-purchase-count-popup.png
+    threshold: 0.86
+    region:
+      x: 263
+      y: 374
+      width: 188
+      height: 44
+  daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button:
+    file: 
+      action/daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button.png
+    threshold: 0.86
+    region:
+      x: 404
+      y: 705
+      width: 173
+      height: 51
+  daily-activity-dungeon-adventure-exp-purchase-count-popup-close-button:
+    file: 
+      action/daily-activity-dungeon-adventure-exp-purchase-count-popup-close-button.png
+    threshold: 0.86
+    region:
+      x: 603
+      y: 333
+      width: 64
+      height: 62
+  daily-activity-dungeon-adventure-exp-gointo:
+    file: action/daily-activity-dungeon-adventure-exp-gointo.png
+    threshold: 0.86
+    region:
+      x: 254
+      y: 886
+      width: 214
+      height: 55
+  exp-triple-purchase:
+    file: action/exp-triple-purchase.png
+    threshold: 0.86
+    region:
+      x: 110
+      y: 504
+      width: 498
+      height: 74
+  exp-double-purchase:
+    file: action/exp-double-purchase.png
+    threshold: 0.86
+    region:
+      x: 357
+      y: 557
+      width: 301
+      height: 205
+  daily-activity-dungeon-adventure-exp-gointo-finish:
+    file: states/daily-activity-dungeon-adventure-exp-gointo-finish.png
+    threshold: 0.86
+    region:
+      x: 173
+      y: 512
+      width: 42
+      height: 326
+  exp-one-point-five-purchase:
+    file: action/exp-one-point-five-purchase.png
+    threshold: 0.86
+    region:
+      x: 438
+      y: 757
+      width: 139
+      height: 44
+  batch-use-popup:
+    file: states/batch-use-popup.png
+    threshold: 0.97
+    region:
+      x: 274
+      y: 372
+      width: 180
+      height: 40
+  batch-use-popup-close-btn:
+    file: actions/batch-use-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 615
+      y: 340
+      width: 45
+      height: 40
+  batch-use-popup-ensure:
+    file: actions/batch-use-popup-ensure.png
+    threshold: 0.97
+    region:
+      x: 436
+      y: 731
+      width: 101
+      height: 41
+  level-up-popup-close-btn:
+    file: actions/level-up-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 609
+      y: 363
+      width: 45
+      height: 45
+  home:
+    file: states/home.png
+    threshold: 0.97
+    region:
+      x: 25
+      y: 1047
+      width: 86
+      height: 28
+workflows:
+  main:
+    steps:
+    - {id: enter-daily, type: click, target: {template: daily-activity-entry}}
+    - {id: wait-daily, type: wait-until, condition: 
+        matches("daily-activity-page-entered"), timeout_seconds: 10}
+    - {id: enter-dungeon, type: click, target: {template: 
+          daily-activity-dungeon-entry}}
+    - {id: wait-dungeon, type: wait-until, condition: 
+        matches("daily-activity-dungeon-entered"), timeout_seconds: 10}
+    - {id: enter-adventure, type: click, target: {template: 
+          daily-activity-dungeon-adventure}}
+    - {id: wait-adventure, type: wait-until, condition: 
+        matches("daily-activity-dungeon-adventure-enterd"), timeout_seconds: 10}
+    - {id: enter-adventure-exp, type: click, target: {template: 
+          daily-activity-dungeon-adventure-exp-entry}}
+    - {id: wait-adventure-exp, type: wait-until, condition: 
+        matches("daily-activity-dungeon-adventure-exp-entered"), timeout_seconds: 
+        10}
+    - id: if-purchase-go-times
+      type: if
+      condition: if_purchase_go_times
+      then:
+      - id: click-purchase-entry
+        type: click
+        target:
+          template: daily-activity-dungeon-adventure-exp-purchase-count-button
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: call-purchase-go-times
+        type: call-workflow
+        workflow: purchase-go-times
+        task: daily-activity-exp
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: read-daily-activity-dungeon-adventure-exp-times-recognize
+      type: ocr
+      region:
+        x: 247
+        y: 799
+        width: 163
+        height: 30
+      output: daily_activity_dungeon_adventure_exp_times_recognize_raw
+      confidence_output: 
+        daily_activity_dungeon_adventure_exp_times_recognize_confidence
+      accepted_output: 
+        daily_activity_dungeon_adventure_exp_times_recognize_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-daily-activity-dungeon-adventure-exp-times-recognize
+      type: regex
+      input: daily_activity_dungeon_adventure_exp_times_recognize_raw
+      pattern: 剩余次数：\s*(?P<remain>\d+)/(?P<total>\d+)
+      matched_output: 
+        daily_activity_dungeon_adventure_exp_times_recognize_matched
+      groups:
+        remain:
+          output: 
+            daily_activity_dungeon_adventure_exp_times_recognize_remain_text
+          default: '0'
+        total:
+          output: 
+            daily_activity_dungeon_adventure_exp_times_recognize_total_text
+          default: '0'
+    - id: if-go-times-gt0
+      type: if
+      condition: 
+        int(daily_activity_dungeon_adventure_exp_times_recognize_remain_text) > 
+        0
+      then:
+      - id: call-go-and-purchase-level-up
+        type: call-workflow
+        workflow: go-and-purchase-level-up
+        task: daily-activity-exp
+        inputs:
+          if_purchase_exp_up: if_purchase_exp_up
+          purchase_exp_up_level: purchase_exp_up_level
+        outputs: {}
+      - id: wait-exp-dungeon-over
+        type: wait-until
+        condition: matches("home")
+        timeout_seconds: 600
+      else: []
+    - {id: done, type: return, value: {status: completed}}
+
+
+  purchase-go-times:
+    steps:
+    - id: wait-purchase-popup
+      type: wait-until
+      condition: 
+        matches("daily-activity-dungeon-adventure-exp-purchase-count-popup")
+    - id: ocr-purchase-times-remain
+      type: ocr
+      output: daily_activity_dungeon_adventure_exp_could_purchase_count_raw
+      confidence_output: 
+        daily_activity_dungeon_adventure_exp_could_purchase_count_confidence
+      accepted_output: 
+        daily_activity_dungeon_adventure_exp_could_purchase_count_accepted
+      region:
+        x: 277
+        y: 593
+        width: 183
+        height: 32
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: false
+        scale: 2
+        threshold: otsu
+        invert: true
+    - id: regex
+      type: regex
+      input: daily_activity_dungeon_adventure_exp_could_purchase_count_raw
+      pattern: 
+        今日可购买\s*(?P<could_purchase_remain>\d+)/(?P<could_purchase_total>\d+)
+      matched_output: 
+        daily_activity_dungeon_adventure_exp_could_purchase_count_matched
+      groups:
+        could_purchase_remain:
+          output: 
+            daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text
+          default: '0'
+        could_purchase_total:
+          output: 
+            daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_total_text
+          default: '0'
+    - id: while-purchase-times-remain-gt0
+      type: while
+      max_iterations: 10
+      max_duration_seconds: 50
+      body:
+      - id: click-purchase-ensure
+        type: click
+        target:
+          template: 
+            daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: set-purchase-times-remain
+        type: set
+        variable: 
+          daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text
+        value: 
+          string(int(daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text)
+          - 1)
+      condition: 
+        int(daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text)
+        > 0
+    - id: wait-popup-still
+      type: wait-until
+      condition: 
+        matches("daily-activity-dungeon-adventure-exp-purchase-count-popup")
+    - id: click-purchase-popup-close-btn
+      type: click
+      target:
+        template: 
+          daily-activity-dungeon-adventure-exp-purchase-count-popup-close-button
+    - id: sleep-2
+      type: sleep
+      seconds: 1
+    interface:
+      locals:
+        daily_activity_dungeon_adventure_exp_could_purchase_count_raw:
+          type: string
+          default: ''
+        daily_activity_dungeon_adventure_exp_could_purchase_count_confidence:
+          type: float
+          default: 0
+        daily_activity_dungeon_adventure_exp_could_purchase_count_accepted:
+          type: boolean
+          default: false
+        daily_activity_dungeon_adventure_exp_could_purchase_count_matched:
+          type: boolean
+          default: false
+        daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text:
+          type: string
+          default: '0'
+        daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_total_text:
+          type: string
+          default: '0'
+  go-and-purchase-level-up:
+    steps:
+    - id: click-daily-activity-dungeon-adventure-exp-gointo-copy
+      type: click
+      target:
+        template: daily-activity-dungeon-adventure-exp-gointo
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-activity-dungeon-adventure-exp-gointo-finish-copy
+      type: wait-until
+      condition: matches("daily-activity-dungeon-adventure-exp-gointo-finish")
+      timeout_seconds: 20
+    - id: decide-purchase-exp-up-copy
+      type: if
+      condition: if_purchase_exp_up
+      then:
+      - id: ocr-current-exp-level-up-copy
+        type: ocr
+        output: current_exp_level_up_raw
+        confidence_output: current_exp_level_up_confidence
+        accepted_output: current_exp_level_up_accepted
+        region:
+          x: 123
+          y: 451
+          width: 474
+          height: 57
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-2-copy
+        type: regex
+        input: current_exp_level_up_raw
+        pattern: 当前经验加成[:：]\s*(?P<current_level>\d+)[%]*.*
+        matched_output: current_exp_level_up_matched
+        groups:
+          current_level:
+            output: current_exp_level_up_current_level_text
+            default: '0'
+      - id: if-haven-purchased-level-up-copy
+        type: if
+        condition: int(current_exp_level_up_current_level_text) != 0
+        then: []
+        else:
+        - id: if-purchase-triple-exp-up-copy
+          type: if
+          condition: purchase_exp_up_level == 1
+          then:
+          - id: click-exp-triple-purchase-copy
+            type: click
+            target:
+              template: exp-triple-purchase
+            retry:
+              max_retries: 3
+              interval_seconds: 1
+          else:
+          - id: if-purchase-double-exp-up-copy
+            type: if
+            condition: purchase_exp_up_level == 2
+            then:
+            - id: click-exp-double-purchase-copy
+              type: click
+              target:
+                template: exp-double-purchase
+              retry:
+                max_retries: 3
+                interval_seconds: 1
+            else:
+            - id: click-exp-one-point-five-purchase-copy
+              type: click
+              target:
+                template: exp-one-point-five-purchase
+              retry:
+                max_retries: 3
+                interval_seconds: 1
+            - id: sleep-copy
+              type: sleep
+              seconds: 1
+            - id: if-enter-batch-use-popup-copy
+              type: if
+              condition: matches("batch-use-popup")
+              then:
+              - id: swipe-copy
+                type: swipe
+                start:
+                  x: 522
+                  y: 657
+                end:
+                  x: 209
+                  y: 655
+                duration_ms: 200
+                tap_at_end: false
+                end_hold_ms: 0
+              - id: click-batch-use-popup-ensure-copy
+                type: click
+                target:
+                  template: batch-use-popup-ensure
+                retry:
+                  max_retries: 3
+                  interval_seconds: 1
+              else: []
+    interface:
+      locals:
+        current_exp_level_up_accepted:
+          type: boolean
+          default: false
+        current_exp_level_up_confidence:
+          type: float
+          default: 0
+        current_exp_level_up_current_level_text:
+          type: string
+          default: '0'
+        current_exp_level_up_matched:
+          type: boolean
+          default: false
+        current_exp_level_up_raw:
+          type: string
+          default: ''
+      inputs:
+        if_purchase_exp_up:
+          type: boolean
+          default: false
+        purchase_exp_up_level:
+          type: integer
+          default: 3
+user_parameters:
+  purchase_exp_up_level:
+    variable: purchase_exp_up_level
+    label: purchase_exp_up_level
+    default: 3
+    description: 1、2、3
+    choices:
+    - 1
+    - 2
+    - 3
+  if_purchase_go_times:
+    variable: if_purchase_go_times
+    label: if_purchase_go_times
+    default: true
+    required: true
+    description: 是否购买挑战次数
+    choices:
+    - true
+    - false

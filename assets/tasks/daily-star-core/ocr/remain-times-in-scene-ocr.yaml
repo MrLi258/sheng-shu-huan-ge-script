@@ -1,0 +1,70 @@
+schema_version: 2
+id: remain-times-in-scene-ocr
+name: remain-times-in-scene-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  remain_times_in_scene_ocr_raw:
+    type: string
+    default: ''
+  remain_times_in_scene_ocr_confidence:
+    type: float
+    default: 0.0
+  remain_times_in_scene_ocr_accepted:
+    type: boolean
+    default: false
+  remain_times_in_scene_ocr_matched:
+    type: boolean
+    default: false
+  remain_times_in_scene_ocr_remain_times_in_scene_text:
+    type: string
+    default: '0'
+  remain_times_in_scene_ocr_total_times_in_scene_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-remain-times-in-scene-ocr
+      type: ocr
+      region:
+        x: 146
+        y: 871
+        width: 251
+        height: 45
+      output: remain_times_in_scene_ocr_raw
+      confidence_output: remain_times_in_scene_ocr_confidence
+      accepted_output: remain_times_in_scene_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-remain-times-in-scene-ocr
+      type: regex
+      input: remain_times_in_scene_ocr_raw
+      pattern: (?P<remain_times_in_scene>\s*\d+\s*)/(?P<total_times_in_scene>\s*\d+\s*)
+      matched_output: remain_times_in_scene_ocr_matched
+      groups:
+        remain_times_in_scene:
+          output: remain_times_in_scene_ocr_remain_times_in_scene_text
+          default: '0'
+        total_times_in_scene:
+          output: remain_times_in_scene_ocr_total_times_in_scene_text
+          default: '0'
+capture_sample:
+  text: 在塔内挖掘宝藏 1/10】
+  confidence: 0.96963
+  matched: true
+  groups:
+    remain_times_in_scene: ' 1'
+    total_times_in_scene: '10'

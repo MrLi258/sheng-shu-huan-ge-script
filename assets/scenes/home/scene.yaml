@@ -1,0 +1,21 @@
+schema_version: 2
+id: scene.home
+name: 游戏主页
+parent: null
+anchors:
+- file: anchors/home-anchor.png
+  threshold: 0.91
+  region:
+    x: 10
+    y: 1047
+    width: 118
+    height: 30
+- file: anchors/home-mission.png
+  threshold: 0.93
+  region:
+    x: 320
+    y: 984
+    width: 78
+    height: 47
+anchor_mode: all
+

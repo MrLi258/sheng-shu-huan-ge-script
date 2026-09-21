@@ -1,0 +1,1732 @@
+schema_version: 2
+id: boss-cross-nation-boss-elf
+name: 魔王-跨国-精灵
+screen:
+  width: 720
+  height: 1280
+completion_metric: {variable: elf_boss_ocr_boss_remain_text, label: 剩余次数, cast: 
+    integer, operator: lte}
+variables:
+  elf_crystal_ocr_raw:
+    type: string
+    default: ''
+  elf_crystal_ocr_confidence:
+    type: float
+    default: 0.0
+  elf_crystal_ocr_accepted:
+    type: boolean
+    default: false
+  elf_crystal_ocr_matched:
+    type: boolean
+    default: false
+  elf_crystal_ocr_crystal_remain_text:
+    type: string
+    default: '0'
+  elf_crystal_ocr_crystal_total_text:
+    type: string
+    default: '0'
+  ocr_2_raw:
+    type: string
+    default: ''
+  ocr_2_confidence:
+    type: float
+    default: 0.0
+  ocr_2_accepted:
+    type: boolean
+    default: false
+  ocr_2_matched:
+    type: boolean
+    default: false
+  if_puchase_go_times:
+    type: boolean
+    default: false
+  elf_boss_ocr_raw:
+    type: string
+    default: ''
+  elf_boss_ocr_confidence:
+    type: float
+    default: 0.0
+  elf_boss_ocr_accepted:
+    type: boolean
+    default: false
+  elf_boss_ocr_matched:
+    type: boolean
+    default: false
+  elf_boss_ocr_boss_remain_text:
+    type: string
+    static: true
+    default: '1'
+  elf_boss_ocr_boss_total_text:
+    type: string
+    default: '0'
+  if_go_slot0:
+    type: boolean
+    default: true
+  if_go_slot1:
+    type: boolean
+    default: true
+  if_go_slot2:
+    type: boolean
+    default: true
+  ocr_2_raw_2:
+    type: string
+    default: ''
+  ocr_2_confidence_2:
+    type: float
+    default: 0.0
+  ocr_2_accepted_2:
+    type: boolean
+    default: false
+  ocr_2_matched_2:
+    type: boolean
+    default: false
+  ocr_2_raw_3:
+    type: string
+    default: ''
+  ocr_2_confidence_3:
+    type: float
+    default: 0.0
+  ocr_2_accepted_3:
+    type: boolean
+    default: false
+  ocr_2_matched_3:
+    type: boolean
+    default: false
+  boss_slot0_refreshed_ocr_raw:
+    type: string
+    default: ''
+  boss_slot0_refreshed_ocr_confidence:
+    type: float
+    default: 0.0
+  boss_slot0_refreshed_ocr_accepted:
+    type: boolean
+    default: false
+  boss_slot0_refreshed_ocr_matched:
+    type: boolean
+    default: false
+  boss_slot1_refreshed_ocr_raw:
+    type: string
+    default: ''
+  boss_slot1_refreshed_ocr_confidence:
+    type: float
+    default: 0.0
+  boss_slot1_refreshed_ocr_accepted:
+    type: boolean
+    default: false
+  boss_slot1_refreshed_ocr_matched:
+    type: boolean
+    default: false
+  boss_slot2_refreshed_ocr_raw:
+    type: string
+    default: ''
+  boss_slot2_refreshed_ocr_confidence:
+    type: float
+    default: 0.0
+  boss_slot2_refreshed_ocr_accepted:
+    type: boolean
+    default: false
+  boss_slot2_refreshed_ocr_matched:
+    type: boolean
+    default: false
+templates:
+  boss-entry:
+    file: actions/boss-entry.png
+    threshold: 0.9
+    region:
+      x: 634
+      y: 581
+      width: 84
+      height: 40
+  boss-entered:
+    file: states/boss-entered.png
+    threshold: 0.97
+    region:
+      x: 457
+      y: 1183
+      width: 108
+      height: 88
+  boss-crs-nat:
+    file: actions/boss-crs-nat.png
+    threshold: 0.97
+    region:
+      x: 242
+      y: 1197
+      width: 100
+      height: 75
+  boss-crs-nat-selected:
+    file: states/boss-crs-nat-selected.png
+    threshold: 0.97
+    region:
+      x: 148
+      y: 1045
+      width: 421
+      height: 107
+  boss-crs-nat-elf:
+    file: actions/boss-crs-nat-elf.png
+    threshold: 0.97
+    region:
+      x: 377
+      y: 1047
+      width: 189
+      height: 103
+  boss-crs-nat-elf-selected:
+    file: states/boss-crs-nat-elf-selected.png
+    threshold: 0.97
+    region:
+      x: 52
+      y: 6
+      width: 138
+      height: 46
+  go-btn:
+    file: states/go-btn.png
+    threshold: 0.97
+    region:
+      x: 268
+      y: 944
+      width: 174
+      height: 47
+  ready-boss:
+    file: states/ready-boss.png
+    threshold: 0.9
+    region:
+      x: 91
+      y: 92
+      width: 124
+      height: 409
+  crystal1:
+    file: actions/crystal1.png
+    threshold: 0.82
+    region:
+      x: 9
+      y: 668
+      width: 102
+      height: 84
+  crystal1-ing:
+    file: states/crystal1-ing.png
+    threshold: 0.9
+    region:
+      x: 511
+      y: 549
+      width: 54
+      height: 52
+  gointo-comfirmed:
+    file: states/gointo-comfirmed.png
+    threshold: 0.97
+    region:
+      x: 569
+      y: 594
+      width: 151
+      height: 220
+  crystal1-over:
+    file: states/crystal1-over.png
+    threshold: 0.78
+    region:
+      x: 26
+      y: 717
+      width: 73
+      height: 33
+  crystal2:
+    file: actions/crystal2.png
+    threshold: 0.83
+    region:
+      x: 107
+      y: 661
+      width: 97
+      height: 88
+  crystal3:
+    file: actions/crystal3.png
+    threshold: 0.85
+    region:
+      x: 202
+      y: 672
+      width: 101
+      height: 74
+  goout-btn:
+    file: actions/goout-btn.png
+    threshold: 0.9
+    region:
+      x: 642
+      y: 317
+      width: 67
+      height: 76
+  goout-popup:
+    file: states/goout-popup.png
+    threshold: 0.95
+    region:
+      x: 209
+      y: 550
+      width: 294
+      height: 42
+  goout-ensure:
+    file: actions/goout-ensure.png
+    threshold: 0.92
+    region:
+      x: 418
+      y: 686
+      width: 149
+      height: 49
+  crystal-go-draw-btn:
+    file: actions/crystal-go-draw-btn.png
+    threshold: 0.98
+    region:
+      x: 282
+      y: 950
+      width: 148
+      height: 40
+  crystal-enry:
+    file: states/crystal-enry.png
+    threshold: 0.97
+    region:
+      x: 108
+      y: 78
+      width: 102
+      height: 34
+  go-out-popup:
+    file: states/go-out-popup.png
+    threshold: 0.97
+    region:
+      x: 212
+      y: 550
+      width: 283
+      height: 35
+  go-out-ensure-btn:
+    file: actions/go-out-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 423
+      y: 689
+      width: 146
+      height: 41
+  boss-go-times-purchase-entry:
+    file: actions/boss-go-times-purchase-entry.png
+    threshold: 0.86
+    region:
+      x: 472
+      y: 883
+      width: 41
+      height: 31
+  boss-times-purchase-popop:
+    file: states/boss-times-purchase-popop.png
+    threshold: 0.97
+    region:
+      x: 270
+      y: 376
+      width: 185
+      height: 42
+  boss-times-purchase-ensure-btn:
+    file: actions/boss-times-purchase-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 422
+      y: 709
+      width: 147
+      height: 43
+  boss-times-purchase-popup-close-btn:
+    file: actions/boss-times-purchase-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 615
+      y: 341
+      width: 43
+      height: 45
+  boss-refreshed-check:
+    file: actions/boss-refreshed-check.png
+    threshold: 0.97
+    region:
+      x: 100
+      y: 102
+      width: 96
+      height: 405
+  boss-gointo-btn:
+    file: actions/boss-gointo-btn.png
+    threshold: 0.97
+    region:
+      x: 282
+      y: 942
+      width: 149
+      height: 50
+workflows:
+  main:
+    steps:
+    - id: click-bs-ent
+      type: click
+      target:
+        template: boss-entry
+      retry:
+        max_retries: 10
+        interval_seconds: 3
+    - id: wait-bs-entered
+      type: wait-until
+      condition: matches("boss-entered")
+    - id: click-crs-nat
+      type: click
+      target:
+        ocr: crs-boss-btn-ocr
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-cra-nat-selected
+      type: wait-until
+      condition: matches("boss-crs-nat-selected")
+    - id: click-elf
+      type: click
+      target:
+        template: boss-crs-nat-elf
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-elf-selected
+      type: wait-until
+      condition: matches("boss-crs-nat-elf-selected")
+    - id: ocr-crystal
+      type: ocr
+      output: elf_crystal_ocr_raw
+      confidence_output: elf_crystal_ocr_confidence
+      accepted_output: elf_crystal_ocr_accepted
+      region:
+        x: 18
+        y: 882
+        width: 223
+        height: 31
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-crystal
+      type: regex
+      input: elf_crystal_ocr_raw
+      pattern: 水晶次数[:：]\s*(?P<crystal_remain>\d+)/(?P<crystal_total>\d+)
+      matched_output: elf_crystal_ocr_matched
+      groups:
+        crystal_remain:
+          output: elf_crystal_ocr_crystal_remain_text
+          default: '0'
+        crystal_total:
+          output: elf_crystal_ocr_crystal_total_text
+          default: '0'
+    - id: if-crystal-ocr-matched
+      type: if
+      condition: elf_crystal_ocr_matched
+      then:
+      - id: if-crystal-remain-gt0
+        type: if
+        condition: int(elf_crystal_ocr_crystal_remain_text) > 0
+        then:
+        - id: swipe-boss-down
+          type: swipe
+          start:
+            x: 88
+            y: 109
+          end:
+            x: 91
+            y: 470
+          duration_ms: 200
+          tap_at_end: false
+          end_hold_ms: 0
+        - id: sleep-2
+          type: sleep
+          seconds: 1
+        - id: wait-crystal-entry
+          type: wait-until
+          condition: matches("crystal-enry")
+        - id: click-crystal-entry
+          type: click
+          target:
+            template: crystal-enry
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        - id: wait-go-draw-btn
+          type: wait-until
+          condition: matches("crystal-go-draw-btn")
+        - id: click-crystal-go
+          type: click
+          target:
+            template: crystal-go-draw-btn
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        - id: wait-gointo
+          type: wait-until
+          condition: matches("gointo-comfirmed")
+        - id: call-draw-crystal1
+          type: call-workflow
+          workflow: draw-crystal1
+          task: boss-cross-nation-boss-elf
+          inputs: {}
+          outputs: {}
+        - id: call-draw-crystal2
+          type: call-workflow
+          workflow: draw-crystal2
+          task: boss-cross-nation-boss-elf
+          inputs: {}
+          outputs: {}
+        - id: call-draw-crystal3
+          type: call-workflow
+          workflow: draw-crystal3
+          task: boss-cross-nation-boss-elf
+          inputs: {}
+          outputs: {}
+        - id: click-go-out
+          type: click
+          target:
+            template: goout-btn
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        - id: wait-go-out-popup
+          type: wait-until
+          condition: matches("goout-popup")
+        - id: click-go-out-ensure
+          type: click
+          target:
+            template: goout-ensure
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        else: []
+      else: []
+    - id: if-purchase-go-times
+      type: if
+      condition: if_puchase_go_times
+      then:
+      - id: call-go-times-purchase
+        type: call-workflow
+        workflow: boss-purchase-go-times
+        task: boss-cross-nation-boss-elf
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: sleep-6
+      type: sleep
+      seconds: 1
+    - id: ocr-go-times-remain
+      type: ocr
+      output: elf_boss_ocr_raw
+      confidence_output: elf_boss_ocr_confidence
+      accepted_output: elf_boss_ocr_accepted
+      region:
+        x: 273
+        y: 871
+        width: 187
+        height: 55
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-4
+      type: regex
+      input: elf_boss_ocr_raw
+      pattern: 魔王次数[:：]\s*(?P<boss_remain>\d+)/(?P<boss_total>\d+)
+      matched_output: elf_boss_ocr_matched
+      groups:
+        boss_remain:
+          output: elf_boss_ocr_boss_remain_text
+          default: '0'
+        boss_total:
+          output: elf_boss_ocr_boss_total_text
+          default: '0'
+    - id: if-go-times-remain-gt0
+      type: if
+      condition: int(elf_boss_ocr_boss_remain_text) > 0
+      then:
+      - id: swipe-scroll-up
+        type: swipe
+        start:
+          x: 66
+          y: 487
+        end:
+          x: 67
+          y: 124
+        duration_ms: 200
+        tap_at_end: false
+        end_hold_ms: 0
+      - id: sleep-7
+        type: sleep
+        seconds: 1
+      - id: ocr-slot0-could-go
+        type: ocr
+        output: boss_slot0_refreshed_ocr_raw
+        confidence_output: boss_slot0_refreshed_ocr_confidence
+        accepted_output: boss_slot0_refreshed_ocr_accepted
+        region:
+          x: 115
+          y: 467
+          width: 72
+          height: 24
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-6
+        type: regex
+        input: boss_slot0_refreshed_ocr_raw
+        pattern: (已刷新)
+        matched_output: boss_slot0_refreshed_ocr_matched
+        groups: {}
+      - id: if-slot0-could-go
+        type: if
+        condition: boss_slot0_refreshed_ocr_matched
+        then:
+        - id: click-slot0
+          type: click
+          target:
+            ocr: boss-slot0-refreshed-ocr
+          condition: boss_slot0_refreshed_ocr_matched
+          recheck_ocr: false
+        - id: call-go-slot0
+          type: call-workflow
+          workflow: go-slot0
+          task: boss-cross-nation-boss-elf
+          inputs: {}
+          outputs: {}
+        - id: sleep-5
+          type: sleep
+          seconds: 1
+        - id: return
+          type: return
+          value:
+            status: success
+            outputs: {}
+        else: []
+      - id: ocr-slot1-could-go
+        type: ocr
+        output: boss_slot1_refreshed_ocr_raw
+        confidence_output: boss_slot1_refreshed_ocr_confidence
+        accepted_output: boss_slot1_refreshed_ocr_accepted
+        region:
+          x: 113
+          y: 347
+          width: 76
+          height: 28
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-6-copy
+        type: regex
+        input: boss_slot1_refreshed_ocr_raw
+        pattern: (已刷新)
+        matched_output: boss_slot1_refreshed_ocr_matched
+        groups: {}
+      - id: if-slot1-could-go-copy
+        type: if
+        condition: boss_slot1_refreshed_ocr_matched
+        then:
+        - id: click-slot1
+          type: click
+          target:
+            ocr: boss-slot1-refreshed-ocr
+          condition: boss_slot1_refreshed_ocr_matched
+          recheck_ocr: false
+        - id: call-go-slot1
+          type: call-workflow
+          workflow: go-slot1
+          task: boss-cross-nation-boss-elf
+          inputs: {}
+          outputs: {}
+        - id: sleep-5-copy
+          type: sleep
+          seconds: 1
+        - id: return-copy
+          type: return
+          value:
+            status: success
+            outputs: {}
+        else: []
+      - id: ocr-slot2-could-go-copy
+        type: ocr
+        output: boss_slot2_refreshed_ocr_raw
+        confidence_output: boss_slot2_refreshed_ocr_confidence
+        accepted_output: boss_slot2_refreshed_ocr_accepted
+        region:
+          x: 109
+          y: 226
+          width: 83
+          height: 32
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-6-copy-copy
+        type: regex
+        input: boss_slot2_refreshed_ocr_raw
+        pattern: (已刷新)
+        matched_output: boss_slot2_refreshed_ocr_matched
+        groups: {}
+      - id: if-slot2-could-go-copy-copy
+        type: if
+        condition: boss_slot2_refreshed_ocr_matched
+        then:
+        - id: click-slot2
+          type: click
+          target:
+            ocr: boss-slot2-refreshed-ocr
+          condition: boss_slot2_refreshed_ocr_matched
+          recheck_ocr: false
+        - id: call-go-slot2
+          type: call-workflow
+          workflow: go-slot2
+          task: boss-cross-nation-boss-elf
+          inputs: {}
+          outputs: {}
+        - id: sleep-5-copy-copy
+          type: sleep
+          seconds: 1
+        - id: return-copy-copy
+          type: return
+          value:
+            status: success
+            outputs: {}
+        else: []
+      else: []
+  draw-crystal1:
+    steps:
+    - id: while-find-crystal1-state
+      type: while
+      max_iterations: 100
+      max_duration_seconds: 60
+      body:
+      - id: ocr-crystal1-go
+        type: ocr
+        output: crystal1_go_ocr_raw
+        confidence_output: crystal1_go_ocr_confidence
+        accepted_output: crystal1_go_ocr_accepted
+        region:
+          x: 14
+          y: 691
+          width: 93
+          height: 54
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 130
+            g: 228
+            b: 120
+            tolerance: 25
+            tolerance_r: 63
+            tolerance_g: 39
+            tolerance_b: 30
+      - id: regex
+        type: regex
+        input: crystal1_go_ocr_raw
+        pattern: (前往水晶)
+        matched_output: crystal1_go_ocr_matched
+        groups: {}
+      - id: if-find-crystal1-coule-go
+        type: if
+        condition: crystal1_go_ocr_matched
+        then:
+        - id: set
+          type: set
+          variable: crystal1_state
+          value: 'true'
+        - id: break
+          type: break
+        else: []
+      - id: ocr-crystal1-over
+        type: ocr
+        output: crystal1_over_ocr_raw
+        confidence_output: crystal1_over_ocr_confidence
+        accepted_output: crystal1_over_ocr_accepted
+        region:
+          x: 25
+          y: 690
+          width: 75
+          height: 57
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 210
+            g: 103
+            b: 124
+            tolerance: 25
+            tolerance_r: 47
+            tolerance_g: 24
+            tolerance_b: 33
+      - id: regex-2
+        type: regex
+        input: crystal1_over_ocr_raw
+        pattern: (已探索)
+        matched_output: crystal1_over_ocr_matched
+        groups: {}
+      - id: if-crystal1-over
+        type: if
+        condition: crystal1_over_ocr_matched
+        then:
+        - id: set-crystal-over
+          type: set
+          variable: crystal1_state
+          value: 'false'
+        - id: break-2
+          type: break
+        else: []
+    - id: if-crystal-go-or-over-copy
+      type: if
+      condition: crystal1_state
+      then:
+      - id: while-wait-click-succ
+        type: while
+        max_iterations: 10
+        max_duration_seconds: 30
+        body:
+        - id: click-crystal1-go
+          type: click
+          target:
+            ocr: crystal1-go-ocr
+          condition: crystal1_go_ocr_matched
+          recheck_ocr: false
+        - id: sleep
+          type: sleep
+          seconds: 3
+        condition: not matches("crystal1-ing")
+      - id: while
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 100
+        body:
+        - id: ocr
+          type: ocr
+          output: crystal1_over_ocr_raw
+          confidence_output: crystal1_over_ocr_confidence
+          accepted_output: crystal1_over_ocr_accepted
+          region:
+            x: 25
+            y: 690
+            width: 75
+            height: 57
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: true
+              r: 210
+              g: 103
+              b: 124
+              tolerance: 25
+              tolerance_r: 47
+              tolerance_g: 24
+              tolerance_b: 33
+        - id: regex-3
+          type: regex
+          input: crystal1_over_ocr_raw
+          pattern: (已探索)
+          matched_output: crystal1_over_ocr_matched
+          groups: {}
+        - id: sleep-4
+          type: sleep
+          seconds: 5
+        condition: not crystal1_over_ocr_matched
+      else: []
+    interface:
+      locals:
+        crystal1_go_ocr_accepted:
+          type: boolean
+          default: false
+        crystal1_go_ocr_confidence:
+          type: float
+          default: 0
+        crystal1_go_ocr_matched:
+          type: boolean
+          default: false
+        crystal1_go_ocr_raw:
+          type: string
+          default: ''
+        crystal1_over_ocr_accepted:
+          type: boolean
+          default: false
+        crystal1_over_ocr_confidence:
+          type: float
+          default: 0
+        crystal1_over_ocr_matched:
+          type: boolean
+          default: false
+        crystal1_over_ocr_raw:
+          type: string
+          default: ''
+        crystal1_state:
+          type: boolean
+          default: false
+  draw-crystal2:
+    steps:
+    - id: while-find-crystal2-state
+      type: while
+      max_iterations: 100
+      max_duration_seconds: 60
+      body:
+      - id: ocr-crystal2-go
+        type: ocr
+        output: crystal2_go_ocr_raw
+        confidence_output: crystal2_go_ocr_confidence
+        accepted_output: crystal2_go_ocr_accepted
+        region:
+          x: 110
+          y: 687
+          width: 100
+          height: 63
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 112
+            g: 208
+            b: 147
+            tolerance: 25
+            tolerance_r: 25
+            tolerance_g: 46
+            tolerance_b: 25
+      - id: regex-copy
+        type: regex
+        input: crystal2_go_ocr_raw
+        pattern: (前往水晶)
+        matched_output: crystal2_go_ocr_matched
+        groups: {}
+      - id: if-find-crystal2-coule-go
+        type: if
+        condition: crystal2_go_ocr_matched
+        then:
+        - id: set-copy
+          type: set
+          variable: crystal2_state
+          value: 'true'
+        - id: break-copy
+          type: break
+        else: []
+      - id: ocr-crystal2-over
+        type: ocr
+        output: crystal2_over_ocr_raw
+        confidence_output: crystal2_over_ocr_confidence
+        accepted_output: crystal2_over_ocr_accepted
+        region:
+          x: 105
+          y: 690
+          width: 99
+          height: 58
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 245
+            g: 122
+            b: 122
+            tolerance: 25
+            tolerance_r: 43
+            tolerance_g: 30
+            tolerance_b: 38
+      - id: regex-2-copy
+        type: regex
+        input: crystal2_over_ocr_raw
+        pattern: (已探索)
+        matched_output: crystal2_over_ocr_matched
+        groups: {}
+      - id: if-crystal2-over-copy
+        type: if
+        condition: crystal2_over_ocr_matched
+        then:
+        - id: set-crystal-over-copy
+          type: set
+          variable: crystal2_state
+          value: 'false'
+        - id: break-2-copy
+          type: break
+        else: []
+    - id: if-crystal-go-or-over-copy-copy
+      type: if
+      condition: crystal2_state
+      then:
+      - id: while-wait-click-succ-copy
+        type: while
+        max_iterations: 10
+        max_duration_seconds: 30
+        body:
+        - id: click-crystal2-go
+          type: click
+          target:
+            ocr: crystal2-go-ocr
+          condition: crystal2_go_ocr_accepted and crystal2_go_ocr_matched
+          recheck_ocr: false
+        - id: sleep-copy
+          type: sleep
+          seconds: 3
+        condition: not matches("crystal1-ing")
+      - id: while-wait-crystal2-over
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 100
+        body:
+        - id: ocr-copy
+          type: ocr
+          output: crystal2_over_ocr_raw
+          confidence_output: crystal2_over_ocr_confidence
+          accepted_output: crystal2_over_ocr_accepted
+          region:
+            x: 105
+            y: 690
+            width: 99
+            height: 58
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: true
+              r: 245
+              g: 122
+              b: 122
+              tolerance: 25
+              tolerance_r: 43
+              tolerance_g: 30
+              tolerance_b: 38
+        - id: regex-3-copy
+          type: regex
+          input: crystal2_over_ocr_raw
+          pattern: (已探索)
+          matched_output: crystal2_over_ocr_matched
+          groups: {}
+        - id: sleep-3
+          type: sleep
+          seconds: 5
+        condition: not crystal2_over_ocr_matched
+      else: []
+    interface:
+      locals:
+        crystal2_go_ocr_raw:
+          type: string
+          default: ''
+        crystal2_go_ocr_confidence:
+          type: float
+          default: 0
+        crystal2_go_ocr_accepted:
+          type: boolean
+          default: false
+        crystal2_go_ocr_matched:
+          type: boolean
+          default: false
+        crystal2_state:
+          type: boolean
+          default: false
+        crystal2_over_ocr_raw:
+          type: string
+          default: ''
+        crystal2_over_ocr_confidence:
+          type: float
+          default: 0
+        crystal2_over_ocr_accepted:
+          type: boolean
+          default: false
+        crystal2_over_ocr_matched:
+          type: boolean
+          default: false
+  draw-crystal3:
+    steps:
+    - id: while-find-crystal3-state
+      type: while
+      max_iterations: 100
+      max_duration_seconds: 60
+      body:
+      - id: ocr-crystal3-go
+        type: ocr
+        output: crystal3_go_ocr_raw
+        confidence_output: crystal3_go_ocr_confidence
+        accepted_output: crystal3_go_ocr_accepted
+        region:
+          x: 204
+          y: 694
+          width: 97
+          height: 52
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 130
+            g: 214
+            b: 120
+            tolerance: 25
+            tolerance_r: 63
+            tolerance_g: 50
+            tolerance_b: 31
+      - id: regex-copy-copy
+        type: regex
+        input: crystal3_go_ocr_raw
+        pattern: (前往水晶)
+        matched_output: crystal3_go_ocr_matched
+        groups: {}
+      - id: if-find-crystal3-coule-go
+        type: if
+        condition: crystal3_go_ocr_matched
+        then:
+        - id: set-copy-copy
+          type: set
+          variable: crystal3_state
+          value: 'true'
+        - id: break-copy-copy
+          type: break
+        else: []
+      - id: ocr-crystal3-over
+        type: ocr
+        output: crystal3_over_ocr_raw
+        confidence_output: crystal3_over_ocr_confidence
+        accepted_output: crystal3_over_ocr_accepted
+        region:
+          x: 201
+          y: 692
+          width: 101
+          height: 58
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 245
+            g: 122
+            b: 122
+            tolerance: 25
+            tolerance_r: 43
+            tolerance_g: 30
+            tolerance_b: 38
+      - id: regex-2-copy-copy
+        type: regex
+        input: crystal3_over_ocr_raw
+        pattern: (已探索)
+        matched_output: crystal3_over_ocr_matched
+        groups: {}
+      - id: if-crystal3-over
+        type: if
+        condition: crystal3_over_ocr_matched
+        then:
+        - id: set-crystal-over-copy-copy
+          type: set
+          variable: crystal3_state
+          value: 'false'
+        - id: break-2-copy-copy
+          type: break
+        else: []
+    - id: if-crystal-go-or-over-copy-copy-copy
+      type: if
+      condition: crystal3_state
+      then:
+      - id: while-wait-click-succ-copy-copy
+        type: while
+        max_iterations: 10
+        max_duration_seconds: 30
+        body:
+        - id: click-crystal3-go
+          type: click
+          target:
+            ocr: crystal3-go-ocr
+          condition: crystal3_go_ocr_matched
+          recheck_ocr: false
+        - id: sleep-copy-copy
+          type: sleep
+          seconds: 3
+        condition: not matches("crystal1-ing")
+      - id: while-wait-crystal3-over
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 100
+        body:
+        - id: ocr-copy-copy
+          type: ocr
+          output: crystal3_over_ocr_raw
+          confidence_output: crystal3_over_ocr_confidence
+          accepted_output: crystal3_over_ocr_accepted
+          region:
+            x: 201
+            y: 692
+            width: 101
+            height: 58
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: true
+              r: 245
+              g: 122
+              b: 122
+              tolerance: 25
+              tolerance_r: 43
+              tolerance_g: 30
+              tolerance_b: 38
+        - id: regex-3-copy-copy
+          type: regex
+          input: crystal3_over_ocr_raw
+          pattern: (已探索)
+          matched_output: crystal3_over_ocr_matched
+          groups: {}
+        - id: sleep-3-copy
+          type: sleep
+          seconds: 5
+        condition: not crystal3_over_ocr_matched
+      else: []
+    interface:
+      locals:
+        crystal3_go_ocr_raw:
+          type: string
+          default: ''
+        crystal3_go_ocr_confidence:
+          type: float
+          default: 0
+        crystal3_go_ocr_accepted:
+          type: boolean
+          default: false
+        crystal3_go_ocr_matched:
+          type: boolean
+          default: false
+        crystal3_over_ocr_raw:
+          type: string
+          default: ''
+        crystal3_over_ocr_confidence:
+          type: float
+          default: 0
+        crystal3_over_ocr_accepted:
+          type: boolean
+          default: false
+        crystal3_over_ocr_matched:
+          type: boolean
+          default: false
+        crystal3_state:
+          type: boolean
+          default: false
+  boss-purchase-go-times:
+    steps:
+    - id: click-boss-go-times-purchase-entry
+      type: click
+      target:
+        template: boss-go-times-purchase-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-until-times-purchase-popop
+      type: wait-until
+      condition: matches("boss-times-purchase-popop")
+    - id: ocr-purchasle-times-ocr
+      type: ocr
+      output: boss_times_purchase_ocr_raw
+      confidence_output: boss_times_purchase_ocr_confidence
+      accepted_output: boss_times_purchase_ocr_accepted
+      region:
+        x: 276
+        y: 590
+        width: 190
+        height: 33
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-5
+      type: regex
+      input: boss_times_purchase_ocr_raw
+      pattern: 每日可购买\s*(?P<puchase_remain>\d+)/(?P<purchase_total>\d+)次
+      matched_output: boss_times_purchase_ocr_matched
+      groups:
+        puchase_remain:
+          output: boss_times_purchase_ocr_puchase_remain_text
+          default: '0'
+        purchase_total:
+          output: boss_times_purchase_ocr_purchase_total_text
+          default: '0'
+    - id: while-purchase-times-over
+      type: while
+      max_iterations: 10
+      max_duration_seconds: 100
+      body:
+      - id: click-purchse-ensure
+        type: click
+        target:
+          template: boss-times-purchase-ensure-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: set-purchse-remain-times
+        type: set
+        variable: boss_times_purchase_ocr_puchase_remain_text
+        value: string(int(boss_times_purchase_ocr_puchase_remain_text) - 1)
+      - id: wait-popup
+        type: wait-until
+        condition: matches("boss-times-purchase-popop")
+      condition: int(boss_times_purchase_ocr_puchase_remain_text) > 0
+    - id: click-popup-close-btn
+      type: click
+      target:
+        template: boss-times-purchase-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    interface:
+      locals:
+        ocr_2_raw:
+          type: string
+          default: ''
+        ocr_2_confidence:
+          type: float
+          default: 0
+        ocr_2_accepted:
+          type: boolean
+          default: false
+        ocr_2_matched:
+          type: boolean
+          default: false
+        boss_times_purchase_ocr_raw:
+          type: string
+          default: ''
+        boss_times_purchase_ocr_confidence:
+          type: float
+          default: 0
+        boss_times_purchase_ocr_accepted:
+          type: boolean
+          default: false
+        boss_times_purchase_ocr_matched:
+          type: boolean
+          default: false
+        boss_times_purchase_ocr_puchase_remain_text:
+          type: string
+          default: '0'
+        boss_times_purchase_ocr_purchase_total_text:
+          type: string
+          default: '0'
+  go-slot0:
+    steps:
+    - id: click-gointo-btn
+      type: click
+      target:
+        template: go-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-gointo-comfirmed
+      type: wait-until
+      condition: matches("gointo-comfirmed")
+    - id: while-2
+      type: while
+      max_iterations: 50
+      max_duration_seconds: 500
+      body:
+      - id: sleep-8
+        type: sleep
+        seconds: 6
+      - id: swipe
+        type: swipe
+        start:
+          x: 217
+          y: 979
+        end:
+          x: 217
+          y: 826
+        duration_ms: 200
+        tap_at_end: false
+        end_hold_ms: 0
+      - id: sleep-9
+        type: sleep
+        seconds: 2
+      - id: ocr-2
+        type: ocr
+        output: slot0_over_inscene_raw
+        confidence_output: slot0_over_inscene_confidence
+        accepted_output: slot0_over_inscene_accepted
+        region:
+          x: 275
+          y: 955
+          width: 85
+          height: 24
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 240
+            g: 134
+            b: 136
+            tolerance: 25
+            tolerance_r: 29
+            tolerance_g: 31
+            tolerance_b: 35
+      - id: regex-7
+        type: regex
+        input: slot0_over_inscene_raw
+        pattern: (\d+)
+        matched_output: slot0_over_inscene_matched
+        groups: {}
+      - id: if-slot0-over
+        type: if
+        condition: slot0_over_inscene_matched
+        then:
+        - id: break-3
+          type: break
+        else:
+        - id: click
+          type: click
+          target:
+            ocr: slot0-over-inscene
+          condition: not slot0_over_inscene_matched
+          recheck_ocr: false
+    - id: click-out-btn
+      type: click
+      target:
+        template: goout-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-out-popup
+      type: wait-until
+      condition: matches("go-out-popup")
+    - id: click-go-out-ensure-btn
+      type: click
+      target:
+        template: go-out-ensure-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 3
+    interface:
+      locals:
+        slot0_over_inscene_raw:
+          type: string
+          default: ''
+        slot0_over_inscene_confidence:
+          type: float
+          default: 0
+        slot0_over_inscene_accepted:
+          type: boolean
+          default: false
+        slot0_over_inscene_matched:
+          type: boolean
+          default: false
+  go-slot1:
+    steps:
+    - id: click-gointo-btn-copy
+      type: click
+      target:
+        template: go-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-gointo-comfirmed-copy
+      type: wait-until
+      condition: matches("gointo-comfirmed")
+    - id: while-2-copy
+      type: while
+      max_iterations: 50
+      max_duration_seconds: 500
+      body:
+      - id: sleep-8-copy
+        type: sleep
+        seconds: 6
+      - id: swipe-copy
+        type: swipe
+        start:
+          x: 217
+          y: 979
+        end:
+          x: 217
+          y: 826
+        duration_ms: 200
+        tap_at_end: false
+        end_hold_ms: 0
+      - id: sleep-10
+        type: sleep
+        seconds: 2
+      - id: ocr-2-copy
+        type: ocr
+        output: slot1_over_inscene_raw
+        confidence_output: slot1_over_inscene_confidence
+        accepted_output: slot1_over_inscene_accepted
+        region:
+          x: 273
+          y: 904
+          width: 86
+          height: 36
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 240
+            g: 134
+            b: 136
+            tolerance: 25
+            tolerance_r: 29
+            tolerance_g: 31
+            tolerance_b: 35
+      - id: regex-7-copy
+        type: regex
+        input: slot1_over_inscene_raw
+        pattern: (\d+)
+        matched_output: slot1_over_inscene_matched
+        groups: {}
+      - id: if-slot0-over-copy
+        type: if
+        condition: slot1_over_inscene_matched
+        then:
+        - id: break-3-copy
+          type: break
+        else:
+        - id: click-copy
+          type: click
+          target:
+            ocr: slot1-over-inscene
+          condition: not slot1_over_inscene_matched
+          recheck_ocr: false
+    - id: click-out-btn-copy
+      type: click
+      target:
+        template: goout-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-out-popup-copy
+      type: wait-until
+      condition: matches("go-out-popup")
+    - id: click-go-out-ensure-btn-copy
+      type: click
+      target:
+        template: go-out-ensure-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 3
+    interface:
+      locals:
+        slot1_over_inscene_raw:
+          type: string
+          default: ''
+        slot1_over_inscene_confidence:
+          type: float
+          default: 0
+        slot1_over_inscene_accepted:
+          type: boolean
+          default: false
+        slot1_over_inscene_matched:
+          type: boolean
+          default: false
+  go-slot2:
+    steps:
+    - id: click-gointo-btn-copy-2
+      type: click
+      target:
+        template: go-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-gointo-comfirmed-copy-2
+      type: wait-until
+      condition: matches("gointo-comfirmed")
+    - id: while-2-copy-2
+      type: while
+      max_iterations: 50
+      max_duration_seconds: 500
+      body:
+      - id: sleep-8-copy-2
+        type: sleep
+        seconds: 6
+      - id: swipe-copy-2
+        type: swipe
+        start:
+          x: 217
+          y: 979
+        end:
+          x: 217
+          y: 826
+        duration_ms: 200
+        tap_at_end: false
+        end_hold_ms: 0
+      - id: sleep-11
+        type: sleep
+        seconds: 2
+      - id: ocr-2-copy-2
+        type: ocr
+        output: slot2_over_inscene_raw
+        confidence_output: slot2_over_inscene_confidence
+        accepted_output: slot2_over_inscene_accepted
+        region:
+          x: 274
+          y: 856
+          width: 85
+          height: 40
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: true
+            r: 240
+            g: 134
+            b: 136
+            tolerance: 25
+            tolerance_r: 29
+            tolerance_g: 31
+            tolerance_b: 35
+      - id: regex-7-copy-2
+        type: regex
+        input: slot2_over_inscene_raw
+        pattern: (\d+)
+        matched_output: slot2_over_inscene_matched
+        groups: {}
+      - id: if-slot0-over-copy-2
+        type: if
+        condition: slot2_over_inscene_matched
+        then:
+        - id: break-3-copy-2
+          type: break
+        else:
+        - id: click-copy-2
+          type: click
+          target:
+            ocr: slot2-over-inscene
+          condition: not slot2_over_inscene_matched
+          recheck_ocr: false
+    - id: click-out-btn-copy-2
+      type: click
+      target:
+        template: goout-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-out-popup-copy-2
+      type: wait-until
+      condition: matches("go-out-popup")
+    - id: click-go-out-ensure-btn-copy-2
+      type: click
+      target:
+        template: go-out-ensure-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 3
+    interface:
+      locals:
+        slot2_over_inscene_raw:
+          type: string
+          default: ''
+        slot2_over_inscene_confidence:
+          type: float
+          default: 0
+        slot2_over_inscene_accepted:
+          type: boolean
+          default: false
+        slot2_over_inscene_matched:
+          type: boolean
+          default: false
+user_parameters:
+  if_puchase_go_times:
+    variable: if_puchase_go_times
+    label: if_puchase_go_times
+    default: true
+    description: 是否购买精灵秘境挑战次数
+    required: true
+    choices:
+    - true
+    - false
+  if_go_slot0:
+    variable: if_go_slot0
+    label: if_go_slot0
+    default: true
+    description: 是否选择攻打精灵秘境魔王最高等级
+    required: true
+    choices:
+    - true
+    - false
+  if_go_slot1:
+    variable: if_go_slot1
+    label: if_go_slot1
+    default: true
+    description: 是否选择攻打精灵秘境魔王次高等级
+    required: true
+    choices:
+    - true
+    - false
+  if_go_slot2:
+    variable: if_go_slot2
+    label: if_go_slot2
+    default: true
+    description: 是否选择攻打精灵秘境魔王次次高等级
+    required: true
+    choices:
+    - true
+    - false

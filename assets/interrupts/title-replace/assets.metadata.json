@@ -1,0 +1,24 @@
+{
+  "anchors/title-replace.png": {
+    "kind": "popup-anchor",
+    "name": "称号替换",
+    "threshold": 0.97,
+    "region": {
+      "x": 300,
+      "y": 250,
+      "width": 124,
+      "height": 33
+    }
+  },
+  "actions/title-replace-popup-close-btn.png": {
+    "kind": "popup-template",
+    "name": "称号替换关闭按钮",
+    "threshold": 0.97,
+    "region": {
+      "x": 630,
+      "y": 227,
+      "width": 34,
+      "height": 31
+    }
+  }
+}

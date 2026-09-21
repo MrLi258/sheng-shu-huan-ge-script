@@ -1,0 +1,56 @@
+schema_version: 2
+id: deal-btn
+name: deal-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  deal_btn_raw:
+    type: string
+    default: ''
+  deal_btn_confidence:
+    type: float
+    default: 0.0
+  deal_btn_accepted:
+    type: boolean
+    default: false
+  deal_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-deal-btn
+      type: ocr
+      region:
+        x: 434
+        y: 688
+        width: 140
+        height: 39
+      output: deal_btn_raw
+      confidence_output: deal_btn_confidence
+      accepted_output: deal_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-deal-btn
+      type: regex
+      input: deal_btn_raw
+      pattern: (前\s*往\s*整\s*理)
+      matched_output: deal_btn_matched
+      groups: {}
+capture_sample:
+  text: 前往整理
+  confidence: 0.9997
+  matched: true
+  groups: {}

@@ -1,0 +1,14 @@
+schema_version: 2
+id: star-core-full-notice
+name: 星核满了提示
+anchors:
+- ocr: star-core-full-anchor
+  condition: accepted and matched
+anchor_mode: all
+workflow: cal-deal-full-star-core-workflow
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 300
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

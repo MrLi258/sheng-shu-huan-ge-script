@@ -1,0 +1,56 @@
+schema_version: 2
+id: guild-overview-ocr
+name: guild-overview-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  guild_overview_ocr_raw:
+    type: string
+    default: ''
+  guild_overview_ocr_confidence:
+    type: float
+    default: 0.0
+  guild_overview_ocr_accepted:
+    type: boolean
+    default: false
+  guild_overview_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-guild-overview-ocr
+      type: ocr
+      region:
+        x: 33
+        y: 1104
+        width: 148
+        height: 50
+      output: guild_overview_ocr_raw
+      confidence_output: guild_overview_ocr_confidence
+      accepted_output: guild_overview_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-guild-overview-ocr
+      type: regex
+      input: guild_overview_ocr_raw
+      pattern: (综览)
+      matched_output: guild_overview_ocr_matched
+      groups: {}
+capture_sample:
+  text: 综览
+  confidence: 0.99966
+  matched: true
+  groups: {}

@@ -1,0 +1,56 @@
+schema_version: 2
+id: wish-free-btn
+name: wish-free-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  wish_free_btn_raw:
+    type: string
+    default: ''
+  wish_free_btn_confidence:
+    type: float
+    default: 0.0
+  wish_free_btn_accepted:
+    type: boolean
+    default: false
+  wish_free_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-wish-free-btn
+      type: ocr
+      region:
+        x: 107
+        y: 815
+        width: 157
+        height: 42
+      output: wish_free_btn_raw
+      confidence_output: wish_free_btn_confidence
+      accepted_output: wish_free_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-wish-free-btn
+      type: regex
+      input: wish_free_btn_raw
+      pattern: (\s*免\s*费\s*许\s*愿\s*)
+      matched_output: wish_free_btn_matched
+      groups: {}
+capture_sample:
+  text: 免费许愿
+  confidence: 0.99966
+  matched: true
+  groups: {}

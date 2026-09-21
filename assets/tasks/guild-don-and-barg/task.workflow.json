@@ -1,0 +1,89 @@
+{
+  "source_revision": "sha256:a00e311de6173ed0f6fb070ca9f4e9148327a007b4f9007251937641f8949e43",
+  "nodes": {
+    "click-soc": {
+      "x": -330.35714244996103,
+      "y": -332.4569611725984,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "wait-soc-enterd": {
+      "x": -337.35360906957885,
+      "y": -213.3506686315625,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-donate": {
+      "x": -346.1204484975724,
+      "y": -56.51903934391992,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "wait-don-popup": {
+      "x": -355.0997500883883,
+      "y": 74.06896718179013,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-don-btn": {
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "wait-return-guid": {
+      "x": -374.8374826911521,
+      "y": 429.3632304666502,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-barg-entry": {},
+    "wait-barg-popup": {
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "if-not-barg-yet": {
+      "structureCollapsed": false,
+      "detailsCollapsed": true,
+      "collapsedBranches": []
+    },
+    "click-barg-btn": {
+      "x": -216.17421025815224,
+      "y": -134.86392875339675,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "wait-return-soc": {
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-return-home": {
+      "x": -351.72108427012756,
+      "y": 1508.1950109767984
+    },
+    "wait-to-home": {
+      "x": -344.6616288732007,
+      "y": 1648.579710960968,
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-popup-close-btn-copy": {
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "click-out-point": {
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    },
+    "ocr-bargain-btn-ocr": {
+      "ocr_recipe": "bargain-btn-ocr"
+    },
+    "ocr-navigate-number": {
+      "ocr_recipe": "navigate-number-ocr"
+    },
+    "click-out-point-copy": {
+      "detailsCollapsed": true,
+      "structureCollapsed": true
+    }
+  },
+  "schema_version": 1,
+  "task_id": "guild-don-and-barg"
+}

@@ -1,0 +1,15 @@
+name: return-hone
+file: return-hone.png
+state: welfare-page
+region:
+- 0.7166666666666667
+- 0.8546875
+- 1.0
+- 1.0
+threshold: 0.86
+click_offset:
+- 0
+- 0
+role: action-target
+page_id: welfare-page
+

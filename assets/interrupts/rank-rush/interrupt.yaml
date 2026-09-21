@@ -1,0 +1,19 @@
+schema_version: 2
+id: rank-rush
+name: 冲榜弹窗
+anchors:
+- file: anchors/rank-rush-popup.png
+  threshold: 0.97
+  region:
+    x: 161
+    y: 266
+    width: 121
+    height: 36
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

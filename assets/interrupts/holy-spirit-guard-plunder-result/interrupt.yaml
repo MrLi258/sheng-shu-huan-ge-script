@@ -1,0 +1,20 @@
+schema_version: 2
+id: holy-spirit-guard-plunder-result
+name: 圣灵守护抢夺结果
+anchors:
+- file: anchors/holy-spirit-guard-plunder-result-popup.png
+  threshold: 0.93
+  region:
+    x: 65
+    y: 217
+    width: 556
+    height: 93
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 1
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000
+

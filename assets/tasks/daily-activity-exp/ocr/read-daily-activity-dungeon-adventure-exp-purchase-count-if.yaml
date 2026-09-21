@@ -1,0 +1,22 @@
+schema_version: 2
+id: read-daily-activity-dungeon-adventure-exp-purchase-count-if
+region:
+  x: 476
+  y: 792
+  width: 224
+  height: 43
+minimum_confidence: 0.8
+preprocess:
+  grayscale: true
+  scale: 2.0
+  threshold: otsu
+  invert: false
+regex:
+  pattern: (可购买次数)
+  defaults: {}
+sample:
+  text: 可购买次数
+  confidence: 0.99998
+  matched: true
+  groups: {}
+

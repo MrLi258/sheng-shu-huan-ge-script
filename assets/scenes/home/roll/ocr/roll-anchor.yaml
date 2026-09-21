@@ -1,0 +1,56 @@
+schema_version: 2
+id: roll-anchor
+name: roll-anchor OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  roll_anchor_raw:
+    type: string
+    default: ''
+  roll_anchor_confidence:
+    type: float
+    default: 0.0
+  roll_anchor_accepted:
+    type: boolean
+    default: false
+  roll_anchor_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-roll-anchor
+      type: ocr
+      region:
+        x: 41
+        y: 1239
+        width: 65
+        height: 33
+      output: roll_anchor_raw
+      confidence_output: roll_anchor_confidence
+      accepted_output: roll_anchor_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-roll-anchor
+      type: regex
+      input: roll_anchor_raw
+      pattern: (\s*角\s*色\s*)
+      matched_output: roll_anchor_matched
+      groups: {}
+capture_sample:
+  text: 角色
+  confidence: 0.9987
+  matched: true
+  groups: {}

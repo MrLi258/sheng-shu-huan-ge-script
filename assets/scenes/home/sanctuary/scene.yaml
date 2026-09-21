@@ -1,0 +1,15 @@
+schema_version: 2
+id: scene.home.sanctuary
+name: 主页-圣域
+parent: scene.home
+anchors:
+- file: anchors/home-sanc.png
+  threshold: 0.97
+  region:
+    x: 14
+    y: 7
+    width: 116
+    height: 42
+return_workflow: return-from-sanc
+anchor_mode: all
+

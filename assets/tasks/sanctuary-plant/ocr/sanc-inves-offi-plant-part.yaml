@@ -1,0 +1,57 @@
+schema_version: 2
+id: sanc-inves-offi-plant-part
+name: sanc-inves-offi-plant-part OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  sanc_inves_offi_plant_part_raw:
+    type: string
+    default: ''
+  sanc_inves_offi_plant_part_confidence:
+    type: float
+    default: 0.0
+  sanc_inves_offi_plant_part_accepted:
+    type: boolean
+    default: false
+  sanc_inves_offi_plant_part_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-sanc-inves-offi-plant-part
+      type: ocr
+      region:
+        x: 48
+        y: 1241
+        width: 54
+        height: 31
+      output: sanc_inves_offi_plant_part_raw
+      confidence_output: sanc_inves_offi_plant_part_confidence
+      accepted_output: sanc_inves_offi_plant_part_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-sanc-inves-offi-plant-part
+      type: regex
+      input: sanc_inves_offi_plant_part_raw
+      pattern: (种植)
+      matched_output: sanc_inves_offi_plant_part_matched
+      groups: {}
+capture_sample:
+  text: 种植
+  confidence: 0.99982
+  matched: true
+  groups: {}
+

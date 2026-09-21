@@ -1,0 +1,363 @@
+schema_version: 2
+id: draw-fortune
+name: 抽取运势
+screen:
+  width: 720
+  height: 1280
+variables:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  welfare_entered_raw:
+    type: string
+    default: ''
+  welfare_entered_confidence:
+    type: float
+    default: 0.0
+  welfare_entered_accepted:
+    type: boolean
+    default: false
+  welfare_entered_matched:
+    type: boolean
+    default: false
+  ocr_2_raw:
+    type: string
+    default: ''
+  ocr_2_confidence:
+    type: float
+    default: 0.0
+  ocr_2_accepted:
+    type: boolean
+    default: false
+  ocr_2_matched:
+    type: boolean
+    default: false
+  if_had_drawd_fortune_already_raw:
+    type: string
+    default: ''
+  if_had_drawd_fortune_already_confidence:
+    type: float
+    default: 0.0
+  if_had_drawd_fortune_already_accepted:
+    type: boolean
+    default: false
+  if_had_drawd_fortune_already_matched:
+    type: boolean
+    default: false
+  ocr_3_raw:
+    type: string
+    default: ''
+  ocr_3_confidence:
+    type: float
+    default: 0.0
+  ocr_3_accepted:
+    type: boolean
+    default: false
+  ocr_3_matched:
+    type: boolean
+    default: false
+  draw_fortune_succ_raw:
+    type: string
+    default: ''
+  draw_fortune_succ_confidence:
+    type: float
+    default: 0.0
+  draw_fortune_succ_accepted:
+    type: boolean
+    default: false
+  draw_fortune_succ_matched:
+    type: boolean
+    default: false
+  ocr_2_raw_2:
+    type: string
+    default: ''
+  ocr_2_confidence_2:
+    type: float
+    default: 0.0
+  ocr_2_accepted_2:
+    type: boolean
+    default: false
+  ocr_2_matched_2:
+    type: boolean
+    default: false
+  wish_free_btn_raw:
+    type: string
+    default: ''
+  wish_free_btn_confidence:
+    type: float
+    default: 0.0
+  wish_free_btn_accepted:
+    type: boolean
+    default: false
+  wish_free_btn_matched:
+    type: boolean
+    default: false
+  draw_fortune_already:
+    type: boolean
+    static: true
+    default: false
+templates:
+  welfare-entry:
+    file: actions/welfare-entry.png
+    threshold: 0.9
+    region:
+      x: 15
+      y: 122
+      width: 546
+      height: 167
+  fate-goddess-entered:
+    file: states/fate-goddess-entered.png
+    threshold: 0.97
+    region:
+      x: 50
+      y: 10
+      width: 66
+      height: 39
+  draw-fortune-btn:
+    file: actions/draw-fortune-btn.png
+    threshold: 0.97
+    region:
+      x: 297
+      y: 940
+      width: 133
+      height: 45
+  draw-fortune-entered:
+    file: states/draw-fortune-entered.png
+    threshold: 0.97
+    region:
+      x: 49
+      y: 7
+      width: 70
+      height: 42
+  outside-close-btn:
+    file: actions/outside-close-btn.png
+    threshold: 0.1
+    region:
+      x: 270
+      y: 975
+      width: 179
+      height: 39
+  draw-fortune-succ-popup:
+    file: states/draw-fortune-succ-popup.png
+    threshold: 0.97
+    region:
+      x: 302
+      y: 205
+      width: 120
+      height: 45
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: welfare-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: ocr
+      type: ocr
+      output: welfare_entered_raw
+      confidence_output: welfare_entered_confidence
+      accepted_output: welfare_entered_accepted
+      region:
+        x: 38
+        y: 1238
+        width: 203
+        height: 35
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: welfare_entered_raw
+      pattern: (\s*福\s*利\s*)
+      matched_output: welfare_entered_matched
+      groups: {}
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        until: welfare_entered_matched
+    - id: wait-until
+      type: wait-until
+      condition: welfare_entered_matched
+    - id: click-fate-goddess-entry
+      type: click
+      target:
+        ocr: fate-goddess-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-wish-entry
+      type: click
+      target:
+        ocr: wish-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-fate-goddess-entered
+      type: wait-until
+      condition: matches("fate-goddess-entered")
+    - id: ocr-free-wish-btn
+      type: ocr
+      output: wish_free_btn_raw
+      confidence_output: wish_free_btn_confidence
+      accepted_output: wish_free_btn_accepted
+      region:
+        x: 107
+        y: 815
+        width: 157
+        height: 42
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-4
+      type: regex
+      input: wish_free_btn_raw
+      pattern: (\s*免\s*费\s*许\s*愿\s*)
+      matched_output: wish_free_btn_matched
+      groups: {}
+    - id: if-free-wish-matched
+      type: if
+      condition: wish_free_btn_matched
+      then:
+      - id: click-wish-free-btn
+        type: click
+        target:
+          ocr: wish-free-btn
+        condition: matched
+      - id: sleep-2
+        type: sleep
+        seconds: 1
+      else: []
+    - id: click-draw-fortune-sub-entry
+      type: click
+      target:
+        ocr: draw-fortune-sub-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-draw-fortune-entered
+      type: wait-until
+      condition: matches("draw-fortune-entered")
+    - id: ocr-if-had-drawd-fortune-already
+      type: ocr
+      output: if_had_drawd_fortune_already_raw
+      confidence_output: if_had_drawd_fortune_already_confidence
+      accepted_output: if_had_drawd_fortune_already_accepted
+      region:
+        x: 290
+        y: 271
+        width: 135
+        height: 42
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-2
+      type: regex
+      input: if_had_drawd_fortune_already_raw
+      pattern: (运势详情)
+      matched_output: if_had_drawd_fortune_already_matched
+      groups: {}
+    - id: if-had-drawd-fortune-already
+      type: if
+      condition: if_had_drawd_fortune_already_matched
+      then:
+      - id: set-task-over-flag
+        type: set
+        variable: draw_fortune_already
+        value: 'true'
+      else:
+      - id: click-draw-fortune-btn
+        type: click
+        target:
+          template: draw-fortune-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep
+        type: sleep
+        seconds: 5
+      - id: wait-until-2
+        type: wait-until
+        condition: matches("draw-fortune-succ-popup")
+      - id: ocr-draw-fortune-succ
+        type: ocr
+        output: draw_fortune_succ_raw
+        confidence_output: draw_fortune_succ_confidence
+        accepted_output: draw_fortune_succ_accepted
+        region:
+          x: 294
+          y: 331
+          width: 128
+          height: 39
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-3
+        type: regex
+        input: draw_fortune_succ_raw
+        pattern: (运势详情)
+        matched_output: draw_fortune_succ_matched
+        groups: {}
+      - id: if
+        type: if
+        condition: draw_fortune_succ_matched
+        then:
+        - id: click-outside-close-btn
+          type: click
+          target:
+            template: outside-close-btn
+          retry:
+            max_retries: 7
+            interval_seconds: 1
+          on_error: skip-node
+        else: []

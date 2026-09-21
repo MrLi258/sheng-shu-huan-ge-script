@@ -1,0 +1,102 @@
+{
+  "states/cutie-entry.png": {
+    "kind": "task-template",
+    "name": "萌仔入口"
+  },
+  "states/scend-entry.png": {
+    "kind": "task-template",
+    "name": "金风玉露"
+  },
+  "actions/normal-water-self-btn.png": {
+    "kind": "task-template",
+    "name": "普通盆栽自己浇水按钮"
+  },
+  "actions/draw-water-reward-btn.png": {
+    "kind": "task-template",
+    "name": "领取浇水奖励"
+  },
+  "actions/invite-normal-water-btn.png": {
+    "kind": "task-template",
+    "name": "普通盆栽浇水邀请"
+  },
+  "actions/invite-all-btn.png": {
+    "kind": "task-template",
+    "name": "invite-all-btn"
+  },
+  "states/invite-popup.png": {
+    "kind": "task-template",
+    "name": "invite-popup"
+  },
+  "actions/return-to-home.png": {
+    "kind": "task-template",
+    "name": "返回主页按钮"
+  },
+  "actions/invite-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "invite-popup-close-btn"
+  },
+  "actions/single-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "single-popup-close-btn"
+  },
+  "actions/summon-entry.png": {
+    "kind": "task-template",
+    "name": "summon-entry"
+  },
+  "actions/hero-entry.png": {
+    "kind": "task-template",
+    "name": "hero-entry"
+  },
+  "states/which-one-could-help.png": {
+    "kind": "task-template",
+    "name": "which-one-could-help"
+  },
+  "actions/normal-center-water-btn.png": {
+    "kind": "task-template",
+    "name": "normal-center-water-btn"
+  },
+  "actions/flowers-could-pick-by-helped.png": {
+    "kind": "task-template",
+    "name": "flowers-could-pick-by-helped"
+  },
+  "states/normal-flower-completed.png": {
+    "kind": "task-template",
+    "name": "normal-flower-completed"
+  },
+  "actions/from-others-home-return-to-self.png": {
+    "kind": "task-template",
+    "name": "from-others-home-return-to-self"
+  },
+  "actions/partner-water-self-btn.png": {
+    "kind": "task-template",
+    "name": "partner-water-self-btn"
+  },
+  "actions/flowers-helped-by-partner.png": {
+    "kind": "task-template",
+    "name": "flowers-helped-by-partner"
+  },
+  "actions/partner-water-center-btn.png": {
+    "kind": "task-template",
+    "name": "partner-water-center-btn"
+  },
+  "actions/partner-flower-completed.png": {
+    "kind": "task-template",
+    "name": "partner-flower-completed"
+  },
+  "actions/login-reward-could-draw.png": {
+    "kind": "task-template",
+    "name": "login-reward-could-draw"
+  },
+  "actions/reconnaissance-reward-could-draw.png": {
+    "kind": "task-template",
+    "name": "侦察豪礼可领取部分"
+  },
+  "states/login-reward-entered.png": {
+    "kind": "task-template",
+    "name": "login-reward-entered"
+  },
+  "states/reconnaissance-entered.png": {
+    "kind": "task-template",
+    "name": "reconnaissance-entered"
+  }
+}

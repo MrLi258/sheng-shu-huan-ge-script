@@ -1,0 +1,13 @@
+{
+  "source_revision": "sha256:79f1c70e9448a86696d9bb3077e507d7b61633c20231c01fe7c82339fa6ef195",
+  "schema_version": 1,
+  "task_id": "boss-ser-world",
+  "nodes": {
+    "ocr-cal-times": {
+      "ocr_recipe": "world-cal-times-ocr"
+    },
+    "if-cal-times-gt-0": {
+      "collapsedBranches": []
+    }
+  }
+}

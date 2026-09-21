@@ -1,0 +1,26 @@
+{
+  "actions/welfare-entry.png": {
+    "kind": "task-template",
+    "name": "福利大厅入口"
+  },
+  "states/fate-goddess-entered.png": {
+    "kind": "task-template",
+    "name": "fate-goddess-entered"
+  },
+  "actions/draw-fortune-btn.png": {
+    "kind": "task-template",
+    "name": "draw-fortune-btn"
+  },
+  "states/draw-fortune-entered.png": {
+    "kind": "task-template",
+    "name": "draw-fortune-entered"
+  },
+  "actions/outside-close-btn.png": {
+    "kind": "task-template",
+    "name": "outside-close-btn"
+  },
+  "states/draw-fortune-succ-popup.png": {
+    "kind": "task-template",
+    "name": "draw-fortune-succ-popup"
+  }
+}

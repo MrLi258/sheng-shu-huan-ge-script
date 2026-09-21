@@ -1,0 +1,56 @@
+schema_version: 2
+id: equipment-inventory-full
+name: equipment-inventory-full OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  equipment_inventory_full_raw:
+    type: string
+    default: ''
+  equipment_inventory_full_confidence:
+    type: float
+    default: 0.0
+  equipment_inventory_full_accepted:
+    type: boolean
+    default: false
+  equipment_inventory_full_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-equipment-inventory-full
+      type: ocr
+      region:
+        x: 201
+        y: 549
+        width: 317
+        height: 47
+      output: equipment_inventory_full_raw
+      confidence_output: equipment_inventory_full_confidence
+      accepted_output: equipment_inventory_full_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-equipment-inventory-full
+      type: regex
+      input: equipment_inventory_full_raw
+      pattern: (您的背包已满，\s*请及时清理)
+      matched_output: equipment_inventory_full_matched
+      groups: {}
+capture_sample:
+  text: 您的背包已满， 请及时清理
+  confidence: 0.99959
+  matched: true
+  groups: {}

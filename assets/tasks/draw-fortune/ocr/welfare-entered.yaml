@@ -1,0 +1,56 @@
+schema_version: 2
+id: welfare-entered
+name: welfare-entered OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  welfare_entered_raw:
+    type: string
+    default: ''
+  welfare_entered_confidence:
+    type: float
+    default: 0.0
+  welfare_entered_accepted:
+    type: boolean
+    default: false
+  welfare_entered_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-welfare-entered
+      type: ocr
+      region:
+        x: 38
+        y: 1238
+        width: 203
+        height: 35
+      output: welfare_entered_raw
+      confidence_output: welfare_entered_confidence
+      accepted_output: welfare_entered_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-welfare-entered
+      type: regex
+      input: welfare_entered_raw
+      pattern: (\s*福\s*利\s*)
+      matched_output: welfare_entered_matched
+      groups: {}
+capture_sample:
+  text: 福利 占下女神
+  confidence: 0.83288
+  matched: true
+  groups: {}

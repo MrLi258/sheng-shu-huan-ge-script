@@ -1,0 +1,20 @@
+schema_version: 2
+id: intimacy
+name: 亲密度特效
+anchors:
+- file: anchors/intimacy.png
+  threshold: 0.97
+  region:
+    x: 598
+    y: 1037
+    width: 57
+    height: 63
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 1
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000
+

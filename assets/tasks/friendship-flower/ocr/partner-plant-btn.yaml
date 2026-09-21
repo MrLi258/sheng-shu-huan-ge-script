@@ -1,0 +1,57 @@
+schema_version: 2
+id: partner-plant-btn
+name: partner-plant-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  partner_plant_btn_raw:
+    type: string
+    default: ''
+  partner_plant_btn_confidence:
+    type: float
+    default: 0.0
+  partner_plant_btn_accepted:
+    type: boolean
+    default: false
+  partner_plant_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-partner-plant-btn
+      type: ocr
+      region:
+        x: 502
+        y: 709
+        width: 56
+        height: 30
+      output: partner_plant_btn_raw
+      confidence_output: partner_plant_btn_confidence
+      accepted_output: partner_plant_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-partner-plant-btn
+      type: regex
+      input: partner_plant_btn_raw
+      pattern: (种植)
+      matched_output: partner_plant_btn_matched
+      groups: {}
+capture_sample:
+  text: 种植
+  confidence: 0.99946
+  matched: true
+  groups: {}
+

@@ -1,0 +1,23 @@
+{
+  "source_revision": "sha256:862025ecab615b4aea3cbd9e0b7f7c0ed548eb2394727e075630792d2f3bbea7",
+  "nodes": {
+    "ocr-star-remain-times": {
+      "ocr_recipe": "star-core-remain-times-ocr"
+    },
+    "ocr-remain-times-in-scene": {
+      "ocr_recipe": "remain-times-in-scene-ocr"
+    },
+    "while": {
+      "structureCollapsed": false
+    },
+    "regex-2-copy": {},
+    "ocr-begin-to-dig": {
+      "ocr_recipe": "begin-to-dig"
+    },
+    "if-begin-to-dig": {
+      "structureCollapsed": false
+    }
+  },
+  "schema_version": 1,
+  "task_id": "daily-star-core"
+}

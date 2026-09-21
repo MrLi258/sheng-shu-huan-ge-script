@@ -1,0 +1,27 @@
+schema_version: 2
+id: auction-notice-popup
+name: 拍卖提示处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  do-it-later-btn:
+    file: actions/do-it-later-btn.png
+    threshold: 0.97
+    region:
+      x: 122
+      y: 651
+      width: 198
+      height: 105
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: do-it-later-btn
+      retry:
+        max_retries: 5
+        interval_seconds: 1
+        success_condition: not matches("do-it-later-btn")

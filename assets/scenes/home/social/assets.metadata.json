@@ -1,26 +1,6 @@
 {
-  "anchors/social-navigation.png": {
-    "kind": "scene-anchor",
-    "name": "social-navigation"
-  },
   "actions/return-btn.png": {
     "kind": "scene-template",
     "name": "return-btn"
-  },
-  "anchors/social-mail.png": {
-    "kind": "scene-anchor",
-    "name": "社交-邮件"
-  },
-  "anchors/social-fere.png": {
-    "kind": "scene-anchor",
-    "name": "社交-伴侣"
-  },
-  "anchors/social-social.png": {
-    "kind": "scene-anchor",
-    "name": "社交-社交"
-  },
-  "anchors/social-guild.png": {
-    "kind": "scene-anchor",
-    "name": "社交-圣团"
   }
 }

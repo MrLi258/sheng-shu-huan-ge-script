@@ -1,0 +1,56 @@
+schema_version: 2
+id: inventory-anchor
+name: inventory-anchor OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  inventory_anchor_raw:
+    type: string
+    default: ''
+  inventory_anchor_confidence:
+    type: float
+    default: 0.0
+  inventory_anchor_accepted:
+    type: boolean
+    default: false
+  inventory_anchor_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-inventory-anchor
+      type: ocr
+      region:
+        x: 42
+        y: 1243
+        width: 62
+        height: 29
+      output: inventory_anchor_raw
+      confidence_output: inventory_anchor_confidence
+      accepted_output: inventory_anchor_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-inventory-anchor
+      type: regex
+      input: inventory_anchor_raw
+      pattern: (背包)
+      matched_output: inventory_anchor_matched
+      groups: {}
+capture_sample:
+  text: 背包
+  confidence: 0.99998
+  matched: true
+  groups: {}

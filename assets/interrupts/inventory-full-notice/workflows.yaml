@@ -1,0 +1,26 @@
+schema_version: 2
+id: inventory-full-notice-popup
+name: 背包满了前去整理处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        ocr: go-to-deal-btn
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: call-sort-inventory
+      type: call-workflow
+      workflow: real-sort-inventory-process
+      task: sort-inventory
+      document_kind: task
+      inputs: {}
+      outputs: {}

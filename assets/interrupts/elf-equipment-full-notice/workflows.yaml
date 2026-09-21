@@ -1,0 +1,157 @@
+schema_version: 2
+id: elf-equipment-full-notice-popup
+name: 精灵装备满了提示处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  elf-euq-page-entered:
+    file: states/elf-euq-page-entered.png
+    threshold: 0.97
+    region:
+      x: 38
+      y: 0
+      width: 94
+      height: 58
+  elf-merge-subsub-entry:
+    file: actions/elf-merge-subsub-entry.png
+    threshold: 0.97
+    region:
+      x: 208
+      y: 492
+      width: 65
+      height: 67
+  if-equip-putj-auto:
+    file: actions/if-equip-putj-auto.png
+    threshold: 0.97
+    region:
+      x: 533
+      y: 913
+      width: 26
+      height: 19
+  merge-btn:
+    file: states/merge-btn.png
+    threshold: 0.97
+    region:
+      x: 551
+      y: 948
+      width: 77
+      height: 42
+  have-equ-could-merge:
+    file: states/have-equ-could-merge.png
+    threshold: 0.97
+    region:
+      x: 253
+      y: 700
+      width: 445
+      height: 99
+  return-from-elf-equ-page:
+    file: actions/return-from-elf-equ-page.png
+    threshold: 0.97
+    region:
+      x: 623
+      y: 1184
+      width: 67
+      height: 88
+workflows:
+  main:
+    steps: []
+  go-elf-equ-page-and-deal:
+    steps:
+    - id: click
+      type: click
+      target:
+        ocr: deal-btn
+      condition: matched
+    - id: call-real-deal-process
+      type: call-workflow
+      workflow: real-deal-process
+      inputs: {}
+      outputs: {}
+      document_kind: popup
+      task: elf-equipment-full-notice
+    interface:
+      locals: {}
+  real-deal-process:
+    steps:
+    - id: wait-elf-euq-page-entered
+      type: wait-until
+      condition: matches("elf-euq-page-entered")
+    - id: click-elf-euq-page-strong-subentry
+      type: click
+      target:
+        ocr: elf-euq-page-strong-subentry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-elf-strong-page-strong-btn
+      type: click
+      target:
+        ocr: elf-strong-page-strong-btn
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-elf-euq-page-merge-subentry
+      type: click
+      target:
+        ocr: elf-euq-page-merge-subentry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-elf-merge-subsub-entry
+      type: click
+      target:
+        template: elf-merge-subsub-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("elf-merge-subsub-entry")
+    - id: if-equip-putj-auto
+      type: if
+      condition: matches("if-equip-putj-auto")
+      then: []
+      else:
+      - id: click-if-equip-putj-auto
+        type: click
+        target:
+          template: if-equip-putj-auto
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("if-equip-putj-auto")
+    - id: while
+      type: while
+      max_iterations: 100
+      max_duration_seconds: 200
+      body:
+      - id: click-merge-btn
+        type: click
+        target:
+          template: merge-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
+      - id: sleep
+        type: sleep
+        seconds: 1
+      condition: matches("have-equ-could-merge")
+    - id: click-return-from-merge-page
+      type: click
+      target:
+        template: return-from-elf-equ-page
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-return-from-elf-equ-page-copy
+      type: click
+      target:
+        template: return-from-elf-equ-page
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    interface:
+      locals: {}

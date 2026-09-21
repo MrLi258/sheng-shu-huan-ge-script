@@ -1,0 +1,71 @@
+schema_version: 2
+id: boss-times-purchase-ocr
+name: boss-times-purchase-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  boss_times_purchase_ocr_raw:
+    type: string
+    default: ''
+  boss_times_purchase_ocr_confidence:
+    type: float
+    default: 0.0
+  boss_times_purchase_ocr_accepted:
+    type: boolean
+    default: false
+  boss_times_purchase_ocr_matched:
+    type: boolean
+    default: false
+  boss_times_purchase_ocr_puchase_remain_text:
+    type: string
+    default: '0'
+  boss_times_purchase_ocr_purchase_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-boss-times-purchase-ocr
+      type: ocr
+      region:
+        x: 276
+        y: 590
+        width: 190
+        height: 33
+      output: boss_times_purchase_ocr_raw
+      confidence_output: boss_times_purchase_ocr_confidence
+      accepted_output: boss_times_purchase_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-boss-times-purchase-ocr
+      type: regex
+      input: boss_times_purchase_ocr_raw
+      pattern: 每日可购买\s*(?P<puchase_remain>\d+)/(?P<purchase_total>\d+)次
+      matched_output: boss_times_purchase_ocr_matched
+      groups:
+        puchase_remain:
+          output: boss_times_purchase_ocr_puchase_remain_text
+          default: '0'
+        purchase_total:
+          output: boss_times_purchase_ocr_purchase_total_text
+          default: '0'
+capture_sample:
+  text: 每日可购买3/3次
+  confidence: 0.99813
+  matched: true
+  groups:
+    puchase_remain: '3'
+    purchase_total: '3'
+

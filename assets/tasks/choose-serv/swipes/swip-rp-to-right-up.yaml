@@ -1,0 +1,15 @@
+schema_version: 1
+kind: swipe
+id: swip-rp-to-right-up
+resolution:
+  width: 720
+  height: 1280
+background: swipes/swip-rp-to-right-up.png
+start:
+  x: 655
+  y: 316
+end:
+  x: 664
+  y: 23
+duration_ms: 200
+

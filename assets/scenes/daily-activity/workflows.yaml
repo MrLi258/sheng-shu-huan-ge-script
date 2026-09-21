@@ -1,0 +1,33 @@
+schema_version: 2
+id: scene-daily-activity-routes
+name: 日常活动页面返回路线
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  daily-activity-return-button:
+    file: action/daily-activity-return-button.png
+    threshold: 0.91
+    region:
+      x: 616
+      y: 1181
+      width: 69
+      height: 89
+workflows:
+  main:
+    steps: []
+  return-home-from-daily-activity:
+    steps:
+    - id: return-from-activity
+      type: click
+      target:
+        template: daily-activity-return-button
+      retry:
+        max_retries: 60
+        interval_seconds: 1
+    - id: wait-until
+      type: wait-until
+      condition: scene_is("scene.home")
+    interface:
+      locals: {}

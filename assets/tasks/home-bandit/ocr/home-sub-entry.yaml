@@ -1,0 +1,56 @@
+schema_version: 2
+id: home-sub-entry
+name: home-sub-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  home_sub_entry_raw:
+    type: string
+    default: ''
+  home_sub_entry_confidence:
+    type: float
+    default: 0.0
+  home_sub_entry_accepted:
+    type: boolean
+    default: false
+  home_sub_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-home-sub-entry
+      type: ocr
+      region:
+        x: 147
+        y: 1237
+        width: 67
+        height: 35
+      output: home_sub_entry_raw
+      confidence_output: home_sub_entry_confidence
+      accepted_output: home_sub_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-home-sub-entry
+      type: regex
+      input: home_sub_entry_raw
+      pattern: (\s*家\s*园\s*)
+      matched_output: home_sub_entry_matched
+      groups: {}
+capture_sample:
+  text: 家园
+  confidence: 0.99992
+  matched: true
+  groups: {}

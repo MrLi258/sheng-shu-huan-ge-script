@@ -1,0 +1,36 @@
+{
+  "source_revision": "sha256:23d5c0a3aa7cbc35fa0803e0cdded4c882dcf1da7ca626a4afe2859331edc02e",
+  "nodes": {
+    "ocr-leaves-count": {
+      "ocr_recipe": "leaves-count-ocr"
+    },
+    "swipe-right": {
+      "swipe_source": {
+        "file": "swipes/scroll-right.yaml",
+        "version": "8c8a0a906d18a651094940095e4196cc32f13acb4c1eca2a1f09560f6bcdef18"
+      }
+    },
+    "if-len-chests-could-draw-gt0": {
+      "structureCollapsed": true
+    },
+    "sleep-copy": {},
+    "match-could-draw-chest-copy": {},
+    "if-len-chests-could-draw-gt0-copy": {
+      "structureCollapsed": true
+    },
+    "while-copy": {},
+    "if-could-draw-chest-eist-copy": {},
+    "click-could-draw-chest-copy": {},
+    "break-copy": {},
+    "wait-chest-draw-succ-popup-copy": {},
+    "click-chest-draw-succ-popup-ensure-btn-copy": {},
+    "swipe-left": {
+      "swipe_source": {
+        "file": "swipes/scroll-left.yaml",
+        "version": "ab0d06cd29e5df69fc07cc6e8b1d08cd5131dfbae6c4535c8069fcd67bb86263"
+      }
+    }
+  },
+  "schema_version": 1,
+  "task_id": "fantasy-tales"
+}

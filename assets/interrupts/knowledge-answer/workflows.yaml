@@ -1,0 +1,28 @@
+schema_version: 2
+id: knowledge-answer-popup
+name: 中午智慧问答处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  answer-over-popup-ensure-btn:
+    file: actions/answer-over-popup-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 299
+      y: 839
+      width: 121
+      height: 58
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: answer-over-popup-ensure-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("answer-over-popup-ensure-btn")
+      on_error: skip-node

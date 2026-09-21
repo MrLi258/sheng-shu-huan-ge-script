@@ -1,0 +1,71 @@
+schema_version: 2
+id: elf-crystal-ocr
+name: elf-crystal-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  elf_crystal_ocr_raw:
+    type: string
+    default: ''
+  elf_crystal_ocr_confidence:
+    type: float
+    default: 0.0
+  elf_crystal_ocr_accepted:
+    type: boolean
+    default: false
+  elf_crystal_ocr_matched:
+    type: boolean
+    default: false
+  elf_crystal_ocr_crystal_remain_text:
+    type: string
+    default: '0'
+  elf_crystal_ocr_crystal_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-elf-crystal-ocr
+      type: ocr
+      region:
+        x: 18
+        y: 882
+        width: 223
+        height: 31
+      output: elf_crystal_ocr_raw
+      confidence_output: elf_crystal_ocr_confidence
+      accepted_output: elf_crystal_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-elf-crystal-ocr
+      type: regex
+      input: elf_crystal_ocr_raw
+      pattern: 水晶次数[:：]\s*(?P<crystal_remain>\d+)/(?P<crystal_total>\d+)
+      matched_output: elf_crystal_ocr_matched
+      groups:
+        crystal_remain:
+          output: elf_crystal_ocr_crystal_remain_text
+          default: '0'
+        crystal_total:
+          output: elf_crystal_ocr_crystal_total_text
+          default: '0'
+capture_sample:
+  text: 水晶次数： 3/3
+  confidence: 0.99958
+  matched: true
+  groups:
+    crystal_remain: '3'
+    crystal_total: '3'
+

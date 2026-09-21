@@ -1,0 +1,56 @@
+schema_version: 2
+id: answer-over-popup
+name: answer-over-popup OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  answer_over_popup_raw:
+    type: string
+    default: ''
+  answer_over_popup_confidence:
+    type: float
+    default: 0.0
+  answer_over_popup_accepted:
+    type: boolean
+    default: false
+  answer_over_popup_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-answer-over-popup
+      type: ocr
+      region:
+        x: 279
+        y: 377
+        width: 113
+        height: 48
+      output: answer_over_popup_raw
+      confidence_output: answer_over_popup_confidence
+      accepted_output: answer_over_popup_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-answer-over-popup
+      type: regex
+      input: answer_over_popup_raw
+      pattern: (答\s*题\s*数\s*量)
+      matched_output: answer_over_popup_matched
+      groups: {}
+capture_sample:
+  text: 答题数量
+  confidence: 0.99994
+  matched: true
+  groups: {}

@@ -1,0 +1,289 @@
+schema_version: 2
+id: input-login
+name: 账号登陆
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  acc-input-box-clear:
+    file: actions/acc-input-box-clear.png
+    threshold: 0.89
+    region:
+      x: 520
+      y: 556
+      width: 43
+      height: 45
+  acc-input-box-cleared:
+    file: states/acc-input-box-cleared.png
+    threshold: 0.99
+    region:
+      x: 120
+      y: 546
+      width: 408
+      height: 66
+  pwd-input-box-clear:
+    file: actions/pwd-input-box-clear.png
+    threshold: 0.9
+    region:
+      x: 529
+      y: 656
+      width: 21
+      height: 21
+  pwd-input-box-cleard:
+    file: states/pwd-input-box-cleard.png
+    threshold: 0.99
+    region:
+      x: 117
+      y: 636
+      width: 419
+      height: 66
+  acc-pwd-signin:
+    file: actions/acc-pwd-signin.png
+    threshold: 0.86
+    region:
+      x: 160
+      y: 465
+      width: 132
+      height: 52
+  acc-pwd-signin-selected:
+    file: states/acc-pwd-signin-selected.png
+    threshold: 0.86
+    region:
+      x: 471
+      y: 718
+      width: 148
+      height: 42
+  signin-btn:
+    file: actions/signin-btn.png
+    threshold: 0.98
+    region:
+      x: 385
+      y: 777
+      width: 226
+      height: 69
+  signin-page:
+    file: states/signin-page.png
+    threshold: 0.97
+    region:
+      x: 155
+      y: 466
+      width: 405
+      height: 48
+  start-game-page:
+    file: states/start-game-page.png
+    threshold: 0.97
+    region:
+      x: 234
+      y: 880
+      width: 259
+      height: 70
+workflows:
+  main:
+    steps:
+    - id: if-at-signin-page
+      type: if
+      condition: matches("signin-page")
+      then:
+      - id: call-workflow
+        type: call-workflow
+        workflow: acc-pwd-sigin
+        task: input-login
+        inputs:
+          account: '"18144042534"'
+          password: '"123321"'
+        outputs: {}
+      else: []
+  acc-pwd-sigin:
+    steps:
+    - id: if
+      type: if
+      condition: matches("signin-page")
+      then: []
+      else:
+      - id: return
+        type: return
+        value:
+          status: success
+          outputs: {}
+    - id: ocr-acc-cleared
+      type: ocr
+      output: acc_cleared_ocr_raw
+      confidence_output: acc_cleared_ocr_confidence
+      accepted_output: acc_cleared_ocr_accepted
+      region:
+        x: 161
+        y: 561
+        width: 140
+        height: 39
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: acc_cleared_ocr_raw
+      pattern: (请输入账号)
+      matched_output: acc_cleared_ocr_matched
+      groups: {}
+    - id: if-acc-input-box-cleard
+      type: if
+      condition: acc_cleared_ocr_matched
+      then:
+      - id: click
+        type: click
+        target:
+          ocr: acc-cleared-ocr
+        condition: acc_cleared_ocr_matched
+        recheck_ocr: false
+      - id: sleep-2
+        type: sleep
+        seconds: 1
+      - id: input-acc-copy
+        type: input-text
+        value: account
+      else:
+      - id: click-acc-input-box-clear
+        type: click
+        target:
+          template: acc-input-box-clear
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep
+        type: sleep
+        seconds: 1
+      - id: click-2
+        type: click
+        target:
+          ocr: acc-cleared-ocr
+        condition: matched
+      - id: sleep-8
+        type: sleep
+        seconds: 1
+      - id: input-acc
+        type: input-text
+        value: account
+    - id: sleep-6
+      type: sleep
+      seconds: 3
+    - id: ocr-pwd-cleared
+      type: ocr
+      output: pwd_cleared_ocr_raw
+      confidence_output: pwd_cleared_ocr_confidence
+      accepted_output: pwd_cleared_ocr_accepted
+      region:
+        x: 169
+        y: 648
+        width: 137
+        height: 47
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-2
+      type: regex
+      input: pwd_cleared_ocr_raw
+      pattern: (请输入密码)
+      matched_output: pwd_cleared_ocr_matched
+      groups: {}
+    - id: if-acc-input-box-cleared
+      type: if
+      condition: pwd_cleared_ocr_matched
+      then:
+      - id: click-pwd-input-box-cleard
+        type: click
+        target:
+          ocr: pwd-cleared-ocr
+        condition: pwd_cleared_ocr_matched
+        recheck_ocr: false
+      - id: sleep-4
+        type: sleep
+        seconds: 1
+      - id: input-password
+        type: input-text
+        value: password
+      else:
+      - id: click-pwd-input-box-clear
+        type: click
+        target:
+          template: pwd-input-box-clear
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep-3
+        type: sleep
+        seconds: 1
+      - id: click-3
+        type: click
+        target:
+          ocr: pwd-cleared-ocr
+        condition: matched
+      - id: sleep-9
+        type: sleep
+        seconds: 1
+      - id: input-password-copy
+        type: input-text
+        value: password
+    - id: sleep-5
+      type: sleep
+      seconds: 3
+    - id: click-signin-btn
+      type: click
+      target:
+        template: signin-btn
+    - id: wait-until-copy-copy
+      type: wait-until
+      condition: matches("start-game-page")
+      timeout_seconds: 20
+    - id: sleep-7
+      type: sleep
+      seconds: 1
+    interface:
+      inputs:
+        account:
+          type: string
+        password:
+          type: string
+      locals:
+        acc_cleared_ocr_raw:
+          type: string
+          default: ''
+        acc_cleared_ocr_confidence:
+          type: float
+          default: 0
+        acc_cleared_ocr_accepted:
+          type: boolean
+          default: false
+        acc_cleared_ocr_matched:
+          type: boolean
+          default: false
+        pwd_cleared_ocr_raw:
+          type: string
+          default: ''
+        pwd_cleared_ocr_confidence:
+          type: float
+          default: 0
+        pwd_cleared_ocr_accepted:
+          type: boolean
+          default: false
+        pwd_cleared_ocr_matched:
+          type: boolean
+          default: false
+

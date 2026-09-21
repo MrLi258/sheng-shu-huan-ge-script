@@ -1,0 +1,56 @@
+schema_version: 2
+id: elf-euq-page-merge-subentry
+name: elf-euq-page-merge-subentry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  elf_euq_page_merge_subentry_raw:
+    type: string
+    default: ''
+  elf_euq_page_merge_subentry_confidence:
+    type: float
+    default: 0.0
+  elf_euq_page_merge_subentry_accepted:
+    type: boolean
+    default: false
+  elf_euq_page_merge_subentry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-elf-euq-page-merge-subentry
+      type: ocr
+      region:
+        x: 233
+        y: 1112
+        width: 109
+        height: 34
+      output: elf_euq_page_merge_subentry_raw
+      confidence_output: elf_euq_page_merge_subentry_confidence
+      accepted_output: elf_euq_page_merge_subentry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-elf-euq-page-merge-subentry
+      type: regex
+      input: elf_euq_page_merge_subentry_raw
+      pattern: (精\s*灵\s*助\s*战)
+      matched_output: elf_euq_page_merge_subentry_matched
+      groups: {}
+capture_sample:
+  text: 精灵助战
+  confidence: 0.99995
+  matched: true
+  groups: {}

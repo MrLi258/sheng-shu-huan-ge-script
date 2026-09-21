@@ -1,0 +1,12 @@
+schema_version: 2
+id: treas-boss
+name: 寻宝魔王
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates: {}
+workflows:
+  main:
+    steps: []
+

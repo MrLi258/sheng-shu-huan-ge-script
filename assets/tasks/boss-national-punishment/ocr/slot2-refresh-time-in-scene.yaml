@@ -1,0 +1,80 @@
+schema_version: 2
+id: slot2-refresh-time-in-scene
+name: slot2-refresh-time-in-scene OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  slot2_refresh_time_in_scene_raw:
+    type: string
+    default: ''
+  slot2_refresh_time_in_scene_confidence:
+    type: float
+    default: 0.0
+  slot2_refresh_time_in_scene_accepted:
+    type: boolean
+    default: false
+  slot2_refresh_time_in_scene_matched:
+    type: boolean
+    default: false
+  slot2_refresh_time_in_scene_hour_text:
+    type: string
+    default: '0'
+  slot2_refresh_time_in_scene_min_text:
+    type: string
+    default: '0'
+  slot2_refresh_time_in_scene_sec_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-slot2-refresh-time-in-scene
+      type: ocr
+      region:
+        x: 270
+        y: 883
+        width: 94
+        height: 43
+      output: slot2_refresh_time_in_scene_raw
+      confidence_output: slot2_refresh_time_in_scene_confidence
+      accepted_output: slot2_refresh_time_in_scene_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: true
+          r: 244
+          g: 141
+          b: 108
+          tolerance_r: 23
+          tolerance_g: 28
+          tolerance_b: 13
+    - id: extract-slot2-refresh-time-in-scene
+      type: regex
+      input: slot2_refresh_time_in_scene_raw
+      pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+      matched_output: slot2_refresh_time_in_scene_matched
+      groups:
+        hour:
+          output: slot2_refresh_time_in_scene_hour_text
+          default: '0'
+        min:
+          output: slot2_refresh_time_in_scene_min_text
+          default: '0'
+        sec:
+          output: slot2_refresh_time_in_scene_sec_text
+          default: '0'
+capture_sample:
+  text: 已刷新
+  confidence: 0.84312
+  matched: false
+  groups:
+    hour: '0'
+    min: '0'
+    sec: '0'
+

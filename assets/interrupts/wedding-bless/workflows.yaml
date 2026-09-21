@@ -1,0 +1,28 @@
+schema_version: 2
+id: wedding-bless-popup
+name: 结婚祝福处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  close-btn:
+    file: actions/close-btn.png
+    threshold: 0.97
+    region:
+      x: 617
+      y: 294
+      width: 53
+      height: 60
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: close-btn
+      retry:
+        max_retries: 5
+        interval_seconds: 1
+        success_condition: not matches("close-btn")
+      on_error: skip-node

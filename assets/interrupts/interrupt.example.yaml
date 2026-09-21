@@ -8,3 +8,4 @@ detection:
   threshold: 0.92
   # region 可省略；省略时全图搜索
 poll_interval_seconds: 0.5
+

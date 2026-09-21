@@ -1,0 +1,14 @@
+schema_version: 2
+id: equipment-inventory-full-notice
+name: 宠物-坐骑-式神装备背包满提示
+anchors:
+- ocr: equipment-inventory-full
+  condition: accepted and matched
+anchor_mode: all
+workflow: deal-full-euipment
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 600
+chain_timeout_seconds: 600
+max_depth: 8
+priority: 1000

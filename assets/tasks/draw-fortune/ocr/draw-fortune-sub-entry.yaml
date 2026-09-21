@@ -1,0 +1,59 @@
+schema_version: 2
+id: draw-fortune-sub-entry
+name: draw-fortune-sub-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  draw_fortune_sub_entry_raw:
+    type: string
+    default: ''
+  draw_fortune_sub_entry_confidence:
+    type: float
+    default: 0.0
+  draw_fortune_sub_entry_accepted:
+    type: boolean
+    default: false
+  draw_fortune_sub_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-draw-fortune-sub-entry
+      type: ocr
+      region:
+        x: 399
+        y: 1113
+        width: 63
+        height: 33
+      output: draw_fortune_sub_entry_raw
+      confidence_output: draw_fortune_sub_entry_confidence
+      accepted_output: draw_fortune_sub_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 228
+          g: 228
+          b: 214
+          tolerance: 24
+          tolerance_r: 19
+          tolerance_g: 34
+          tolerance_b: 23
+    - id: extract-draw-fortune-sub-entry
+      type: regex
+      input: draw_fortune_sub_entry_raw
+      pattern: (\s*运\s*势\s*)
+      matched_output: draw_fortune_sub_entry_matched
+      groups: {}
+capture_sample:
+  text: 运势
+  confidence: 0.99958
+  matched: true
+  groups: {}

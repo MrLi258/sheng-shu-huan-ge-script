@@ -1,0 +1,56 @@
+schema_version: 2
+id: star-core-dismantle-all-btn
+name: star-core-dismantle-all-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  star_core_dismantle_all_btn_raw:
+    type: string
+    default: ''
+  star_core_dismantle_all_btn_confidence:
+    type: float
+    default: 0.0
+  star_core_dismantle_all_btn_accepted:
+    type: boolean
+    default: false
+  star_core_dismantle_all_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-star-core-dismantle-all-btn
+      type: ocr
+      region:
+        x: 136
+        y: 1099
+        width: 144
+        height: 37
+      output: star_core_dismantle_all_btn_raw
+      confidence_output: star_core_dismantle_all_btn_confidence
+      accepted_output: star_core_dismantle_all_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-star-core-dismantle-all-btn
+      type: regex
+      input: star_core_dismantle_all_btn_raw
+      pattern: (\s*一\s*键\s*分\s*解\s*)
+      matched_output: star_core_dismantle_all_btn_matched
+      groups: {}
+capture_sample:
+  text: 一键分解
+  confidence: 0.99494
+  matched: true
+  groups: {}

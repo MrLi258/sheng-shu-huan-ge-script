@@ -1,0 +1,56 @@
+schema_version: 2
+id: home-visit-bandit-sub-entry
+name: home-visit-bandit-sub-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  home_visit_bandit_sub_entry_raw:
+    type: string
+    default: ''
+  home_visit_bandit_sub_entry_confidence:
+    type: float
+    default: 0.0
+  home_visit_bandit_sub_entry_accepted:
+    type: boolean
+    default: false
+  home_visit_bandit_sub_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-home-visit-bandit-sub-entry
+      type: ocr
+      region:
+        x: 472
+        y: 1056
+        width: 108
+        height: 36
+      output: home_visit_bandit_sub_entry_raw
+      confidence_output: home_visit_bandit_sub_entry_confidence
+      accepted_output: home_visit_bandit_sub_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-home-visit-bandit-sub-entry
+      type: regex
+      input: home_visit_bandit_sub_entry_raw
+      pattern: (\s*强\s*盗\s*入\s*侵\s*)
+      matched_output: home_visit_bandit_sub_entry_matched
+      groups: {}
+capture_sample:
+  text: 强盗入侵
+  confidence: 0.96896
+  matched: true
+  groups: {}

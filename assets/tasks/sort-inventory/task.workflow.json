@@ -1,0 +1,28 @@
+{
+  "source_revision": "sha256:1203231867f99f75d6dcde75b2fe2bd4334431e96d9f71fcf1440111fc41f4b2",
+  "nodes": {
+    "ocr-star-cor-inventory-notice": {
+      "ocr_recipe": "star-cor-inventory-notic"
+    },
+    "click-go-to-sort-star-core-btn-copy": {},
+    "wait-star-core-entered-copy": {},
+    "click-star-core-dismantle-all-btn-copy": {},
+    "wait-star-cor-dismantle-popup-copy": {},
+    "click-star-cor-ensure-to-dismantle-btn-copy": {},
+    "click-return-btn-copy": {},
+    "wait-inventory-entered-copy": {},
+    "click-sort-all-btn-copy": {},
+    "wait-sort-all-popup-copy": {},
+    "click-use-all-btn-copy": {},
+    "sleep-copy": {},
+    "if-reward-notice-popup-copy": {},
+    "click-reward-notice-popup-ensure-btn-copy": {}
+  },
+  "schema_version": 1,
+  "task_id": "sort-inventory",
+  "workflow_order": [
+    "main",
+    "sort-star-core",
+    "real-star-coredeal-process"
+  ]
+}

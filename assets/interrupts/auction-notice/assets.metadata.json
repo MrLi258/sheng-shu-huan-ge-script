@@ -1,0 +1,13 @@
+{
+  "actions/do-it-later-btn.png": {
+    "kind": "popup-template",
+    "name": "do-it-later-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 122,
+      "y": 651,
+      "width": 198,
+      "height": 105
+    }
+  }
+}

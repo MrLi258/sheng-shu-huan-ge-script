@@ -1,0 +1,11 @@
+{
+  "source_revision": "sha256:3ff345451e73f138391cc393c952f451f50a2af529c76b40eca7e45e70774fd6",
+  "nodes": {
+    "ocr-go-times": {
+      "ocr_recipe": "go-times-ocr"
+    },
+    "wait-home-copy": {}
+  },
+  "schema_version": 1,
+  "task_id": "daily-pet"
+}

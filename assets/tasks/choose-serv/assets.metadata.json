@@ -1,0 +1,27 @@
+{
+  "states/start-game-page.png": {
+    "kind": "task-template",
+    "name": "start-game-page"
+  },
+  "actions/choose-serv-btn.png": {
+    "kind": "task-template",
+    "name": "choose-serv-btn"
+  },
+  "states/choose-serv-popup.png": {
+    "kind": "task-template",
+    "name": "choose-serv-popup"
+  },
+  "actions/age-notice-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "适龄提示确认按钮"
+  },
+  "actions/hide-rp.png": {
+    "kind": "task-template",
+    "name": "显示一部分的红包"
+  },
+  "swipes/swip-rp-to-right-up.yaml": {
+    "kind": "swipe",
+    "name": "swip-rp-to-right-up",
+    "description": ""
+  }
+}

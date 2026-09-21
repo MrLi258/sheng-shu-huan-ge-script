@@ -1,0 +1,59 @@
+schema_version: 2
+id: welfare-anchor
+name: welfare-anchor OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  welfare_anchor_raw:
+    type: string
+    default: ''
+  welfare_anchor_confidence:
+    type: float
+    default: 0.0
+  welfare_anchor_accepted:
+    type: boolean
+    default: false
+  welfare_anchor_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-welfare-anchor
+      type: ocr
+      region:
+        x: 37
+        y: 1235
+        width: 71
+        height: 40
+      output: welfare_anchor_raw
+      confidence_output: welfare_anchor_confidence
+      accepted_output: welfare_anchor_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          r: 235
+          g: 239
+          b: 232
+          tolerance: 25
+          enabled: false
+          tolerance_r: 28
+          tolerance_g: 27
+          tolerance_b: 33
+    - id: extract-welfare-anchor
+      type: regex
+      input: welfare_anchor_raw
+      pattern: (\s*福\s*利\s*)
+      matched_output: welfare_anchor_matched
+      groups: {}
+capture_sample:
+  text: 福利 占下女神
+  confidence: 0.86319
+  matched: true
+  groups: {}

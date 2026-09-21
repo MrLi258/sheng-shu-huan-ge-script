@@ -1,0 +1,19 @@
+schema_version: 2
+id: luckystar-redpacket
+name: 彩星红包
+anchors:
+- file: anchors/ls-rp.png
+  threshold: 0.97
+  region:
+    x: 173
+    y: 350
+    width: 370
+    height: 294
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

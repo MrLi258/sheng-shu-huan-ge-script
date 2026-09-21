@@ -1,0 +1,13 @@
+{
+  "actions/answer-over-popup-ensure-btn.png": {
+    "kind": "popup-template",
+    "name": "answer-over-popup-ensure-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 299,
+      "y": 839,
+      "width": 121,
+      "height": 58
+    }
+  }
+}

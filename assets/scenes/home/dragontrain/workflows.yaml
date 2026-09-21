@@ -1,0 +1,28 @@
+schema_version: 2
+id: scene-home-dragontrain-routes
+name: 主页-驯龙
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  return-btn:
+    file: states/return-btn.png
+    threshold: 0.97
+    region:
+      x: 607
+      y: 1179
+      width: 95
+      height: 100
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 6
+        interval_seconds: 1
+        success_condition: not matches("return-btn")
+      on_error: skip-node

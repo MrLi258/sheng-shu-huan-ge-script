@@ -1,0 +1,9 @@
+schema_version: 2
+id: scene.home.welfare
+name: 主页-福利大厅
+parent: scene.home
+anchors:
+- ocr: welfare-anchor
+  condition: accepted and matched
+anchor_mode: all
+return_workflow: main

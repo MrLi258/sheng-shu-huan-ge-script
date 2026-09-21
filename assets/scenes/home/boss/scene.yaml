@@ -1,0 +1,15 @@
+schema_version: 2
+id: scene.home.boss
+name: 主页-魔王
+parent: scene.home
+anchors:
+- file: anchors/scene-home-boss.png
+  threshold: 0.97
+  region:
+    x: 457
+    y: 1185
+    width: 121
+    height: 92
+return_workflow: return-from-boss
+anchor_mode: all
+

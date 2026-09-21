@@ -1,0 +1,57 @@
+schema_version: 2
+id: boss-slot2-refreshed-ocr
+name: boss-slot2-refreshed-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  boss_slot2_refreshed_ocr_raw:
+    type: string
+    default: ''
+  boss_slot2_refreshed_ocr_confidence:
+    type: float
+    default: 0.0
+  boss_slot2_refreshed_ocr_accepted:
+    type: boolean
+    default: false
+  boss_slot2_refreshed_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-boss-slot2-refreshed-ocr
+      type: ocr
+      region:
+        x: 109
+        y: 226
+        width: 83
+        height: 32
+      output: boss_slot2_refreshed_ocr_raw
+      confidence_output: boss_slot2_refreshed_ocr_confidence
+      accepted_output: boss_slot2_refreshed_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-boss-slot2-refreshed-ocr
+      type: regex
+      input: boss_slot2_refreshed_ocr_raw
+      pattern: (已刷新)
+      matched_output: boss_slot2_refreshed_ocr_matched
+      groups: {}
+capture_sample:
+  text: 已刷新
+  confidence: 0.87581
+  matched: true
+  groups: {}
+

@@ -1,0 +1,14 @@
+{
+  "actions/job-change-entry.png": {
+    "kind": "task-template",
+    "name": "job-change-entry"
+  },
+  "states/bandit-entered.png": {
+    "kind": "task-template",
+    "name": "bandit-entered"
+  },
+  "actions/go-btn.png": {
+    "kind": "task-template",
+    "name": "go-btn"
+  }
+}

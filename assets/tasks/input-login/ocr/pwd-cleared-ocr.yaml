@@ -1,0 +1,57 @@
+schema_version: 2
+id: pwd-cleared-ocr
+name: pwd-cleared-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  pwd_cleared_ocr_raw:
+    type: string
+    default: ''
+  pwd_cleared_ocr_confidence:
+    type: float
+    default: 0.0
+  pwd_cleared_ocr_accepted:
+    type: boolean
+    default: false
+  pwd_cleared_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-pwd-cleared-ocr
+      type: ocr
+      region:
+        x: 169
+        y: 648
+        width: 137
+        height: 47
+      output: pwd_cleared_ocr_raw
+      confidence_output: pwd_cleared_ocr_confidence
+      accepted_output: pwd_cleared_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-pwd-cleared-ocr
+      type: regex
+      input: pwd_cleared_ocr_raw
+      pattern: (请输入密码)
+      matched_output: pwd_cleared_ocr_matched
+      groups: {}
+capture_sample:
+  text: 请输入密码
+  confidence: 0.97166
+  matched: true
+  groups: {}
+

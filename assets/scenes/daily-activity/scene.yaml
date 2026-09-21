@@ -1,0 +1,9 @@
+schema_version: 2
+id: scene.daily-activity
+name: 日常活动页面
+parent: scene.home
+anchors:
+- ocr: daily-navigation-ocr
+  condition: accepted and matched
+return_workflow: return-home-from-daily-activity
+anchor_mode: all

@@ -1,0 +1,13 @@
+{
+  "anchors/dead-revive.png": {
+    "kind": "popup-anchor",
+    "name": "复活弹窗",
+    "threshold": 0.97,
+    "region": {
+      "x": 273,
+      "y": 324,
+      "width": 172,
+      "height": 92
+    }
+  }
+}

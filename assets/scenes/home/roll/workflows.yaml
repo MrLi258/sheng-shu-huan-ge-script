@@ -1,0 +1,30 @@
+schema_version: 2
+id: scene-home-roll-routes
+name: 主页-角色
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  roll-return-btn:
+    file: actions/roll-return-btn.png
+    threshold: 0.97
+    region:
+      x: 610
+      y: 1178
+      width: 92
+      height: 101
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: roll-return-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("roll-return-btn")
+    - id: wait-until
+      type: wait-until
+      condition: scene_is("scene.home")

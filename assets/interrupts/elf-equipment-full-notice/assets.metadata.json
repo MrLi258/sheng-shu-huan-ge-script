@@ -1,0 +1,68 @@
+{
+  "states/elf-euq-page-entered.png": {
+    "kind": "popup-template",
+    "name": "elf-euq-page-entered",
+    "threshold": 0.97,
+    "region": {
+      "x": 38,
+      "y": 0,
+      "width": 94,
+      "height": 58
+    }
+  },
+  "actions/elf-merge-subsub-entry.png": {
+    "kind": "popup-template",
+    "name": "elf-merge-subsub-entry",
+    "threshold": 0.97,
+    "region": {
+      "x": 208,
+      "y": 492,
+      "width": 65,
+      "height": 67
+    }
+  },
+  "actions/if-equip-putj-auto.png": {
+    "kind": "popup-template",
+    "name": "if-equip-putj-auto",
+    "threshold": 0.97,
+    "region": {
+      "x": 533,
+      "y": 913,
+      "width": 26,
+      "height": 19
+    }
+  },
+  "states/merge-btn.png": {
+    "kind": "popup-template",
+    "name": "merge-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 551,
+      "y": 948,
+      "width": 77,
+      "height": 42
+    }
+  },
+  "states/have-equ-could-merge.png": {
+    "kind": "popup-template",
+    "name": "have-equ-could-merge",
+    "threshold": 0.97,
+    "region": {
+      "x": 253,
+      "y": 700,
+      "width": 445,
+      "height": 99
+    }
+  },
+  "actions/return-from-elf-equ-page.png": {
+    "kind": "popup-template",
+    "name": "return-from-elf-equ-page",
+    "threshold": 0.97,
+    "region": {
+      "x": 623,
+      "y": 1184,
+      "width": 67,
+      "height": 88
+    }
+  }
+}

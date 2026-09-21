@@ -1,0 +1,57 @@
+schema_version: 2
+id: single-popup-notice
+name: single-popup-notice OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  single_popup_notice_raw:
+    type: string
+    default: ''
+  single_popup_notice_confidence:
+    type: float
+    default: 0.0
+  single_popup_notice_accepted:
+    type: boolean
+    default: false
+  single_popup_notice_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-single-popup-notice
+      type: ocr
+      region:
+        x: 138
+        y: 524
+        width: 450
+        height: 92
+      output: single_popup_notice_raw
+      confidence_output: single_popup_notice_confidence
+      accepted_output: single_popup_notice_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-single-popup-notice
+      type: regex
+      input: single_popup_notice_raw
+      pattern: (孤单一人)
+      matched_output: single_popup_notice_matched
+      groups: {}
+capture_sample:
+  text: 您还是孤单一 人
+  confidence: 0.99903
+  matched: false
+  groups: {}
+

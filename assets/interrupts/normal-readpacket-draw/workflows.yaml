@@ -10,13 +10,13 @@ templates:
     file: actions/close-btn.png
     threshold: 0.93
     region:
-      x: 642
-      y: 253
-      width: 42
-      height: 37
+      x: 641
+      y: 251
+      width: 30
+      height: 28
   normal-redpacket-btn:
     file: actions/normal-redpacket-btn.png
-    threshold: 0.91
+    threshold: 0.93
     region:
       x: 423
       y: 658
@@ -30,18 +30,23 @@ workflows:
       target:
         template: normal-redpacket-btn
       retry:
-        max_retries: 3
-        interval_seconds: 1
+        max_retries: 6
+        interval_seconds: 2
+        success_condition: not matches("normal-redpacket-btn")
     - id: wait-until
       type: wait-until
       condition: matches("close-btn")
-    - id: click-2
+    - id: click-close-btn
       type: click
       target:
         template: close-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
+        success_condition: not matches("close-btn")
+      on_error: skip-node
     - id: sleep
       type: sleep
       seconds: 1
+
+      on_error: skip-node

@@ -1,0 +1,27 @@
+schema_version: 2
+id: could-refound-popup
+name: 可找回提示弹窗处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  cancel-refound:
+    file: actions/cancel-refound.png
+    threshold: 0.97
+    region:
+      x: 154
+      y: 690
+      width: 137
+      height: 38
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: cancel-refound
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+

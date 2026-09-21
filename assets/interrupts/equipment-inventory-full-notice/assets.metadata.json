@@ -1,0 +1,46 @@
+{
+  "states/deal-popup.png": {
+    "kind": "popup-template",
+    "name": "deal-popup",
+    "threshold": 0.97,
+    "region": {
+      "x": 80,
+      "y": 271,
+      "width": 154,
+      "height": 63
+    }
+  },
+  "actions/deal-ensure-btn.png": {
+    "kind": "popup-template",
+    "name": "deal-ensure-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 309,
+      "y": 761,
+      "width": 99,
+      "height": 57
+    }
+  },
+  "actions/deal-popup-close-btn.png": {
+    "kind": "popup-template",
+    "name": "deal-popup-close-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 619,
+      "y": 271,
+      "width": 58,
+      "height": 57
+    }
+  },
+  "actions/return-from-equipment-page.png": {
+    "kind": "popup-template",
+    "name": "return-from-equipment-page",
+    "threshold": 0.97,
+    "region": {
+      "x": 606,
+      "y": 1179,
+      "width": 89,
+      "height": 101
+    }
+  }
+}

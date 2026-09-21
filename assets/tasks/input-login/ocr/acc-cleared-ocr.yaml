@@ -1,0 +1,57 @@
+schema_version: 2
+id: acc-cleared-ocr
+name: acc-cleared-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  acc_cleared_ocr_raw:
+    type: string
+    default: ''
+  acc_cleared_ocr_confidence:
+    type: float
+    default: 0.0
+  acc_cleared_ocr_accepted:
+    type: boolean
+    default: false
+  acc_cleared_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-acc-cleared-ocr
+      type: ocr
+      region:
+        x: 161
+        y: 561
+        width: 140
+        height: 39
+      output: acc_cleared_ocr_raw
+      confidence_output: acc_cleared_ocr_confidence
+      accepted_output: acc_cleared_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-acc-cleared-ocr
+      type: regex
+      input: acc_cleared_ocr_raw
+      pattern: (请输入账号)
+      matched_output: acc_cleared_ocr_matched
+      groups: {}
+capture_sample:
+  text: 请输入账号
+  confidence: 0.99995
+  matched: true
+  groups: {}
+

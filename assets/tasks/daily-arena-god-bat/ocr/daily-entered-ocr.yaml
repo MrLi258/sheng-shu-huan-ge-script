@@ -1,0 +1,56 @@
+schema_version: 2
+id: daily-entered-ocr
+name: daily-entered-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  daily_entered_ocr_raw:
+    type: string
+    default: ''
+  daily_entered_ocr_confidence:
+    type: float
+    default: 0.0
+  daily_entered_ocr_accepted:
+    type: boolean
+    default: false
+  daily_entered_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-daily-entered-ocr
+      type: ocr
+      region:
+        x: 21
+        y: 1240
+        width: 106
+        height: 33
+      output: daily_entered_ocr_raw
+      confidence_output: daily_entered_ocr_confidence
+      accepted_output: daily_entered_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-daily-entered-ocr
+      type: regex
+      input: daily_entered_ocr_raw
+      pattern: (\s*冒\s*险\s*手\s*册\s*)
+      matched_output: daily_entered_ocr_matched
+      groups: {}
+capture_sample:
+  text: 冒险手册
+  confidence: 0.99992
+  matched: true
+  groups: {}

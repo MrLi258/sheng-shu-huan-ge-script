@@ -1,0 +1,16 @@
+{
+  "source_revision": "sha256:7d5b7731da95f893b6a49bb288f9430351cc4e56ed33e4fc5bd0fc5e9f02bafa",
+  "schema_version": 1,
+  "task_id": "daily-mount",
+  "nodes": {
+    "if-purchase-go-times": {
+      "structureCollapsed": true
+    },
+    "click-purchase-entry": {},
+    "call-purchase-go-times": {},
+    "ocr-go-times-remain": {
+      "ocr_recipe": "remain-times-ocr"
+    },
+    "wait-home-copy": {}
+  }
+}

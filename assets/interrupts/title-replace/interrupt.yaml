@@ -1,0 +1,20 @@
+schema_version: 2
+id: title-replace
+name: 称号替换
+anchors:
+- file: anchors/title-replace.png
+  threshold: 0.97
+  region:
+    x: 300
+    y: 250
+    width: 124
+    height: 33
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 1
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000
+

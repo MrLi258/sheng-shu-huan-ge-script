@@ -1,0 +1,20 @@
+schema_version: 2
+id: wedding-rp
+name: 婚礼红包
+anchors:
+- file: anchors/wedding-rp-anchor.png
+  threshold: 0.97
+  region:
+    x: 421
+    y: 734
+    width: 49
+    height: 53
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 1
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000
+

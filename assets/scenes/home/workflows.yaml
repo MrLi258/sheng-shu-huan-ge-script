@@ -1,0 +1,28 @@
+schema_version: 2
+id: scene-home-routes
+name: 游戏主页返回路线
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  home-anchor:
+    file: anchors/home-anchor.png
+    threshold: 0.96
+    region:
+      x: 10
+      y: 1047
+      width: 118
+      height: 30
+  home-mission:
+    file: anchors/home-mission.png
+    threshold: 0.93
+    region:
+      x: 320
+      y: 984
+      width: 78
+      height: 47
+workflows:
+  main:
+    steps: []
+

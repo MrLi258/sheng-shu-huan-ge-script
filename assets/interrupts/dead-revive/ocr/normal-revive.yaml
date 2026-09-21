@@ -1,0 +1,57 @@
+schema_version: 2
+id: normal-revive
+name: normal-revive OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  normal_revive_raw:
+    type: string
+    default: ''
+  normal_revive_confidence:
+    type: float
+    default: 0.0
+  normal_revive_accepted:
+    type: boolean
+    default: false
+  normal_revive_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-normal-revive
+      type: ocr
+      region:
+        x: 138
+        y: 791
+        width: 150
+        height: 41
+      output: normal_revive_raw
+      confidence_output: normal_revive_confidence
+      accepted_output: normal_revive_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-normal-revive
+      type: regex
+      input: normal_revive_raw
+      pattern: (普通复活)
+      matched_output: normal_revive_matched
+      groups: {}
+capture_sample:
+  text: 普通复活
+  confidence: 0.99993
+  matched: true
+  groups: {}
+

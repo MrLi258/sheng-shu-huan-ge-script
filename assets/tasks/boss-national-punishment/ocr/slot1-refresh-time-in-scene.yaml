@@ -1,0 +1,81 @@
+schema_version: 2
+id: slot1-refresh-time-in-scene
+name: slot1-refresh-time-in-scene OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  slot1_refresh_time_in_scene_raw:
+    type: string
+    default: ''
+  slot1_refresh_time_in_scene_confidence:
+    type: float
+    default: 0.0
+  slot1_refresh_time_in_scene_accepted:
+    type: boolean
+    default: false
+  slot1_refresh_time_in_scene_matched:
+    type: boolean
+    default: false
+  slot1_refresh_time_in_scene_hour_text:
+    type: string
+    default: '0'
+  slot1_refresh_time_in_scene_min_text:
+    type: string
+    default: '0'
+  slot1_refresh_time_in_scene_sec_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-slot1-refresh-time-in-scene
+      type: ocr
+      region:
+        x: 271
+        y: 925
+        width: 94
+        height: 49
+      output: slot1_refresh_time_in_scene_raw
+      confidence_output: slot1_refresh_time_in_scene_confidence
+      accepted_output: slot1_refresh_time_in_scene_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: '150'
+        invert: false
+        color_filter:
+          r: 250
+          g: 128
+          b: 126
+          tolerance: 25
+          enabled: true
+          tolerance_r: 35
+          tolerance_g: 25
+          tolerance_b: 47
+    - id: extract-slot1-refresh-time-in-scene
+      type: regex
+      input: slot1_refresh_time_in_scene_raw
+      pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+      matched_output: slot1_refresh_time_in_scene_matched
+      groups:
+        hour:
+          output: slot1_refresh_time_in_scene_hour_text
+          default: '0'
+        min:
+          output: slot1_refresh_time_in_scene_min_text
+          default: '0'
+        sec:
+          output: slot1_refresh_time_in_scene_sec_text
+          default: '0'
+capture_sample:
+  text: 己刷新
+  confidence: 0.87311
+  matched: false
+  groups:
+    hour: '0'
+    min: '0'
+    sec: '0'
+

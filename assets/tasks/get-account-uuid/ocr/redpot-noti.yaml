@@ -1,0 +1,57 @@
+schema_version: 2
+id: redpot-noti
+name: redpot-noti OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  redpot_noti_raw:
+    type: string
+    default: ''
+  redpot_noti_confidence:
+    type: float
+    default: 0.0
+  redpot_noti_accepted:
+    type: boolean
+    default: false
+  redpot_noti_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-redpot-noti
+      type: ocr
+      region:
+        x: 346
+        y: 1112
+        width: 112
+        height: 39
+      output: redpot_noti_raw
+      confidence_output: redpot_noti_confidence
+      accepted_output: redpot_noti_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-redpot-noti
+      type: regex
+      input: redpot_noti_raw
+      pattern: (红点提示)
+      matched_output: redpot_noti_matched
+      groups: {}
+capture_sample:
+  text: 红点提示
+  confidence: 0.9999
+  matched: true
+  groups: {}
+

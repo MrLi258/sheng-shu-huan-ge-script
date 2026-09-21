@@ -21,3 +21,8 @@ workflows:
       type: click
       target:
         template: bot-rig-event-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+      on_error: skip-node
+

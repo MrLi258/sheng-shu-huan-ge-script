@@ -1,0 +1,14 @@
+schema_version: 2
+id: auction-notice
+name: 拍卖提示
+anchors:
+- ocr: auction-notice-popup
+  condition: accepted and matched
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

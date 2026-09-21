@@ -1,0 +1,56 @@
+schema_version: 2
+id: daily-dungeon-entry
+name: daily-dungeon-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  daily_dungeon_entry_raw:
+    type: string
+    default: ''
+  daily_dungeon_entry_confidence:
+    type: float
+    default: 0.0
+  daily_dungeon_entry_accepted:
+    type: boolean
+    default: false
+  daily_dungeon_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-daily-dungeon-entry
+      type: ocr
+      region:
+        x: 143
+        y: 1239
+        width: 77
+        height: 32
+      output: daily_dungeon_entry_raw
+      confidence_output: daily_dungeon_entry_confidence
+      accepted_output: daily_dungeon_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-daily-dungeon-entry
+      type: regex
+      input: daily_dungeon_entry_raw
+      pattern: (\s*副\s*本\s*)
+      matched_output: daily_dungeon_entry_matched
+      groups: {}
+capture_sample:
+  text: 副本
+  confidence: 0.89666
+  matched: true
+  groups: {}

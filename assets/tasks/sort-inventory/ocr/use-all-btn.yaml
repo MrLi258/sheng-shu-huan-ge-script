@@ -1,0 +1,56 @@
+schema_version: 2
+id: use-all-btn
+name: use-all-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  use_all_btn_raw:
+    type: string
+    default: ''
+  use_all_btn_confidence:
+    type: float
+    default: 0.0
+  use_all_btn_accepted:
+    type: boolean
+    default: false
+  use_all_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-use-all-btn
+      type: ocr
+      region:
+        x: 297
+        y: 806
+        width: 124
+        height: 36
+      output: use_all_btn_raw
+      confidence_output: use_all_btn_confidence
+      accepted_output: use_all_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-use-all-btn
+      type: regex
+      input: use_all_btn_raw
+      pattern: (\s*全\s*部\s*使\s*用\s*)
+      matched_output: use_all_btn_matched
+      groups: {}
+capture_sample:
+  text: 全部使用
+  confidence: 0.99994
+  matched: true
+  groups: {}

@@ -1,6 +1,10 @@
 {
-  "source_revision": "sha256:26d7b22eb658f583c9840dd38b37321c7997f28a6d483773c1cf1c89903f37fe",
-  "nodes": {},
+  "source_revision": "sha256:55fb50bc528c4af9cdc48466ed16056e0346fb0ae6b03048383756b05b82ea8b",
+  "nodes": {
+    "ocr": {
+      "ocr_recipe": "smelt-result-ensure-btn-ocr"
+    }
+  },
   "schema_version": 1,
   "task_id": "if-smelt-dragon-furnace"
 }

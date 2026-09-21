@@ -1,0 +1,6 @@
+{
+  "actions/roll-return-btn.png": {
+    "kind": "scene-template",
+    "name": "roll-return-btn"
+  }
+}

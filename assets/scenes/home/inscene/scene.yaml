@@ -1,0 +1,10 @@
+schema_version: 2
+id: scene.home.inscene
+name: 主页-副本内部
+parent: scene.home
+anchors:
+- file: anchors/scene-out-btn.png
+  threshold: 0.96
+anchor_mode: all
+return_workflow: main
+

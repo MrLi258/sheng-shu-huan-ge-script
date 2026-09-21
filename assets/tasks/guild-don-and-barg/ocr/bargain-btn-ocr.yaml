@@ -1,0 +1,56 @@
+schema_version: 2
+id: bargain-btn-ocr
+name: bargain-btn-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  bargain_btn_ocr_raw:
+    type: string
+    default: ''
+  bargain_btn_ocr_confidence:
+    type: float
+    default: 0.0
+  bargain_btn_ocr_accepted:
+    type: boolean
+    default: false
+  bargain_btn_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-bargain-btn-ocr
+      type: ocr
+      region:
+        x: 288
+        y: 1075
+        width: 139
+        height: 54
+      output: bargain_btn_ocr_raw
+      confidence_output: bargain_btn_ocr_confidence
+      accepted_output: bargain_btn_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-bargain-btn-ocr
+      type: regex
+      input: bargain_btn_ocr_raw
+      pattern: (\s*我\s*要\s*砍\s*价\s*)
+      matched_output: bargain_btn_ocr_matched
+      groups: {}
+capture_sample:
+  text: 我要砍价
+  confidence: 0.99978
+  matched: true
+  groups: {}

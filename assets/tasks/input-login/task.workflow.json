@@ -1,0 +1,27 @@
+{
+  "source_revision": "sha256:9fbaac2f600b8ecd5278f2748fdac0aad1946fc4d164c244c32e27a6eedb29f1",
+  "schema_version": 1,
+  "task_id": "input-login",
+  "nodes": {
+    "input-acc-copy": {},
+    "if-at-signin-page": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-pwd-cleared": {
+      "ocr_recipe": "pwd-cleared-ocr"
+    },
+    "ocr-acc-cleared": {
+      "ocr_recipe": "acc-cleared-ocr"
+    },
+    "if-acc-input-box-cleard": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "input-password-copy": {},
+    "if-acc-input-box-cleared": {
+      "structureCollapsed": false
+    },
+    "wait-until-copy-copy": {}
+  }
+}

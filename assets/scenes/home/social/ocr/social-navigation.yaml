@@ -1,0 +1,56 @@
+schema_version: 2
+id: social-navigation
+name: social-navigation OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  social_navigation_raw:
+    type: string
+    default: ''
+  social_navigation_confidence:
+    type: float
+    default: 0.0
+  social_navigation_accepted:
+    type: boolean
+    default: false
+  social_navigation_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-social-navigation
+      type: ocr
+      region:
+        x: 36
+        y: 1239
+        width: 390
+        height: 41
+      output: social_navigation_raw
+      confidence_output: social_navigation_confidence
+      accepted_output: social_navigation_accepted
+      minimum_confidence: 0.4
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-social-navigation
+      type: regex
+      input: social_navigation_raw
+      pattern: (圣团)
+      matched_output: social_navigation_matched
+      groups: {}
+capture_sample:
+  text: 伴信 圣团 社交 邮件
+  confidence: 0.7598
+  matched: true
+  groups: {}

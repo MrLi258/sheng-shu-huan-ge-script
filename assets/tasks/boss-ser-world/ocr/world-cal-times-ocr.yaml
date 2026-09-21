@@ -1,0 +1,65 @@
+schema_version: 2
+id: world-cal-times-ocr
+name: world-cal-times-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  world_cal_times_ocr_raw:
+    type: string
+    default: ''
+  world_cal_times_ocr_confidence:
+    type: float
+    default: 0.0
+  world_cal_times_ocr_accepted:
+    type: boolean
+    default: false
+  world_cal_times_ocr_matched:
+    type: boolean
+    default: false
+  world_cal_times_ocr_cal_remain_text:
+    type: string
+    default: '0'
+  world_cal_times_ocr_cal_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-world-cal-times-ocr
+      type: ocr
+      region:
+        x: 225
+        y: 878
+        width: 214
+        height: 40
+      output: world_cal_times_ocr_raw
+      confidence_output: world_cal_times_ocr_confidence
+      accepted_output: world_cal_times_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-world-cal-times-ocr
+      type: regex
+      input: world_cal_times_ocr_raw
+      pattern: 进入次数[：:]\s*(?P<cal_remain>\d+)/(?P<cal_total>\d+)
+      matched_output: world_cal_times_ocr_matched
+      groups:
+        cal_remain:
+          output: world_cal_times_ocr_cal_remain_text
+          default: '0'
+        cal_total:
+          output: world_cal_times_ocr_cal_total_text
+          default: '0'
+capture_sample:
+  text: 进入次数： 6/6
+  confidence: 0.99585
+  matched: true
+  groups:
+    cal_remain: '6'
+    cal_total: '6'
+

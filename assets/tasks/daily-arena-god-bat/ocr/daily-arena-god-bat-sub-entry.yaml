@@ -1,0 +1,56 @@
+schema_version: 2
+id: daily-arena-god-bat-sub-entry
+name: daily-arena-god-bat-sub-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  daily_arena_god_bat_sub_entry_raw:
+    type: string
+    default: ''
+  daily_arena_god_bat_sub_entry_confidence:
+    type: float
+    default: 0.0
+  daily_arena_god_bat_sub_entry_accepted:
+    type: boolean
+    default: false
+  daily_arena_god_bat_sub_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-daily-arena-god-bat-sub-entry
+      type: ocr
+      region:
+        x: 227
+        y: 1108
+        width: 119
+        height: 42
+      output: daily_arena_god_bat_sub_entry_raw
+      confidence_output: daily_arena_god_bat_sub_entry_confidence
+      accepted_output: daily_arena_god_bat_sub_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-daily-arena-god-bat-sub-entry
+      type: regex
+      input: daily_arena_god_bat_sub_entry_raw
+      pattern: (\s*诸\s*神\s*之\s*战\s*)
+      matched_output: daily_arena_god_bat_sub_entry_matched
+      groups: {}
+capture_sample:
+  text: 诸神之战
+  confidence: 0.99758
+  matched: true
+  groups: {}

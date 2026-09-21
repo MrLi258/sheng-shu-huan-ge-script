@@ -1,0 +1,56 @@
+schema_version: 2
+id: inventory-full-notice
+name: inventory-full-notice OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  inventory_full_notice_raw:
+    type: string
+    default: ''
+  inventory_full_notice_confidence:
+    type: float
+    default: 0.0
+  inventory_full_notice_accepted:
+    type: boolean
+    default: false
+  inventory_full_notice_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-inventory-full-notice
+      type: ocr
+      region:
+        x: 199
+        y: 545
+        width: 311
+        height: 54
+      output: inventory_full_notice_raw
+      confidence_output: inventory_full_notice_confidence
+      accepted_output: inventory_full_notice_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-inventory-full-notice
+      type: regex
+      input: inventory_full_notice_raw
+      pattern: (你的背包已满\s*[，,]\s*请及时清理)
+      matched_output: inventory_full_notice_matched
+      groups: {}
+capture_sample:
+  text: 你的背包已满， 请及时清理！
+  confidence: 0.99019
+  matched: true
+  groups: {}

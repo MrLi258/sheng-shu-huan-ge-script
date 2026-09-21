@@ -1,0 +1,56 @@
+schema_version: 2
+id: reconnaissance-reward-entry
+name: reconnaissance-reward-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  reconnaissance_reward_entry_raw:
+    type: string
+    default: ''
+  reconnaissance_reward_entry_confidence:
+    type: float
+    default: 0.0
+  reconnaissance_reward_entry_accepted:
+    type: boolean
+    default: false
+  reconnaissance_reward_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-reconnaissance-reward-entry
+      type: ocr
+      region:
+        x: 177
+        y: 1103
+        width: 67
+        height: 65
+      output: reconnaissance_reward_entry_raw
+      confidence_output: reconnaissance_reward_entry_confidence
+      accepted_output: reconnaissance_reward_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-reconnaissance-reward-entry
+      type: regex
+      input: reconnaissance_reward_entry_raw
+      pattern: '(\s*侦\s*查\s*) '
+      matched_output: reconnaissance_reward_entry_matched
+      groups: {}
+capture_sample:
+  text: 侦查 豪礼
+  confidence: 0.99317
+  matched: true
+  groups: {}

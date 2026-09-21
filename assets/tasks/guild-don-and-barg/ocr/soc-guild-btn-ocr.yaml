@@ -1,0 +1,57 @@
+schema_version: 2
+id: soc-guild-btn-ocr
+name: soc-guild-btn-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  soc_guild_btn_ocr_raw:
+    type: string
+    default: ''
+  soc_guild_btn_ocr_confidence:
+    type: float
+    default: 0.0
+  soc_guild_btn_ocr_accepted:
+    type: boolean
+    default: false
+  soc_guild_btn_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-soc-guild-btn-ocr
+      type: ocr
+      region:
+        x: 42
+        y: 1242
+        width: 58
+        height: 30
+      output: soc_guild_btn_ocr_raw
+      confidence_output: soc_guild_btn_ocr_confidence
+      accepted_output: soc_guild_btn_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-soc-guild-btn-ocr
+      type: regex
+      input: soc_guild_btn_ocr_raw
+      pattern: (圣团)
+      matched_output: soc_guild_btn_ocr_matched
+      groups: {}
+capture_sample:
+  text: 圣团
+  confidence: 0.99993
+  matched: true
+  groups: {}
+

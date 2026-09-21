@@ -1,0 +1,20 @@
+schema_version: 2
+id: smelt-up
+name: 熔炼升级
+anchors:
+- file: anchors/smelt-up.png
+  threshold: 0.97
+  region:
+    x: 239
+    y: 285
+    width: 242
+    height: 71
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 1
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000
+

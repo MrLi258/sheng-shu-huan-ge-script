@@ -1,0 +1,56 @@
+schema_version: 2
+id: star-cor-inventory-notic
+name: star-cor-inventory-notic OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  star_cor_inventory_notic_raw:
+    type: string
+    default: ''
+  star_cor_inventory_notic_confidence:
+    type: float
+    default: 0.0
+  star_cor_inventory_notic_accepted:
+    type: boolean
+    default: false
+  star_cor_inventory_notic_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-star-cor-inventory-notic
+      type: ocr
+      region:
+        x: 176
+        y: 548
+        width: 366
+        height: 46
+      output: star_cor_inventory_notic_raw
+      confidence_output: star_cor_inventory_notic_confidence
+      accepted_output: star_cor_inventory_notic_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-star-cor-inventory-notic
+      type: regex
+      input: star_cor_inventory_notic_raw
+      pattern: (\s*星\s*核\s*背\s*包\s*已\s*满\s*)
+      matched_output: star_cor_inventory_notic_matched
+      groups: {}
+capture_sample:
+  text: 您的星核背包已满， 请及时清理
+  confidence: 0.9996
+  matched: true
+  groups: {}

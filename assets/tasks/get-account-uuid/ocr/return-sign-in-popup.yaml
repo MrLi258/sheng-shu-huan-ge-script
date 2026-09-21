@@ -1,0 +1,57 @@
+schema_version: 2
+id: return-sign-in-popup
+name: return-sign-in-popup OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  return_sign_in_popup_raw:
+    type: string
+    default: ''
+  return_sign_in_popup_confidence:
+    type: float
+    default: 0.0
+  return_sign_in_popup_accepted:
+    type: boolean
+    default: false
+  return_sign_in_popup_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-return-sign-in-popup
+      type: ocr
+      region:
+        x: 236
+        y: 555
+        width: 222
+        height: 33
+      output: return_sign_in_popup_raw
+      confidence_output: return_sign_in_popup_confidence
+      accepted_output: return_sign_in_popup_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-return-sign-in-popup
+      type: regex
+      input: return_sign_in_popup_raw
+      pattern: (您确定要返回登录吗)
+      matched_output: return_sign_in_popup_matched
+      groups: {}
+capture_sample:
+  text: 您确定要返回登录吗
+  confidence: 0.99995
+  matched: false
+  groups: {}
+

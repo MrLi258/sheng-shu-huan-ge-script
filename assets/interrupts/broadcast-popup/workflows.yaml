@@ -1,0 +1,28 @@
+schema_version: 2
+id: broadcast-popup-popup
+name: 播报弹窗处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  broadcast-close-btn:
+    file: actions/broadcast-close-btn.png
+    threshold: 0.97
+    region:
+      x: 545
+      y: 172
+      width: 17
+      height: 21
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: broadcast-close-btn
+      retry:
+        max_retries: 60
+        interval_seconds: 1
+      on_error: skip-node
+

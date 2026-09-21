@@ -1,0 +1,41 @@
+schema_version: 2
+id: scene-home-sanctuary-invesoffice-routes
+name: 主页-圣域-调查所
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  investigate-office-navigation:
+    file: anchors/investigate-office-navigation.png
+    threshold: 0.97
+    region:
+      x: 38
+      y: 1243
+      width: 436
+      height: 30
+  return-btn:
+    file: actions/return-btn.png
+    threshold: 0.97
+    region:
+      x: 528
+      y: 1096
+      width: 192
+      height: 184
+workflows:
+  main:
+    steps: []
+  return-to-sanctuary:
+    steps:
+    - id: click-return-btn
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 6
+        interval_seconds: 1
+    - id: wait-until
+      type: wait-until
+      condition: scene_is("scene.home.sanctuary")
+    interface:
+      locals: {}

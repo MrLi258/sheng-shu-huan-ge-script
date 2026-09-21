@@ -1,0 +1,24 @@
+{
+  "anchors/reward-draw-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "领取奖励锚点",
+    "threshold": 0.97,
+    "region": {
+      "x": 280,
+      "y": 965,
+      "width": 152,
+      "height": 46
+    }
+  },
+  "actions/outside-close.png": {
+    "kind": "popup-template",
+    "name": "空白区域关闭",
+    "threshold": 0.86,
+    "region": {
+      "x": 267,
+      "y": 1040,
+      "width": 192,
+      "height": 39
+    }
+  }
+}

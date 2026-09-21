@@ -1,0 +1,19 @@
+schema_version: 2
+id: wedding-bless
+name: 结婚祝福
+anchors:
+- file: anchors/wedding-belss-anchor.png
+  threshold: 0.97
+  region:
+    x: 188
+    y: 290
+    width: 335
+    height: 130
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 1
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

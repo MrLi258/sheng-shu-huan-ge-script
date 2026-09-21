@@ -1,0 +1,56 @@
+schema_version: 2
+id: elf-strong-page-strong-btn
+name: elf-strong-page-strong-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  elf_strong_page_strong_btn_raw:
+    type: string
+    default: ''
+  elf_strong_page_strong_btn_confidence:
+    type: float
+    default: 0.0
+  elf_strong_page_strong_btn_accepted:
+    type: boolean
+    default: false
+  elf_strong_page_strong_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-elf-strong-page-strong-btn
+      type: ocr
+      region:
+        x: 410
+        y: 985
+        width: 96
+        height: 45
+      output: elf_strong_page_strong_btn_raw
+      confidence_output: elf_strong_page_strong_btn_confidence
+      accepted_output: elf_strong_page_strong_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-elf-strong-page-strong-btn
+      type: regex
+      input: elf_strong_page_strong_btn_raw
+      pattern: (强\s*化)
+      matched_output: elf_strong_page_strong_btn_matched
+      groups: {}
+capture_sample:
+  text: 强 化
+  confidence: 0.53534
+  matched: true
+  groups: {}

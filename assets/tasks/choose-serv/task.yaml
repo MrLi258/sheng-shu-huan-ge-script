@@ -1,0 +1,134 @@
+schema_version: 2
+id: choose-serv
+name: 选择服务器
+screen:
+  width: 720
+  height: 1280
+variables:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  ser_p1_ocr_raw:
+    type: string
+    default: ''
+  ser_p1_ocr_confidence:
+    type: float
+    default: 0.0
+  ser_p1_ocr_accepted:
+    type: boolean
+    default: false
+  ser_p1_ocr_matched:
+    type: boolean
+    default: false
+templates:
+  start-game-page:
+    file: states/start-game-page.png
+    threshold: 0.97
+    region:
+      x: 228
+      y: 885
+      width: 263
+      height: 66
+  choose-serv-btn:
+    file: actions/choose-serv-btn.png
+    threshold: 0.93
+    region:
+      x: 491
+      y: 815
+      width: 51
+      height: 35
+  choose-serv-popup:
+    file: states/choose-serv-popup.png
+    threshold: 0.97
+    region:
+      x: 217
+      y: 155
+      width: 279
+      height: 70
+  age-notice-ensure-btn:
+    file: actions/age-notice-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 298
+      y: 776
+      width: 116
+      height: 40
+  hide-rp:
+    file: actions/hide-rp.png
+    threshold: 0.92
+    region:
+      x: 701
+      y: 294
+      width: 19
+      height: 51
+workflows:
+  main:
+    steps: []
+  choose-serv:
+    steps:
+    - id: if
+      type: if
+      condition: matches("start-game-page")
+      then:
+      - id: call-try-to-swip-pop-rp
+        type: call-workflow
+        workflow: try-to-swip-pop-rp
+        task: choose-serv
+        inputs: {}
+        outputs: {}
+      - id: click-start-game-page
+        type: click
+        target:
+          template: start-game-page
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("start-game-page")
+      - id: wait-home
+        type: wait-until
+        condition: scene_is("scene.home")
+        timeout_seconds: 50
+        on_error: skip-node
+      - id: sleep-2
+        type: sleep
+        seconds: 5
+      else:
+      - id: return
+        type: return
+        value:
+          status: success
+          outputs: {}
+    interface:
+      locals: {}
+  try-to-swip-pop-rp:
+    steps:
+    - id: click-3-copy-copy
+      type: click
+      target:
+        template: hide-rp
+      retry:
+        max_retries: 20
+        interval_seconds: 0.1
+      on_error: skip-node
+    - id: swipe-copy-copy
+      type: swipe
+      start:
+        x: 655
+        y: 316
+      end:
+        x: 664
+        y: 23
+      duration_ms: 200
+      tap_at_end: false
+      end_hold_ms: 0
+
+      on_error: skip-node

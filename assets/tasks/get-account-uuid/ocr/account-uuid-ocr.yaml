@@ -1,0 +1,64 @@
+schema_version: 2
+id: account-uuid-ocr
+name: account-uuid-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  account_uuid_ocr_raw:
+    type: string
+    default: ''
+  account_uuid_ocr_confidence:
+    type: float
+    default: 0.0
+  account_uuid_ocr_accepted:
+    type: boolean
+    default: false
+  account_uuid_ocr_matched:
+    type: boolean
+    default: false
+  account_uuid_ocr_uuid_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-account-uuid-ocr
+      type: ocr
+      region:
+        x: 299
+        y: 250
+        width: 135
+        height: 42
+      output: account_uuid_ocr_raw
+      confidence_output: account_uuid_ocr_confidence
+      accepted_output: account_uuid_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-account-uuid-ocr
+      type: regex
+      input: account_uuid_ocr_raw
+      pattern: (?P<uuid>\d+)
+      matched_output: account_uuid_ocr_matched
+      groups:
+        uuid:
+          output: account_uuid_ocr_uuid_text
+          default: '0'
+capture_sample:
+  text: '573704282'
+  confidence: 0.9999
+  matched: true
+  groups:
+    uuid: '573704282'
+

@@ -1,0 +1,56 @@
+schema_version: 2
+id: go-to-deal-btn
+name: go-to-deal-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  go_to_deal_btn_raw:
+    type: string
+    default: ''
+  go_to_deal_btn_confidence:
+    type: float
+    default: 0.0
+  go_to_deal_btn_accepted:
+    type: boolean
+    default: false
+  go_to_deal_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-go-to-deal-btn
+      type: ocr
+      region:
+        x: 429
+        y: 683
+        width: 130
+        height: 44
+      output: go_to_deal_btn_raw
+      confidence_output: go_to_deal_btn_confidence
+      accepted_output: go_to_deal_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-go-to-deal-btn
+      type: regex
+      input: go_to_deal_btn_raw
+      pattern: (前\s*往\s*整\s*理)
+      matched_output: go_to_deal_btn_matched
+      groups: {}
+capture_sample:
+  text: 前往整理
+  confidence: 0.99948
+  matched: true
+  groups: {}

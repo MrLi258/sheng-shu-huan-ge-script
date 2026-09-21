@@ -1,0 +1,31 @@
+schema_version: 2
+id: intimacy-popup
+name: 亲密度特效处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  close-intimacy:
+    file: actions/close-intimacy.png
+    threshold: 0.97
+    region:
+      x: 598
+      y: 1036
+      width: 56
+      height: 64
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: close-intimacy
+      retry:
+        max_retries: 6
+        interval_seconds: 1
+      on_error: skip-node
+    - id: sleep
+      type: sleep
+      seconds: 2
+

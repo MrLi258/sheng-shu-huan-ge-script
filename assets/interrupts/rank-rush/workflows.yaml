@@ -1,0 +1,28 @@
+schema_version: 2
+id: rank-rush-popup
+name: 冲榜弹窗处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  rank-rush-popup-close-btn:
+    file: actions/rank-rush-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 533
+      y: 153
+      width: 34
+      height: 35
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: rank-rush-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+      on_error: skip-node
+

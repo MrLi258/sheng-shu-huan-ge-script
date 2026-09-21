@@ -1,0 +1,71 @@
+schema_version: 2
+id: elf-boss-ocr
+name: elf-boss-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  elf_boss_ocr_raw:
+    type: string
+    default: ''
+  elf_boss_ocr_confidence:
+    type: float
+    default: 0.0
+  elf_boss_ocr_accepted:
+    type: boolean
+    default: false
+  elf_boss_ocr_matched:
+    type: boolean
+    default: false
+  elf_boss_ocr_boss_remain_text:
+    type: string
+    default: '0'
+  elf_boss_ocr_boss_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-elf-boss-ocr
+      type: ocr
+      region:
+        x: 273
+        y: 871
+        width: 187
+        height: 55
+      output: elf_boss_ocr_raw
+      confidence_output: elf_boss_ocr_confidence
+      accepted_output: elf_boss_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-elf-boss-ocr
+      type: regex
+      input: elf_boss_ocr_raw
+      pattern: 魔王次数[:：]\s*(?P<boss_remain>\d+)/(?P<boss_total>\d+)
+      matched_output: elf_boss_ocr_matched
+      groups:
+        boss_remain:
+          output: elf_boss_ocr_boss_remain_text
+          default: '0'
+        boss_total:
+          output: elf_boss_ocr_boss_total_text
+          default: '0'
+capture_sample:
+  text: 魔王次数： 3/3
+  confidence: 0.99297
+  matched: true
+  groups:
+    boss_remain: '3'
+    boss_total: '3'
+

@@ -1,0 +1,70 @@
+{
+  "source_revision": "sha256:28e1fd9001b05a0b8ea6cad2900aad5727eb6b5424c53c4f73710c56e5454ae4",
+  "nodes": {
+    "ocr": {
+      "ocr_recipe": "ui-sett-entered-ocr"
+    },
+    "ocr-2": {
+      "ocr_recipe": "auto-bat-sett-entered-ocr"
+    },
+    "for-each-match": {
+      "structureCollapsed": true
+    },
+    "swipe": {
+      "swipe_source": {
+        "file": "swipes/scroll-up.yaml",
+        "version": "92cf891d491165b1f5623651955e8d35b37b1f1655328b3961bbc38397ffc92b"
+      }
+    },
+    "if-screen-lock-if-open": {
+      "structureCollapsed": false
+    },
+    "ocr-3": {
+      "ocr_recipe": "redpoint-sett-entered-ocr"
+    },
+    "click-avatar-copy": {},
+    "wait-avatar-setting-popup-copy": {},
+    "click-avatar-setting-entry-copy": {},
+    "click-avatar-copy-2": {},
+    "wait-avatar-setting-popup-copy-2": {},
+    "click-avatar-setting-entry-copy-2": {},
+    "click-auto-bat-sett-copy": {},
+    "click-avatar-copy-2-copy": {},
+    "wait-avatar-setting-popup-copy-2-copy": {},
+    "click-avatar-setting-entry-copy-2-copy": {},
+    "click-redpot-noti-copy": {},
+    "click-setting-popup-close-btn-copy": {},
+    "click-setting-popup-close-btn-copy-2": {},
+    "click-setting-popup-close-btn-copy-3": {},
+    "click-avatar-copy-2-copy-copy": {},
+    "wait-avatar-setting-popup-copy-2-copy-copy": {},
+    "click-avatar-setting-entry-copy-2-copy-copy": {},
+    "click-setting-popup-close-btn-copy-3-copy": {},
+    "ocr-4": {
+      "ocr_recipe": "account-uuid-ocr"
+    },
+    "click-avatar-copy-2-copy-copy-copy": {},
+    "wait-avatar-setting-popup-copy-2-copy-copy-copy": {},
+    "click-avatar-setting-entry-copy-2-copy-copy-copy": {},
+    "ocr-5": {
+      "ocr_recipe": "ui-sett-entered-ocr"
+    },
+    "if-account-uuid-matched": {
+      "structureCollapsed": false
+    },
+    "click-setting-popup-close-btn-copy-3-copy-copy": {},
+    "ocr-6": {
+      "ocr_recipe": "return-sign-in-popup"
+    }
+  },
+  "schema_version": 1,
+  "task_id": "get-account-uuid",
+  "workflow_order": [
+    "main",
+    "open-all-checkpoint-in-ui-sett",
+    "close-screen-lock-checkpoint-in-auto-bat-sett",
+    "close-all-redpoints-sett",
+    "check-account-uuid",
+    "sign-out-current-account"
+  ]
+}

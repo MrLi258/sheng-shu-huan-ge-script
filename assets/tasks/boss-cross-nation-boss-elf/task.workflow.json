@@ -1,0 +1,194 @@
+{
+  "source_revision": "sha256:8d8d94941946a8785a18620ae81e2bc186647b050eabd04ba46cf48e01367fe2",
+  "nodes": {
+    "ocr-crystal": {
+      "ocr_recipe": "elf-crystal-ocr"
+    },
+    "if-crystal-ocr-matched": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "if-crystal-go-or-over-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "while-find-crystal1-state": {},
+    "ocr-crystal1-go": {
+      "ocr_recipe": "crystal1-go-ocr"
+    },
+    "regex": {},
+    "if-find-crystal1-coule-go": {},
+    "set": {},
+    "break": {},
+    "ocr-crystal1-over": {
+      "ocr_recipe": "crystal1-over-ocr"
+    },
+    "regex-2": {},
+    "if-crystal1-over": {
+      "structureCollapsed": false
+    },
+    "set-crystal-over": {},
+    "break-2": {},
+    "ocr": {
+      "ocr_recipe": "crystal1-over-ocr"
+    },
+    "click-crystal1-go": {},
+    "regex-copy": {},
+    "set-copy": {},
+    "break-copy": {},
+    "regex-2-copy": {},
+    "set-crystal-over-copy": {},
+    "break-2-copy": {},
+    "if-crystal-go-or-over-copy-copy": {},
+    "while-wait-click-succ-copy": {},
+    "sleep-copy": {},
+    "ocr-copy": {
+      "ocr_recipe": "crystal2-over-ocr"
+    },
+    "regex-3-copy": {},
+    "while-find-crystal2-state": {},
+    "ocr-crystal2-go": {
+      "ocr_recipe": "crystal2-go-ocr"
+    },
+    "if-find-crystal2-coule-go": {},
+    "ocr-crystal2-over": {
+      "ocr_recipe": "crystal2-over-ocr"
+    },
+    "if-crystal2-over-copy": {
+      "structureCollapsed": false
+    },
+    "click-crystal2-go": {},
+    "while-wait-crystal2-over": {},
+    "swipe-boss-down": {
+      "swipe_source": {
+        "file": "swipes/scroll-down-for-crystal-entry.yaml",
+        "version": "0b591273eae0ab7f1cab18e2aeb0507cde4c417f96ac3e55a1547efd1035d652"
+      }
+    },
+    "regex-copy-copy": {},
+    "set-copy-copy": {},
+    "break-copy-copy": {},
+    "regex-2-copy-copy": {},
+    "set-crystal-over-copy-copy": {},
+    "break-2-copy-copy": {},
+    "if-crystal-go-or-over-copy-copy-copy": {},
+    "while-wait-click-succ-copy-copy": {},
+    "sleep-copy-copy": {},
+    "ocr-copy-copy": {
+      "ocr_recipe": "crystal3-over-ocr"
+    },
+    "regex-3-copy-copy": {},
+    "sleep-3-copy": {},
+    "while-find-crystal3-state": {},
+    "ocr-crystal3-go": {
+      "ocr_recipe": "crystal3-go-ocr"
+    },
+    "if-find-crystal3-coule-go": {},
+    "ocr-crystal3-over": {
+      "ocr_recipe": "crystal3-over-ocr"
+    },
+    "while-wait-crystal3-over": {},
+    "click-crystal3-go": {},
+    "if-crystal3-over": {
+      "structureCollapsed": false
+    },
+    "ocr-purchasle-times-ocr": {
+      "ocr_recipe": "boss-times-purchase-ocr"
+    },
+    "click-purchse-ensure": {},
+    "set-purchse-remain-times": {},
+    "wait-popup": {},
+    "ocr-go-times-remain": {
+      "ocr_recipe": "elf-boss-ocr"
+    },
+    "swipe-scroll-up": {
+      "swipe_source": {
+        "file": "swipes/boss-scroll-up.yaml",
+        "version": "fd2b833e5ccd4bc8708faa32b686088d8223f54de91ec5cf61e27328d88377b1"
+      }
+    },
+    "ocr-slot0-could-go": {
+      "ocr_recipe": "boss-slot0-refreshed-ocr"
+    },
+    "if-go-times-remain-gt0": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-2": {
+      "ocr_recipe": "slot0-over-inscene"
+    },
+    "click-gointo-btn-copy": {},
+    "wait-gointo-comfirmed-copy": {},
+    "while-2-copy": {},
+    "sleep-8-copy": {},
+    "ocr-2-copy": {
+      "ocr_recipe": "slot1-over-inscene"
+    },
+    "regex-7-copy": {},
+    "if-slot0-over-copy": {},
+    "break-3-copy": {},
+    "click-copy": {},
+    "click-out-btn-copy": {},
+    "wait-out-popup-copy": {},
+    "click-go-out-ensure-btn-copy": {},
+    "click-gointo-btn-copy-2": {},
+    "wait-gointo-comfirmed-copy-2": {},
+    "while-2-copy-2": {},
+    "sleep-8-copy-2": {},
+    "ocr-2-copy-2": {
+      "ocr_recipe": "slot2-over-inscene"
+    },
+    "regex-7-copy-2": {},
+    "if-slot0-over-copy-2": {},
+    "break-3-copy-2": {},
+    "click-copy-2": {},
+    "click-out-btn-copy-2": {},
+    "wait-out-popup-copy-2": {},
+    "click-go-out-ensure-btn-copy-2": {},
+    "swipe": {
+      "swipe_source": {
+        "file": "swipes/scroll-up-inscene.yaml",
+        "version": "ccf697ed21b6eb55b17756a727f43f24d50fa53c84ebf1bbaefa29a9003e2442"
+      }
+    },
+    "swipe-copy": {
+      "swipe_source": {
+        "file": "swipes/scroll-up-inscene.yaml",
+        "version": "ccf697ed21b6eb55b17756a727f43f24d50fa53c84ebf1bbaefa29a9003e2442"
+      }
+    },
+    "swipe-copy-2": {
+      "swipe_source": {
+        "file": "swipes/scroll-up-inscene.yaml",
+        "version": "ccf697ed21b6eb55b17756a727f43f24d50fa53c84ebf1bbaefa29a9003e2442"
+      }
+    },
+    "regex-6-copy": {},
+    "sleep-5-copy": {},
+    "return-copy": {},
+    "ocr-slot1-could-go": {
+      "ocr_recipe": "boss-slot1-refreshed-ocr"
+    },
+    "if-slot1-could-go-copy": {},
+    "click-slot1": {},
+    "call-go-slot1": {},
+    "regex-6-copy-copy": {},
+    "sleep-5-copy-copy": {},
+    "return-copy-copy": {},
+    "click-slot2": {},
+    "call-go-slot2": {},
+    "while-wait-click-succ": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-slot2-could-go-copy": {
+      "ocr_recipe": "boss-slot2-refreshed-ocr"
+    },
+    "if-slot2-could-go-copy-copy": {},
+    "if-crystal-remain-gt0": {
+      "structureCollapsed": false
+    }
+  },
+  "schema_version": 1,
+  "task_id": "boss-cross-nation-boss-elf"
+}

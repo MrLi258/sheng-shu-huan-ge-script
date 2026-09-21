@@ -1,0 +1,57 @@
+schema_version: 2
+id: ui-sett-ocr
+name: ui-sett-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  ui_sett_ocr_raw:
+    type: string
+    default: ''
+  ui_sett_ocr_confidence:
+    type: float
+    default: 0.0
+  ui_sett_ocr_accepted:
+    type: boolean
+    default: false
+  ui_sett_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-ui-sett-ocr
+      type: ocr
+      region:
+        x: 63
+        y: 1109
+        width: 109
+        height: 46
+      output: ui_sett_ocr_raw
+      confidence_output: ui_sett_ocr_confidence
+      accepted_output: ui_sett_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-ui-sett-ocr
+      type: regex
+      input: ui_sett_ocr_raw
+      pattern: (界面设置)
+      matched_output: ui_sett_ocr_matched
+      groups: {}
+capture_sample:
+  text: 界面设置
+  confidence: 0.99986
+  matched: true
+  groups: {}
+

@@ -1,0 +1,56 @@
+schema_version: 2
+id: daily-arena-entry
+name: daily-arena-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  daily_arena_entry_raw:
+    type: string
+    default: ''
+  daily_arena_entry_confidence:
+    type: float
+    default: 0.0
+  daily_arena_entry_accepted:
+    type: boolean
+    default: false
+  daily_arena_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-daily-arena-entry
+      type: ocr
+      region:
+        x: 257
+        y: 1241
+        width: 62
+        height: 34
+      output: daily_arena_entry_raw
+      confidence_output: daily_arena_entry_confidence
+      accepted_output: daily_arena_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-daily-arena-entry
+      type: regex
+      input: daily_arena_entry_raw
+      pattern: (\s*竞\s*技\s*)
+      matched_output: daily_arena_entry_matched
+      groups: {}
+capture_sample:
+  text: 竞技
+  confidence: 0.97116
+  matched: true
+  groups: {}

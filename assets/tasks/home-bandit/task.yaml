@@ -1,0 +1,151 @@
+schema_version: 2
+id: home-bandit
+name: 家园强盗
+screen:
+  width: 720
+  height: 1280
+variables:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  go_times_remain_raw:
+    type: string
+    default: ''
+  go_times_remain_confidence:
+    type: float
+    default: 0.0
+  go_times_remain_accepted:
+    type: boolean
+    default: false
+  go_times_remain_matched:
+    type: boolean
+    default: false
+  go_times_remain_remain_times_text:
+    type: string
+    default: '0'
+  go_times_remain_total_times_text:
+    type: string
+    default: '0'
+templates:
+  job-change-entry:
+    file: actions/job-change-entry.png
+    threshold: 0.97
+    region:
+      x: 22
+      y: 1186
+      width: 85
+      height: 72
+  bandit-entered:
+    file: states/bandit-entered.png
+    threshold: 0.97
+    region:
+      x: 40
+      y: 0
+      width: 162
+      height: 59
+  go-btn:
+    file: actions/go-btn.png
+    threshold: 0.97
+    region:
+      x: 280
+      y: 895
+      width: 170
+      height: 72
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: job-change-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("job-change-entry")
+    - id: click-home-sub-entry
+      type: click
+      target:
+        ocr: home-sub-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-home-visit-sub-entry
+      type: click
+      target:
+        ocr: home-visit-sub-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-home-visit-bandit-sub-entry
+      type: click
+      target:
+        ocr: home-visit-bandit-sub-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-bandit-entered
+      type: wait-until
+      condition: matches("bandit-entered")
+    - id: ocr-go-times-remain
+      type: ocr
+      output: go_times_remain_raw
+      confidence_output: go_times_remain_confidence
+      accepted_output: go_times_remain_accepted
+      region:
+        x: 240
+        y: 859
+        width: 243
+        height: 42
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: go_times_remain_raw
+      pattern: 击杀奖励上限\s*[：:]\s*(?P<remain_times>\d\s*)/\s*(?P<total_times>\d)\s*
+      matched_output: go_times_remain_matched
+      groups:
+        remain_times:
+          output: go_times_remain_remain_times_text
+          default: '0'
+        total_times:
+          output: go_times_remain_total_times_text
+          default: '0'
+    - id: if-go-times-remain-gt0
+      type: if
+      condition: int(go_times_remain_remain_times_text) > 0
+      then:
+      - id: click-go-btn
+        type: click
+        target:
+          template: go-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("go-btn")
+      - id: wait-over
+        type: wait-until
+        condition: scene_is("scene.home")
+        timeout_seconds: 300
+      else: []

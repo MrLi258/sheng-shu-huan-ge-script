@@ -1,0 +1,60 @@
+schema_version: 2
+id: slot2-over-inscene
+name: slot2-over-inscene OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  slot2_over_inscene_raw:
+    type: string
+    default: ''
+  slot2_over_inscene_confidence:
+    type: float
+    default: 0.0
+  slot2_over_inscene_accepted:
+    type: boolean
+    default: false
+  slot2_over_inscene_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-slot2-over-inscene
+      type: ocr
+      region:
+        x: 274
+        y: 856
+        width: 85
+        height: 40
+      output: slot2_over_inscene_raw
+      confidence_output: slot2_over_inscene_confidence
+      accepted_output: slot2_over_inscene_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          r: 240
+          g: 134
+          b: 136
+          tolerance: 25
+          enabled: true
+          tolerance_r: 29
+          tolerance_g: 31
+          tolerance_b: 35
+    - id: extract-slot2-over-inscene
+      type: regex
+      input: slot2_over_inscene_raw
+      pattern: (\d+)
+      matched_output: slot2_over_inscene_matched
+      groups: {}
+capture_sample:
+  text: ''
+  confidence: 0.0
+  matched: false
+  groups: {}
+

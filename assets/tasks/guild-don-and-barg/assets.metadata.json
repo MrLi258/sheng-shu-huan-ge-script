@@ -6,5 +6,9 @@
   "states/guild-entered.png": {
     "kind": "task-template",
     "name": "guild-entered"
+  },
+  "states/buy-already.png": {
+    "kind": "task-template",
+    "name": "buy-already"
   }
 }

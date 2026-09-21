@@ -1,0 +1,498 @@
+schema_version: 2
+id: daily-arena-god-bat
+name: 日常-竞技-诸神奖励领取
+screen:
+  width: 720
+  height: 1280
+variables:
+  daily_entered_ocr_raw:
+    type: string
+    default: ''
+  daily_entered_ocr_confidence:
+    type: float
+    default: 0.0
+  daily_entered_ocr_accepted:
+    type: boolean
+    default: false
+  daily_entered_ocr_matched:
+    type: boolean
+    default: false
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  daily_arena_sub_entry_raw:
+    type: string
+    default: ''
+  daily_arena_sub_entry_confidence:
+    type: float
+    default: 0.0
+  daily_arena_sub_entry_accepted:
+    type: boolean
+    default: false
+  daily_arena_sub_entry_matched:
+    type: boolean
+    default: false
+templates:
+  daily-entry:
+    file: states/daily-entry.png
+    threshold: 0.97
+    region:
+      x: 630
+      y: 513
+      width: 79
+      height: 35
+  god-bat-entered:
+    file: states/god-bat-entered.png
+    threshold: 0.97
+    region:
+      x: 45
+      y: 6
+      width: 133
+      height: 41
+  glory-entered:
+    file: states/glory-entered.png
+    threshold: 0.97
+    region:
+      x: 52
+      y: 7
+      width: 134
+      height: 42
+  peak-entered:
+    file: states/peak-entered.png
+    threshold: 0.97
+    region:
+      x: 49
+      y: 10
+      width: 137
+      height: 33
+  god-bat-reward-entry:
+    file: actions/god-bat-reward-entry.png
+    threshold: 0.97
+    region:
+      x: 36
+      y: 694
+      width: 43
+      height: 46
+  god-bat-reward-popup:
+    file: states/god-bat-reward-popup.png
+    threshold: 0.97
+    region:
+      x: 249
+      y: 201
+      width: 214
+      height: 67
+  god-bat-reward-popup-like-btn:
+    file: actions/god-bat-reward-popup-like-btn.png
+    threshold: 0.97
+    region:
+      x: 604
+      y: 690
+      width: 50
+      height: 45
+  draw-succ-popup:
+    file: states/draw-succ-popup.png
+    threshold: 0.95
+    region:
+      x: 109
+      y: 268
+      width: 448
+      height: 240
+  draw-succ-popup-ensure-btn:
+    file: actions/draw-succ-popup-ensure-btn.png
+    threshold: 0.95
+    region:
+      x: 155
+      y: 737
+      width: 388
+      height: 167
+  god-bat-reward-popup-close-btn:
+    file: actions/god-bat-reward-popup-close-btn.png
+    threshold: 0.9
+    region:
+      x: 625
+      y: 167
+      width: 41
+      height: 42
+  glory-reward-entry:
+    file: actions/glory-reward-entry.png
+    threshold: 0.97
+    region:
+      x: 47
+      y: 646
+      width: 48
+      height: 39
+  peak-reward-entry:
+    file: actions/peak-reward-entry.png
+    threshold: 0.97
+    region:
+      x: 38
+      y: 910
+      width: 46
+      height: 40
+  big-reward-draw-btn:
+    file: actions/big-reward-draw-btn.png
+    threshold: 0.97
+    region:
+      x: 183
+      y: 919
+      width: 360
+      height: 288
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: daily-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep
+      type: sleep
+      seconds: 1
+    - id: ocr-daily-entered-ocr
+      type: ocr
+      output: daily_entered_ocr_raw
+      confidence_output: daily_entered_ocr_confidence
+      accepted_output: daily_entered_ocr_accepted
+      region:
+        x: 21
+        y: 1240
+        width: 106
+        height: 33
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: daily_entered_ocr_raw
+      pattern: (\s*冒\s*险\s*手\s*册\s*)
+      matched_output: daily_entered_ocr_matched
+      groups: {}
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        until: daily_entered_ocr_matched
+    - id: if-daily-entered-ocr-matched
+      type: if
+      condition: daily_entered_ocr_matched
+      then:
+      - id: click-daily-arena-entry
+        type: click
+        target:
+          ocr: daily-arena-entry
+        condition: matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: ocr-daily-arena-sub-entry
+        type: ocr
+        output: daily_arena_sub_entry_raw
+        confidence_output: daily_arena_sub_entry_confidence
+        accepted_output: daily_arena_sub_entry_accepted
+        region:
+          x: 96
+          y: 1110
+          width: 93
+          height: 37
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-2
+        type: regex
+        input: daily_arena_sub_entry_raw
+        pattern: (\s*竞\s*技\s*场\s*)
+        matched_output: daily_arena_sub_entry_matched
+        groups: {}
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          until: daily_arena_sub_entry_matched
+      - id: if-daily-arena-sub-entry-matched
+        type: if
+        condition: daily_arena_sub_entry_matched
+        then:
+        - id: call-draw-god-bat-reward
+          type: call-workflow
+          workflow: draw-god-bat-reward
+          task: daily-arena-god-bat
+          inputs: {}
+          outputs: {}
+        - id: call-draw-glory-reward
+          type: call-workflow
+          workflow: draw-glory-reward
+          task: daily-arena-god-bat
+          inputs: {}
+          outputs: {}
+        - id: call-draw-peak-reward
+          type: call-workflow
+          workflow: draw-peak-reward
+          task: daily-arena-god-bat
+          inputs: {}
+          outputs: {}
+        else: []
+      else: []
+  draw-god-bat-reward:
+    steps:
+    - id: click-daily-arena-god-bat-sub-entry-copy
+      type: click
+      target:
+        ocr: daily-arena-god-bat-sub-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-god-bat-entered-copy
+      type: wait-until
+      condition: matches("god-bat-entered")
+    - id: click-god-bat-reward-entry
+      type: click
+      target:
+        template: god-bat-reward-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("god-bat-reward-entry")
+    - id: wait-god-bat-reward-popup
+      type: wait-until
+      condition: matches("god-bat-reward-popup-close-btn")
+    - id: if-god-bat-reward-popup-like-btn
+      type: if
+      condition: matches("god-bat-reward-popup-like-btn")
+      then:
+      - id: click-god-bat-reward-popup-like-btn
+        type: click
+        target:
+          template: god-bat-reward-popup-like-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("god-bat-reward-popup-like-btn")
+      - id: wait-draw-succ-popup
+        type: wait-until
+        condition: matches("draw-succ-popup")
+      - id: click-draw-succ-popup-ensure-btn
+        type: click
+        target:
+          template: draw-succ-popup-ensure-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("draw-succ-popup-ensure-btn")
+      - id: wait-return-god-bat-reward-popup
+        type: wait-until
+        condition: matches("god-bat-reward-popup")
+      else: []
+    - id: if-big-reward-draw-btn
+      type: if
+      condition: matches("big-reward-draw-btn")
+      then:
+      - id: click-big-reward-draw-btn
+        type: click
+        target:
+          template: big-reward-draw-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep-4
+        type: sleep
+        seconds: 0.5
+      else: []
+    - id: click-god-bat-reward-popup-close-btn
+      type: click
+      target:
+        template: god-bat-reward-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("god-bat-reward-popup-close-btn")
+    - id: sleep-3
+      type: sleep
+      seconds: 1
+    interface:
+      locals: {}
+  draw-glory-reward:
+    steps:
+    - id: click-glory-sub-entry
+      type: click
+      target:
+        ocr: glory-sub-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-glory-entered
+      type: wait-until
+      condition: matches("glory-entered")
+    - id: click-glory-reward-entry
+      type: click
+      target:
+        template: glory-reward-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("glory-reward-entry")
+    - id: wait-glory-reward-popup
+      type: wait-until
+      condition: matches("god-bat-reward-popup-close-btn")
+    - id: if-glory-reward-popup-like-btn
+      type: if
+      condition: matches("god-bat-reward-popup-like-btn")
+      then:
+      - id: click-glory-reward-popup-like-btn-copy
+        type: click
+        target:
+          template: god-bat-reward-popup-like-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("god-bat-reward-popup-like-btn")
+      - id: wait-draw-succ-popup-copy
+        type: wait-until
+        condition: matches("draw-succ-popup")
+      - id: click-draw-succ-popup-ensure-btn-copy
+        type: click
+        target:
+          template: draw-succ-popup-ensure-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("draw-succ-popup-ensure-btn")
+      - id: wait-return-glory-reward-popup-copy
+        type: wait-until
+        condition: matches("god-bat-reward-popup-close-btn")
+      else: []
+    - id: if-big-reward-draw-btn-copy
+      type: if
+      condition: matches("big-reward-draw-btn")
+      then:
+      - id: click-big-reward-draw-btn-copy
+        type: click
+        target:
+          template: big-reward-draw-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep-4-copy
+        type: sleep
+        seconds: 0.5
+      else: []
+    - id: click-glory-reward-popup-close-btn-copy
+      type: click
+      target:
+        template: god-bat-reward-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("god-bat-reward-popup-close-btn")
+    - id: sleep-2
+      type: sleep
+      seconds: 1
+    interface:
+      locals: {}
+  draw-peak-reward:
+    steps:
+    - id: click-peak-sub-entry
+      type: click
+      target:
+        ocr: peak-sub-entry
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-peak-entered
+      type: wait-until
+      condition: matches("peak-entered")
+    - id: click-peak-reward-entry
+      type: click
+      target:
+        template: peak-reward-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("peak-reward-entry")
+    - id: wait-peak-reward-popup-copy
+      type: wait-until
+      condition: matches("god-bat-reward-popup-close-btn")
+    - id: if-peak-reward-popup-like-btn
+      type: if
+      condition: matches("god-bat-reward-popup-like-btn")
+      then:
+      - id: click-peak-reward-popup-like-btn-copy-copy
+        type: click
+        target:
+          template: god-bat-reward-popup-like-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("god-bat-reward-popup-like-btn")
+      - id: wait-draw-succ-popup-copy-copy
+        type: wait-until
+        condition: matches("draw-succ-popup")
+      - id: click-draw-succ-popup-ensure-btn-copy-copy
+        type: click
+        target:
+          template: draw-succ-popup-ensure-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          success_condition: not matches("draw-succ-popup-ensure-btn")
+      - id: wait-return-peak-reward-popup-copy-copy
+        type: wait-until
+        condition: matches("god-bat-reward-popup-close-btn")
+      else: []
+    - id: if-big-reward-draw-btn-copy-2
+      type: if
+      condition: matches("big-reward-draw-btn")
+      then:
+      - id: click-big-reward-draw-btn-copy-2
+        type: click
+        target:
+          template: big-reward-draw-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep-4-copy-2
+        type: sleep
+        seconds: 0.5
+      else: []
+    - id: click-peak-reward-popup-close-btn-copy-copy
+      type: click
+      target:
+        template: god-bat-reward-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("god-bat-reward-popup-close-btn")
+    - id: sleep-2-copy
+      type: sleep
+      seconds: 1
+    interface:
+      locals: {}

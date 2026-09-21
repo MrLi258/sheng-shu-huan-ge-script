@@ -1,0 +1,144 @@
+schema_version: 2
+id: equipment-inventory-full-notice-popup
+name: 宠物-坐骑-式神装备背包满提示处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  deal-popup:
+    file: states/deal-popup.png
+    threshold: 0.97
+    region:
+      x: 80
+      y: 271
+      width: 154
+      height: 63
+  deal-ensure-btn:
+    file: actions/deal-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 309
+      y: 761
+      width: 99
+      height: 57
+  deal-popup-close-btn:
+    file: actions/deal-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 619
+      y: 271
+      width: 58
+      height: 57
+  return-from-equipment-page:
+    file: actions/return-from-equipment-page.png
+    threshold: 0.97
+    region:
+      x: 606
+      y: 1179
+      width: 89
+      height: 101
+workflows:
+  main:
+    steps: []
+  deal-full-euipment:
+    steps:
+    - id: click
+      type: click
+      target:
+        ocr: deal-btn
+      condition: accepted and matched
+    - id: wait-deal-popup
+      type: wait-until
+      condition: matches("deal-popup")
+    - id: while
+      type: while
+      max_iterations: 300
+      max_duration_seconds: 300
+      body:
+      - id: ocr-deal-over-flag
+        type: ocr
+        output: deal_over_flag_raw
+        confidence_output: deal_over_flag_confidence
+        accepted_output: deal_over_flag_accepted
+        region:
+          x: 256
+          y: 630
+          width: 207
+          height: 39
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex
+        type: regex
+        input: deal_over_flag_raw
+        pattern: (暂无符合条件装备)
+        matched_output: deal_over_flag_matched
+        groups: {}
+      - id: if-deal-over
+        type: if
+        condition: deal_over_flag_matched
+        then:
+        - id: break
+          type: break
+        else: []
+      - id: click-deal-ensure-btn
+        type: click
+        target:
+          template: deal-ensure-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
+      - id: sleep
+        type: sleep
+        seconds: 1
+    - id: click-deal-popup-close-btn
+      type: click
+      target:
+        template: deal-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("deal-popup-close-btn")
+    - id: click-return-from-equipment-page
+      type: click
+      target:
+        template: return-from-equipment-page
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    interface:
+      locals:
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        deal_over_flag_raw:
+          type: string
+          default: ''
+        deal_over_flag_confidence:
+          type: float
+          default: 0
+        deal_over_flag_accepted:
+          type: boolean
+          default: false
+        deal_over_flag_matched:
+          type: boolean
+          default: false

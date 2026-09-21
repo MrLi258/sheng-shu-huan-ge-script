@@ -1,0 +1,14 @@
+{
+  "source_revision": "sha256:5bb0b8e7b92f011aa9c9736fe72e56b723a46982f9893195fd621161aaf91867",
+  "nodes": {
+    "click-3-copy-copy": {},
+    "swipe-copy-copy": {
+      "swipe_source": {
+        "file": "swipes/swip-rp-to-right-up.yaml",
+        "version": "665902c8a72c1f9ad4deacfc0f000c5a9487276a64441a54bf6c479b9da2e763"
+      }
+    }
+  },
+  "schema_version": 1,
+  "task_id": "choose-serv"
+}

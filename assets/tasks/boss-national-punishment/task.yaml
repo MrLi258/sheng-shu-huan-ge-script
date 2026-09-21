@@ -1,0 +1,1321 @@
+schema_version: 2
+id: boss-national-punishment
+name: 本国天罚魔王
+screen:
+  width: 720
+  height: 1280
+variables:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  if_purchase_by_goddess:
+    type: boolean
+    default: false
+  stamina_ocr_raw:
+    type: string
+    default: ''
+  stamina_ocr_confidence:
+    type: float
+    default: 0.0
+  stamina_ocr_accepted:
+    type: boolean
+    default: false
+  stamina_ocr_matched:
+    type: boolean
+    default: false
+  stamina_ocr_stamina_remain_text:
+    type: string
+    default: '0'
+  stamina_ocr_stamina_total_text:
+    type: string
+    default: '0'
+  ocr_raw_2:
+    type: string
+    default: ''
+  ocr_confidence_2:
+    type: float
+    default: 0.0
+  ocr_accepted_2:
+    type: boolean
+    default: false
+  ocr_matched_2:
+    type: boolean
+    default: false
+  refresh_time_slot0_raw:
+    type: string
+    default: ''
+  refresh_time_slot0_confidence:
+    type: float
+    default: 0.0
+  refresh_time_slot0_accepted:
+    type: boolean
+    default: false
+  refresh_time_slot0_matched:
+    type: boolean
+    default: false
+  refresh_time_slot0_hour_text:
+    type: string
+    default: '0'
+  refresh_time_slot0_min_text:
+    type: string
+    default: '0'
+  refresh_time_slot0_sec_text:
+    type: string
+    default: '0'
+templates:
+  boss-entry:
+    file: actions/boss-entry.png
+    threshold: 0.93
+    region:
+      x: 633
+      y: 580
+      width: 86
+      height: 40
+  boss-entered:
+    file: states/boss-entered.png
+    threshold: 0.93
+    region:
+      x: 457
+      y: 1185
+      width: 110
+      height: 83
+  boss-national:
+    file: actions/boss-national.png
+    threshold: 0.56
+    region:
+      x: 130
+      y: 1198
+      width: 108
+      height: 76
+  boss-national-selected:
+    file: states/boss-national-selected.png
+    threshold: 0.93
+    region:
+      x: 143
+      y: 1046
+      width: 429
+      height: 102
+  purchase-entry:
+    file: actions/purchase-entry.png
+    threshold: 0.86
+    region:
+      x: 455
+      y: 880
+      width: 26
+      height: 32
+  punishment-btn:
+    file: actions/punishment-btn.png
+    threshold: 0.93
+    region:
+      x: 146
+      y: 1046
+      width: 184
+      height: 100
+  punishment-selected:
+    file: states/punishment-selected.png
+    threshold: 0.93
+    region:
+      x: 50
+      y: 6
+      width: 143
+      height: 42
+  punishment-boss-localtion:
+    file: states/punishment-boss-localtion.png
+    threshold: 0.86
+    region:
+      x: 0
+      y: 675
+      width: 718
+      height: 175
+  if-goddess-existed:
+    file: states/if-goddess-existed.png
+    threshold: 0.98
+    region:
+      x: 221
+      y: 726
+      width: 154
+      height: 30
+  goddess-times-over:
+    file: states/goddess-times-over.png
+    threshold: 0.97
+    region:
+      x: 451
+      y: 703
+      width: 144
+      height: 38
+  goddess-times-purchase-btn:
+    file: actions/goddess-times-purchase-btn.png
+    threshold: 0.93
+    region:
+      x: 456
+      y: 705
+      width: 126
+      height: 40
+  purchase-popup-close-btn:
+    file: actions/purchase-popup-close-btn.png
+    threshold: 0.93
+    region:
+      x: 614
+      y: 344
+      width: 45
+      height: 43
+  gointo-btn:
+    file: actions/gointo-btn.png
+    threshold: 0.93
+    region:
+      x: 261
+      y: 946
+      width: 202
+      height: 45
+  purchase-popup-entered:
+    file: states/purchase-popup-entered.png
+    threshold: 0.93
+    region:
+      x: 273
+      y: 378
+      width: 178
+      height: 41
+  gointo-succ:
+    file: states/gointo-succ.png
+    threshold: 0.93
+    region:
+      x: 649
+      y: 671
+      width: 49
+      height: 65
+  not-fighting:
+    file: states/not-fighting.png
+    threshold: 0.94
+    region:
+      x: 5
+      y: 864
+      width: 40
+      height: 96
+  fighting:
+    file: states/fighting.png
+    threshold: 0.94
+    region:
+      x: 9
+      y: 982
+      width: 31
+      height: 81
+  go-out:
+    file: actions/go-out.png
+    threshold: 0.93
+    region:
+      x: 655
+      y: 330
+      width: 38
+      height: 54
+  go-out-template:
+    file: states/go-out-template.png
+    threshold: 0.93
+    region:
+      x: 81
+      y: 416
+      width: 555
+      height: 335
+  go-out-ensure:
+    file: actions/go-out-ensure.png
+    threshold: 0.93
+    region:
+      x: 408
+      y: 686
+      width: 182
+      height: 49
+workflows:
+  main:
+    steps:
+    - id: click-boss-entry
+      type: click
+      target:
+        template: boss-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-boss
+      type: wait-until
+      condition: matches("boss-entered")
+    - id: click-national
+      type: click
+      target:
+        ocr: nation-boss-btn-ocr
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-national
+      type: wait-until
+      condition: matches("boss-national-selected")
+    - id: click-punishment
+      type: click
+      target:
+        template: punishment-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-punishment
+      type: wait-until
+      condition: matches("punishment-selected")
+    - id: if-purchase-by-goddess
+      type: if
+      condition: if_purchase_by_goddess
+      then:
+      - id: call-purchasr-by-goddess
+        type: call-workflow
+        workflow: purchase-by-goddess
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: ocr-stamina
+      type: ocr
+      output: stamina_ocr_raw
+      confidence_output: stamina_ocr_confidence
+      accepted_output: stamina_ocr_accepted
+      region:
+        x: 278
+        y: 878
+        width: 163
+        height: 37
+      minimum_confidence: 0.9
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: regex
+      type: regex
+      input: stamina_ocr_raw
+      pattern: 体力[：:]\s*(?P<stamina_remain>\d+)/(?P<stamina_total>\d+)
+      matched_output: stamina_ocr_matched
+      groups:
+        stamina_remain:
+          output: stamina_ocr_stamina_remain_text
+          default: '0'
+        stamina_total:
+          output: stamina_ocr_stamina_total_text
+          default: '0'
+    - id: if-stamina-enough
+      type: if
+      condition: int(stamina_ocr_stamina_remain_text) > 50
+      then:
+      - id: call-gointo-workflow
+        type: call-workflow
+        workflow: gointo-punishment-and-return
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: wait-until
+      type: wait-until
+      condition: scene_is("scene.home")
+  purchase-by-goddess:
+    steps:
+    - id: click-purchase-entry
+      type: click
+      target:
+        template: purchase-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-purchase-popup
+      type: wait-until
+      condition: matches("purchase-popup-entered")
+    - id: if-goddess-existed
+      type: if
+      condition: matches("if-goddess-existed")
+      then:
+      - id: ocr-purchase-times
+        type: ocr
+        output: goddess_times_ocr_raw
+        confidence_output: goddess_times_ocr_confidence
+        accepted_output: goddess_times_ocr_accepted
+        region:
+          x: 181
+          y: 741
+          width: 33
+          height: 25
+        minimum_confidence: 0.75
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+      - id: regex-2
+        type: regex
+        input: goddess_times_ocr_raw
+        pattern: \s*(?P<remain_times>\d+)/(?P<one_click_consu>\d+)
+        matched_output: goddess_times_ocr_matched
+        groups:
+          remain_times:
+            output: goddess_times_ocr_remain_times_text
+            default: '0'
+          one_click_consu:
+            output: goddess_times_ocr_one_click_consu_text
+            default: '0'
+      - id: while-purchase-over
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 600
+        body:
+        - id: click-purchase
+          type: click
+          target:
+            template: goddess-times-purchase-btn
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+          on_error: skip-node
+        - id: sleep-6
+          type: sleep
+          seconds: 1
+        - id: ocr-purchase-times-copy
+          type: ocr
+          output: goddess_times_ocr_raw
+          confidence_output: goddess_times_ocr_confidence
+          accepted_output: goddess_times_ocr_accepted
+          region:
+            x: 181
+            y: 741
+            width: 33
+            height: 25
+          minimum_confidence: 0.75
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+        - id: regex-2-copy
+          type: regex
+          input: goddess_times_ocr_raw
+          pattern: \s*(?P<remain_times>\d+)/(?P<one_click_consu>\d+)
+          matched_output: goddess_times_ocr_matched
+          groups:
+            remain_times:
+              output: goddess_times_ocr_remain_times_text
+              default: '0'
+            one_click_consu:
+              output: goddess_times_ocr_one_click_consu_text
+              default: '0'
+        condition: goddess_times_ocr_matched and 
+          int(goddess_times_ocr_remain_times_text) >0
+      else: []
+    - id: click-popup-close
+      type: click
+      target:
+        template: purchase-popup-close-btn
+      retry:
+        max_retries: 60
+        interval_seconds: 1
+    - id: wait-return-punishment
+      type: wait-until
+      condition: matches("punishment-selected")
+    interface:
+      locals:
+        ocr_2_raw:
+          type: string
+          default: ''
+        ocr_2_confidence:
+          type: float
+          default: 0
+        ocr_2_accepted:
+          type: boolean
+          default: false
+        ocr_2_matched:
+          type: boolean
+          default: false
+        goddess_times_ocr_raw:
+          type: string
+          default: ''
+        goddess_times_ocr_confidence:
+          type: float
+          default: 0
+        goddess_times_ocr_accepted:
+          type: boolean
+          default: false
+        goddess_times_ocr_matched:
+          type: boolean
+          default: false
+        goddess_times_ocr_remain_times_text:
+          type: string
+          default: '0'
+        goddess_times_ocr_one_click_consu_text:
+          type: string
+          default: '0'
+  gointo-punishment-and-return:
+    steps:
+    - id: swipe
+      type: swipe
+      start:
+        x: 496
+        y: 745
+      end:
+        x: 112
+        y: 745
+      duration_ms: 200
+      tap_at_end: false
+      end_hold_ms: 0
+    - id: sleep
+      type: sleep
+      seconds: 1
+    - id: ocr-punishment-slot0-refresh
+      type: ocr
+      output: refresh_time_slot0_raw
+      confidence_output: refresh_time_slot0_confidence
+      accepted_output: refresh_time_slot0_accepted
+      region:
+        x: 597
+        y: 722
+        width: 88
+        height: 25
+      minimum_confidence: 0.9
+      preprocess:
+        grayscale: true
+        scale: 4
+        threshold: otsu
+        invert: false
+        color_filter:
+          r: 241
+          g: 141
+          b: 108
+          tolerance_r: 22
+          tolerance_g: 23
+          tolerance_b: 22
+          tolerance: 25
+          enabled: true
+    - id: regex-3
+      type: regex
+      input: refresh_time_slot0_raw
+      pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+      matched_output: refresh_time_slot0_matched
+      groups:
+        hour:
+          output: refresh_time_slot0_hour_text
+          default: '0'
+        min:
+          output: refresh_time_slot0_min_text
+          default: '0'
+        sec:
+          output: refresh_time_slot0_sec_text
+          default: '0'
+    - id: if-slot0-refreshed
+      type: if
+      condition: refresh_time_slot0_matched == false
+      then:
+      - id: click-punishment-boss
+        type: click
+        target:
+          ocr: refresh-time-slot0
+        condition: not matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: click-gointo
+        type: click
+        target:
+          template: gointo-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-gointo-succ
+        type: wait-until
+        condition: matches("gointo-succ")
+      - id: while
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 500
+        body:
+        - id: sleep-for-punish-over
+          type: sleep
+          seconds: 20
+        - id: swipe-up-slot-in-scene
+          type: swipe
+          start:
+            x: 179
+            y: 996
+          end:
+            x: 177
+            y: 846
+          duration_ms: 200
+          tap_at_end: false
+          end_hold_ms: 0
+        - id: sleep-2
+          type: sleep
+          seconds: 1
+        - id: ocr-slot0-refresh-time-in-scene
+          type: ocr
+          output: slot0_refresh_time_in_scene_raw
+          confidence_output: slot0_refresh_time_in_scene_confidence
+          accepted_output: slot0_refresh_time_in_scene_accepted
+          region:
+            x: 270
+            y: 977
+            width: 91
+            height: 31
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: '150'
+            invert: false
+            color_filter:
+              enabled: true
+              r: 240
+              g: 125
+              b: 119
+              tolerance_r: 30
+              tolerance_g: 22
+              tolerance_b: 30
+        - id: regex-4
+          type: regex
+          input: slot0_refresh_time_in_scene_raw
+          pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+          matched_output: slot0_refresh_time_in_scene_matched
+          groups:
+            hour:
+              output: slot0_refresh_time_in_scene_hour_text
+              default: '0'
+            min:
+              output: slot0_refresh_time_in_scene_min_text
+              default: '0'
+            sec:
+              output: slot0_refresh_time_in_scene_sec_text
+              default: '0'
+        - id: if-purchase-popup-close-btn
+          type: if
+          condition: matches("purchase-popup-close-btn")
+          then:
+          - id: click-purchase-popup-close-btn
+            type: click
+            target:
+              template: purchase-popup-close-btn
+          else: []
+        - id: if-slot0-over
+          type: if
+          condition: slot0_refresh_time_in_scene_matched
+          then:
+          - id: break
+            type: break
+          else: []
+      - id: click-go-out
+        type: click
+        target:
+          template: go-out
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-popup
+        type: wait-until
+        condition: matches("go-out-template")
+      - id: click-ensure
+        type: click
+        target:
+          template: go-out-ensure
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: return
+        type: return
+        value:
+          status: success
+          outputs: {}
+      else: []
+    - id: ocr-punishment-slot1-refresh
+      type: ocr
+      output: refresh_time_slot1_raw
+      confidence_output: refresh_time_slot1_confidence
+      accepted_output: refresh_time_slot1_accepted
+      region:
+        x: 426
+        y: 720
+        width: 93
+        height: 29
+      minimum_confidence: 0.9
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          r: 241
+          g: 141
+          b: 108
+          tolerance: 25
+          enabled: true
+          tolerance_r: 31
+          tolerance_g: 43
+          tolerance_b: 33
+    - id: regex-slot-1
+      type: regex
+      input: refresh_time_slot1_raw
+      pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+      matched_output: refresh_time_slot1_matched
+      groups:
+        hour:
+          output: refresh_time_slot1_hour_text
+          default: '0'
+        min:
+          output: refresh_time_slot1_min_text
+          default: '0'
+        sec:
+          output: refresh_time_slot1_sec_text
+          default: '0'
+    - id: if-slot1-refreshed
+      type: if
+      condition: refresh_time_slot1_matched == false
+      then:
+      - id: click-punishment-boss-copy
+        type: click
+        target:
+          ocr: refresh-time-slot1
+        condition: not matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: click-gointo-copy
+        type: click
+        target:
+          template: gointo-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-gointo-succ-copy
+        type: wait-until
+        condition: matches("gointo-succ")
+      - id: while-copy
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 500
+        body:
+        - id: if-purchase-popup-close-btn-copy
+          type: if
+          condition: matches("purchase-popup-close-btn")
+          then:
+          - id: click-purchase-popup-close-btn-copy
+            type: click
+            target:
+              template: purchase-popup-close-btn
+          else: []
+        - id: sleep-for-punish-over-copy
+          type: sleep
+          seconds: 20
+        - id: swipe-up-slot-in-scene-copy
+          type: swipe
+          start:
+            x: 179
+            y: 996
+          end:
+            x: 177
+            y: 846
+          duration_ms: 200
+          tap_at_end: false
+          end_hold_ms: 0
+        - id: sleep-3
+          type: sleep
+          seconds: 1
+        - id: ocr-slot1-refresh-time-in-scene-copy
+          type: ocr
+          output: slot1_refresh_time_in_scene_raw
+          confidence_output: slot1_refresh_time_in_scene_confidence
+          accepted_output: slot1_refresh_time_in_scene_accepted
+          region:
+            x: 271
+            y: 925
+            width: 94
+            height: 49
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: '150'
+            invert: false
+            color_filter:
+              r: 250
+              g: 128
+              b: 126
+              tolerance: 25
+              enabled: true
+              tolerance_r: 35
+              tolerance_g: 25
+              tolerance_b: 47
+        - id: regex-4-copy
+          type: regex
+          input: slot1_refresh_time_in_scene_raw
+          pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+          matched_output: slot1_refresh_time_in_scene_matched
+          groups:
+            hour:
+              output: slot1_refresh_time_in_scene_hour_text
+              default: '0'
+            min:
+              output: slot1_refresh_time_in_scene_min_text
+              default: '0'
+            sec:
+              output: slot1_refresh_time_in_scene_sec_text
+              default: '0'
+        - id: if-slot1-over-copy
+          type: if
+          condition: slot1_refresh_time_in_scene_matched
+          then:
+          - id: break-copy
+            type: break
+          else: []
+      - id: click-go-out-copy
+        type: click
+        target:
+          template: go-out
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-popup-copy
+        type: wait-until
+        condition: matches("go-out-template")
+      - id: click-ensure-copy
+        type: click
+        target:
+          template: go-out-ensure
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: return-2
+        type: return
+        value:
+          status: success
+          outputs: {}
+      else: []
+    - id: ocr-punishment-slot2-refresh
+      type: ocr
+      output: refresh_time_slot2_raw
+      confidence_output: refresh_time_slot2_confidence
+      accepted_output: refresh_time_slot2_accepted
+      region:
+        x: 254
+        y: 721
+        width: 94
+        height: 30
+      minimum_confidence: 0.9
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          r: 241
+          g: 141
+          b: 108
+          tolerance: 25
+          enabled: true
+          tolerance_r: 21
+          tolerance_g: 51
+          tolerance_b: 46
+    - id: regex-slot-2
+      type: regex
+      input: refresh_time_slot2_raw
+      pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+      matched_output: refresh_time_slot2_matched
+      groups:
+        hour:
+          output: refresh_time_slot2_hour_text
+          default: '0'
+        min:
+          output: refresh_time_slot2_min_text
+          default: '0'
+        sec:
+          output: refresh_time_slot2_sec_text
+          default: '0'
+    - id: if-slot2-refreshed
+      type: if
+      condition: refresh_time_slot2_matched == false
+      then:
+      - id: click-punishment-boss-copy-copy
+        type: click
+        target:
+          ocr: refresh-time-slot2
+        condition: not matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: click-gointo-copy-copy
+        type: click
+        target:
+          template: gointo-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-gointo-succ-copy-copy
+        type: wait-until
+        condition: matches("gointo-succ")
+      - id: while-copy-copy
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 500
+        body:
+        - id: if-purchase-popup-close-btn-copy-2
+          type: if
+          condition: matches("purchase-popup-close-btn")
+          then:
+          - id: click-purchase-popup-close-btn-copy-2
+            type: click
+            target:
+              template: purchase-popup-close-btn
+          else: []
+        - id: sleep-for-punish-over-copy-copy
+          type: sleep
+          seconds: 20
+        - id: swipe-up-slot-in-scene-copy-copy
+          type: swipe
+          start:
+            x: 179
+            y: 996
+          end:
+            x: 177
+            y: 846
+          duration_ms: 200
+          tap_at_end: false
+          end_hold_ms: 0
+        - id: sleep-4
+          type: sleep
+          seconds: 1
+        - id: ocr-slot2-refresh-time-in-scene
+          type: ocr
+          output: slot2_refresh_time_in_scene_raw
+          confidence_output: slot2_refresh_time_in_scene_confidence
+          accepted_output: slot2_refresh_time_in_scene_accepted
+          region:
+            x: 270
+            y: 883
+            width: 94
+            height: 43
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: true
+              r: 244
+              g: 141
+              b: 108
+              tolerance_r: 23
+              tolerance_g: 28
+              tolerance_b: 13
+        - id: regex-4-copy-copy
+          type: regex
+          input: slot2_refresh_time_in_scene_raw
+          pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+          matched_output: slot2_refresh_time_in_scene_matched
+          groups:
+            hour:
+              output: slot2_refresh_time_in_scene_hour_text
+              default: '0'
+            min:
+              output: slot2_refresh_time_in_scene_min_text
+              default: '0'
+            sec:
+              output: slot2_refresh_time_in_scene_sec_text
+              default: '0'
+        - id: if-slot2-over-copy-copy
+          type: if
+          condition: slot2_refresh_time_in_scene_matched
+          then:
+          - id: break-copy-copy
+            type: break
+          else: []
+      - id: click-go-out-copy-copy
+        type: click
+        target:
+          template: go-out
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-popup-copy-copy
+        type: wait-until
+        condition: matches("go-out-template")
+      - id: click-ensure-copy-copy
+        type: click
+        target:
+          template: go-out-ensure
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: return-2-copy
+        type: return
+        value:
+          status: success
+          outputs: {}
+      else: []
+    - id: ocr-punishment-slot3-refresh-copy
+      type: ocr
+      output: refresh_time_slot3_raw
+      confidence_output: refresh_time_slot3_confidence
+      accepted_output: refresh_time_slot3_accepted
+      region:
+        x: 78
+        y: 719
+        width: 101
+        height: 29
+      minimum_confidence: 0.9
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          r: 241
+          g: 141
+          b: 108
+          tolerance: 25
+          enabled: true
+          tolerance_r: 21
+          tolerance_g: 51
+          tolerance_b: 46
+    - id: regex-slot-3
+      type: regex
+      input: refresh_time_slot3_raw
+      pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+      matched_output: refresh_time_slot3_matched
+      groups:
+        hour:
+          output: refresh_time_slot3_hour_text
+          default: '0'
+        min:
+          output: refresh_time_slot3_min_text
+          default: '0'
+        sec:
+          output: refresh_time_slot3_sec_text
+          default: '0'
+    - id: if-slot3-refreshed
+      type: if
+      condition: refresh_time_slot3_matched == false
+      then:
+      - id: click-punishment-boss-copy-copy-copy
+        type: click
+        target:
+          ocr: refresh-time-slot3
+        condition: not matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: click-gointo-copy-copy-copy
+        type: click
+        target:
+          template: gointo-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-gointo-succ-copy-copy-copy
+        type: wait-until
+        condition: matches("gointo-succ")
+      - id: while-copy-copy-copy
+        type: while
+        max_iterations: 20
+        max_duration_seconds: 500
+        body:
+        - id: if-purchase-popup-close-btn-copy-2-copy
+          type: if
+          condition: matches("purchase-popup-close-btn")
+          then:
+          - id: click-purchase-popup-close-btn-copy-2-copy
+            type: click
+            target:
+              template: purchase-popup-close-btn
+          else: []
+        - id: sleep-for-punish-over-copy-copy-copy
+          type: sleep
+          seconds: 20
+        - id: swipe-up-slot-in-scene-copy-copy-copy
+          type: swipe
+          start:
+            x: 179
+            y: 996
+          end:
+            x: 177
+            y: 846
+          duration_ms: 200
+          tap_at_end: false
+          end_hold_ms: 0
+        - id: sleep-5
+          type: sleep
+          seconds: 1
+        - id: ocr-slot2-refresh-time-in-scene-copy
+          type: ocr
+          output: slot3_refresh_time_in_scene_raw
+          confidence_output: slot3_refresh_time_in_scene_confidence
+          accepted_output: slot3_refresh_time_in_scene_accepted
+          region:
+            x: 274
+            y: 832
+            width: 81
+            height: 52
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: '170'
+            invert: false
+            color_filter:
+              r: 244
+              tolerance_r: 29
+              tolerance_g: 23
+              tolerance_b: 38
+              g: 123
+              b: 115
+              tolerance: 25
+              enabled: true
+        - id: regex-4-copy-copy-copy
+          type: regex
+          input: slot3_refresh_time_in_scene_raw
+          pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+          matched_output: slot3_refresh_time_in_scene_matched
+          groups:
+            hour:
+              output: slot3_refresh_time_in_scene_hour_text
+              default: '0'
+            min:
+              output: slot3_refresh_time_in_scene_min_text
+              default: '0'
+            sec:
+              output: slot3_refresh_time_in_scene_sec_text
+              default: '0'
+        - id: if-slot2-over-copy-copy-copy
+          type: if
+          condition: slot3_refresh_time_in_scene_matched
+          then:
+          - id: break-copy-copy-copy
+            type: break
+          else: []
+      - id: click-go-out-copy-copy-copy
+        type: click
+        target:
+          template: go-out
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-popup-copy-copy-copy
+        type: wait-until
+        condition: matches("go-out-template")
+      - id: click-ensure-copy-copy-copy
+        type: click
+        target:
+          template: go-out-ensure
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: return-2-copy-copy
+        type: return
+        value:
+          status: success
+          outputs: {}
+      else: []
+    interface:
+      locals:
+        refresh_time_slot0_accepted:
+          type: boolean
+          default: false
+        refresh_time_slot0_confidence:
+          type: float
+          default: 0
+        refresh_time_slot0_hour_text:
+          type: string
+          default: '1'
+        refresh_time_slot0_matched:
+          type: boolean
+          default: false
+        refresh_time_slot0_min_text:
+          type: string
+          default: '10'
+        refresh_time_slot0_raw:
+          type: string
+          default: ''
+        refresh_time_slot0_sec_text:
+          type: string
+          default: '10'
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        slot0_refresh_time_in_scene_raw:
+          type: string
+          default: ''
+        slot0_refresh_time_in_scene_confidence:
+          type: float
+          default: 0
+        slot0_refresh_time_in_scene_accepted:
+          type: boolean
+          default: false
+        slot0_refresh_time_in_scene_matched:
+          type: boolean
+          default: false
+        slot0_refresh_time_in_scene_hour_text:
+          type: string
+          default: '0'
+        slot0_refresh_time_in_scene_min_text:
+          type: string
+          default: '0'
+        slot0_refresh_time_in_scene_sec_text:
+          type: string
+          default: '0'
+        ocr_raw_2:
+          type: string
+          default: ''
+        ocr_confidence_2:
+          type: float
+          default: 0
+        ocr_accepted_2:
+          type: boolean
+          default: false
+        ocr_matched_2:
+          type: boolean
+          default: false
+        refresh_time_slot1_raw:
+          type: string
+          default: ''
+        refresh_time_slot1_confidence:
+          type: float
+          default: 0
+        refresh_time_slot1_accepted:
+          type: boolean
+          default: false
+        refresh_time_slot1_matched:
+          type: boolean
+          default: false
+        refresh_time_slot1_hour_text:
+          type: string
+          default: '0'
+        refresh_time_slot1_min_text:
+          type: string
+          default: '0'
+        refresh_time_slot1_sec_text:
+          type: string
+          default: '0'
+        slot1_refresh_time_in_scene_raw:
+          type: string
+          default: ''
+        slot1_refresh_time_in_scene_confidence:
+          type: float
+          default: 0
+        slot1_refresh_time_in_scene_accepted:
+          type: boolean
+          default: false
+        slot1_refresh_time_in_scene_matched:
+          type: boolean
+          default: false
+        slot1_refresh_time_in_scene_hour_text:
+          type: string
+          default: '0'
+        slot1_refresh_time_in_scene_min_text:
+          type: string
+          default: '0'
+        slot1_refresh_time_in_scene_sec_text:
+          type: string
+          default: '0'
+        refresh_time_slot2_raw:
+          type: string
+          default: ''
+        refresh_time_slot2_confidence:
+          type: float
+          default: 0
+        refresh_time_slot2_accepted:
+          type: boolean
+          default: false
+        refresh_time_slot2_matched:
+          type: boolean
+          default: false
+        refresh_time_slot2_hour_text:
+          type: string
+          default: '0'
+        refresh_time_slot2_min_text:
+          type: string
+          default: '0'
+        refresh_time_slot2_sec_text:
+          type: string
+          default: '0'
+        slot2_refresh_time_in_scene_raw:
+          type: string
+          default: ''
+        slot2_refresh_time_in_scene_confidence:
+          type: float
+          default: 0
+        slot2_refresh_time_in_scene_accepted:
+          type: boolean
+          default: false
+        slot2_refresh_time_in_scene_matched:
+          type: boolean
+          default: false
+        slot2_refresh_time_in_scene_hour_text:
+          type: string
+          default: '0'
+        slot2_refresh_time_in_scene_min_text:
+          type: string
+          default: '0'
+        slot2_refresh_time_in_scene_sec_text:
+          type: string
+          default: '0'
+        refresh_time_slot3_raw:
+          type: string
+          default: ''
+        refresh_time_slot3_confidence:
+          type: float
+          default: 0
+        refresh_time_slot3_accepted:
+          type: boolean
+          default: false
+        refresh_time_slot3_matched:
+          type: boolean
+          default: false
+        refresh_time_slot3_hour_text:
+          type: string
+          default: '0'
+        refresh_time_slot3_min_text:
+          type: string
+          default: '0'
+        refresh_time_slot3_sec_text:
+          type: string
+          default: '0'
+        slot3_refresh_time_in_scene_raw:
+          type: string
+          default: ''
+        slot3_refresh_time_in_scene_confidence:
+          type: float
+          default: 0
+        slot3_refresh_time_in_scene_accepted:
+          type: boolean
+          default: false
+        slot3_refresh_time_in_scene_matched:
+          type: boolean
+          default: false
+        slot3_refresh_time_in_scene_hour_text:
+          type: string
+          default: '0'
+        slot3_refresh_time_in_scene_min_text:
+          type: string
+          default: '0'
+        slot3_refresh_time_in_scene_sec_text:
+          type: string
+          default: '0'
+user_parameters:
+  if_purchase_by_goddess:
+    variable: if_purchase_by_goddess
+    label: if_purchase_by_goddess
+    default: true
+    required: true
+    choices:
+    - true
+    - false

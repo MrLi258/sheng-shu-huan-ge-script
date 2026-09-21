@@ -1,0 +1,46 @@
+{
+  "source_revision": "sha256:8cfcf1048f3cd0323422a65547920f1c681712990d5eb46b40cc585ee9c72ec8",
+  "schema_version": 1,
+  "task_id": "daily-activity-exp",
+  "nodes": {
+    "if-purchase-go-times": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-purchase-times-remain": {
+      "ocr_recipe": "daily-activity-dungeon-adventure-exp-could-purchase-count"
+    },
+    "click-purchase-entry": {},
+    "click-daily-activity-dungeon-adventure-exp-gointo-copy": {},
+    "wait-daily-activity-dungeon-adventure-exp-gointo-finish-copy": {},
+    "decide-purchase-exp-up-copy": {},
+    "ocr-current-exp-level-up-copy": {
+      "ocr_recipe": "current-exp-level-up"
+    },
+    "regex-2-copy": {},
+    "if-haven-purchased-level-up-copy": {},
+    "if-purchase-triple-exp-up-copy": {
+      "collapsedBranches": [
+        "then"
+      ]
+    },
+    "click-exp-triple-purchase-copy": {},
+    "if-purchase-double-exp-up-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": [
+        "then"
+      ]
+    },
+    "click-exp-double-purchase-copy": {},
+    "click-exp-one-point-five-purchase-copy": {},
+    "sleep-copy": {},
+    "if-enter-batch-use-popup-copy": {},
+    "swipe-copy": {
+      "swipe_source": {
+        "file": "swipes/coutn-scroll-left.yaml",
+        "version": "f59e7e92dc5ee5fafae7e5c535a4f00b158c48d8ddebdf59ce3ba40b2af12241"
+      }
+    },
+    "click-batch-use-popup-ensure-copy": {}
+  }
+}

@@ -1,0 +1,40 @@
+schema_version: 2
+id: scene-home-boss-routes
+name: 主页-魔王
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  scene-home-boss:
+    file: anchors/scene-home-boss.png
+    threshold: 0.96
+    region:
+      x: 0
+      y: 1197
+      width: 720
+      height: 83
+  return-btn:
+    file: actions/return-btn.png
+    threshold: 0.86
+    region:
+      x: 591
+      y: 1167
+      width: 126
+      height: 113
+workflows:
+  main:
+    steps: []
+  return-from-boss:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 60
+        interval_seconds: 1
+    - id: wait-home
+      type: wait-until
+      condition: scene_is("scene.home")
+

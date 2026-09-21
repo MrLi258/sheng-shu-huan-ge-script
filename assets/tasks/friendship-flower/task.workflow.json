@@ -1,0 +1,221 @@
+{
+  "source_revision": "sha256:4f763c76cf7b9657a721ae141dc56676ace5c6ceec6bbcca523d0e64b14c16e4",
+  "nodes": {
+    "if-cutie-entry-match": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-normal-plant-btn-copy": {
+      "ocr_recipe": "normal-plant-btn"
+    },
+    "regex-2-copy": {},
+    "if-normal-plant-btn-matched": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-normal-water-self-times-copy": {
+      "ocr_recipe": "normal-water-self-times"
+    },
+    "regex-2-copy-2": {},
+    "if-normal-self-remain-gt-0-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "while-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "click-normal-water-self-btn-copy": {},
+    "sleep-4-copy": {},
+    "click-draw-water-reward-btn-copy": {},
+    "set-normal-self-water-remain-times-copy": {},
+    "match-scend-entry-copy": {},
+    "if-match-second-entry-copy": {},
+    "click-match-seconde-ntry-copy": {},
+    "sleep-2-copy": {},
+    "ocr-friendship-entry-copy-2": {
+      "ocr_recipe": "friendship-entry"
+    },
+    "regex-copy-2": {},
+    "if-friendship-entry-matched-copy": {},
+    "click-copy": {},
+    "sleep-3-copy": {},
+    "call-friendship-normal-flower-plant-and-water-copy": {},
+    "sleep-7-copy": {},
+    "call-friendship-partner-flower-plant-and-water-copy": {},
+    "sleep-copy": {},
+    "click-summon-entry": {},
+    "if-summon-entry-match": {
+      "structureCollapsed": true,
+      "collapsedBranches": []
+    },
+    "call-abstract-flower-plant-and-water-copy": {},
+    "ocr-friendship-entry-copy-copy": {
+      "ocr_recipe": "friendship-entry"
+    },
+    "regex-copy-copy": {},
+    "if-copy": {},
+    "click-return-to-home-copy": {},
+    "click-summon-entry-to-close-second-popup": {},
+    "sleep-copy-copy": {},
+    "call-abstract-flower-plant-and-water-copy-copy": {},
+    "if-hero-entry-match": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "click-hero-entry": {},
+    "click-hero-entry-to-close-second-popup": {},
+    "click-invite-normal-water-btn-copy": {},
+    "wait-until-copy": {},
+    "if-invite-popup-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "click-invite-all-btn-copy": {},
+    "click-invite-popup-close-btn-copy": {},
+    "regex-2-copy-2-copy": {},
+    "while-copy-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "sleep-4-copy-copy": {},
+    "click-draw-water-reward-btn-copy-copy": {},
+    "if-match-which-one-need-help": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-others-home-go-succ": {
+      "ocr_recipe": "others-home-go-succ"
+    },
+    "normal-water-center-others-times-ocr": {
+      "ocr_recipe": "normal-water-center-others-times-ocr"
+    },
+    "click-normal-center-water-btn": {},
+    "match-flowers-could-pick-by-helped": {
+      "detailsCollapsed": false
+    },
+    "click-draw-water-reward-btn": {},
+    "sleep-7-copy-2": {},
+    "sleep-7-copy-3": {},
+    "click-draw-water-reward-btn-copy-2": {},
+    "sleep-7-copy-2-copy": {},
+    "ocr-single-popup-notice": {
+      "ocr_recipe": "single-popup-notice"
+    },
+    "if-normal-water-center-others-remain-gt-0": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "while-copy-copy-2": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "sleep-4-copy-copy-2": {},
+    "click-draw-water-reward-btn-copy-copy-2": {},
+    "set-normal-self-water-remain-times-copy-copy-2": {},
+    "if-match-flowers-could-pick-by-helped-gt0-copy": {},
+    "while-copy-2": {},
+    "break-2-copy": {},
+    "sleep-7-copy-4": {},
+    "click-draw-water-reward-btn-copy-3": {},
+    "sleep-7-copy-2-copy-2": {},
+    "sleep-7-copy-3-copy": {},
+    "click-draw-water-reward-btn-copy-2-copy": {},
+    "sleep-7-copy-2-copy-copy": {},
+    "click-invite-normal-water-btn-copy-copy": {},
+    "wait-until-copy-copy": {},
+    "if-invite-popup-copy-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "click-invite-all-btn-copy-copy": {},
+    "sleep-2-copy-2": {},
+    "click-help-guild-sub-entry-copy": {},
+    "match-which-one-could-help-copy": {},
+    "if-match-which-one-need-help-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "click-match-which-one-need-help-copy": {},
+    "sleep-3-copy-2": {},
+    "ocr-others-home-go-succ-copy": {
+      "ocr_recipe": "others-home-go-succ"
+    },
+    "regex-copy": {},
+    "if-others-home-go-succ-matched-copy": {},
+    "while-copy-copy-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "break-copy": {},
+    "sleep-4-copy-copy-copy": {},
+    "click-draw-water-reward-btn-copy-copy-copy": {},
+    "click-from-others-home-return-to-self-copy": {},
+    "click-invite-popup-close-btn-copy-copy": {},
+    "sleep-5-copy": {},
+    "ocr-partner-plant-btn": {
+      "ocr_recipe": "partner-plant-btn"
+    },
+    "ocr-partner-water-self-remain-times-ocr": {
+      "ocr_recipe": "partner-water-self-remain-times-ocr"
+    },
+    "if-partner-self-remain-gt-0": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "click-partner-water-self-btn": {},
+    "match-flowers-helped-by-partner": {
+      "detailsCollapsed": false
+    },
+    "if-no-flowers-helped-by-partner": {},
+    "click-flowers-helped-by-partner": {},
+    "ocr-partner-water-others-remain-ocr": {
+      "ocr_recipe": "partner-water-others-remain-ocr"
+    },
+    "if-partner-water-center-others-remain-gt-0": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "if-partner-water-center-btn-exist": {},
+    "click-partner-water-center-btn": {},
+    "call-detail-partner-flower-plant-and-water-copy": {},
+    "normal-water-center-others-times-ocr-copy": {
+      "ocr_recipe": "normal-water-center-others-times-ocr"
+    },
+    "regex-2-copy-2-copy-copy": {},
+    "ocr-partner-water-others-remain-ocr-copy": {
+      "ocr_recipe": "partner-water-others-remain-ocr"
+    },
+    "regex-5-copy": {},
+    "if-partner-flower-completed": {},
+    "click-partner-flower-completed": {},
+    "ocr-login-reward-entry": {
+      "ocr_recipe": "login-reward-entry"
+    },
+    "sleep-8-copy": {},
+    "while-2-copy": {},
+    "break-3-copy": {},
+    "sleep-8-copy-copy": {},
+    "ocr-reconnaissance-reward-entry": {
+      "ocr_recipe": "reconnaissance-reward-entry"
+    },
+    "if-reconnaissance-reward-entry-matched": {},
+    "click-reconnaissance-reward-entry": {},
+    "wait-reconnaissance-entered": {},
+    "match-reconnaissance-reward-could-draw": {},
+    "if-reconnaissance-rewards-count-gt0-copy": {},
+    "if-reconnaissance-reward-could-draw-copy": {},
+    "click-reconnaissance-reward-could-draw-copy": {},
+    "call-draw-reconnaissance-reward": {
+      "detailsCollapsed": true
+    }
+  },
+  "schema_version": 1,
+  "task_id": "friendship-flower",
+  "workflow_order": [
+    "main",
+    "friendship-normal-flower-plant-and-water",
+    "abstract-friendship-partner-flower-plant-and-water",
+    "abstract-flower-plant-and-water"
+  ]
+}

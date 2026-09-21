@@ -1,0 +1,15 @@
+schema_version: 2
+id: notice
+name: 提示弹窗
+anchors:
+- file: anchors/entry.png
+  threshold: 0.9
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 1
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000
+

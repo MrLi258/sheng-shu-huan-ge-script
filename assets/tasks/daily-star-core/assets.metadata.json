@@ -1,0 +1,34 @@
+{
+  "states/daily-entry.png": {
+    "kind": "task-template",
+    "name": "daily-entry"
+  },
+  "states/star-core-entered.png": {
+    "kind": "task-template",
+    "name": "star-core-entered"
+  },
+  "actions/go-btn.png": {
+    "kind": "task-template",
+    "name": "go-btn"
+  },
+  "actions/begin-to-work-in-scene.png": {
+    "kind": "task-template",
+    "name": "begin-to-work-in-scene"
+  },
+  "states/dig-star-core-succ-popup.png": {
+    "kind": "task-template",
+    "name": "dig-star-core-succ-popup"
+  },
+  "actions/dig-star-core-succ-popup-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "dig-star-core-succ-popup-ensure-btn"
+  },
+  "states/out-btn.png": {
+    "kind": "task-template",
+    "name": "out-btn"
+  },
+  "states/out-popup-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "out-popup-ensure-btn"
+  }
+}

@@ -1,0 +1,56 @@
+schema_version: 2
+id: home-visit-sub-entry
+name: home-visit-sub-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  home_visit_sub_entry_raw:
+    type: string
+    default: ''
+  home_visit_sub_entry_confidence:
+    type: float
+    default: 0.0
+  home_visit_sub_entry_accepted:
+    type: boolean
+    default: false
+  home_visit_sub_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-home-visit-sub-entry
+      type: ocr
+      region:
+        x: 460
+        y: 1111
+        width: 66
+        height: 33
+      output: home_visit_sub_entry_raw
+      confidence_output: home_visit_sub_entry_confidence
+      accepted_output: home_visit_sub_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-home-visit-sub-entry
+      type: regex
+      input: home_visit_sub_entry_raw
+      pattern: (\s*游\s*览\s*)
+      matched_output: home_visit_sub_entry_matched
+      groups: {}
+capture_sample:
+  text: 游览
+  confidence: 0.99998
+  matched: true
+  groups: {}

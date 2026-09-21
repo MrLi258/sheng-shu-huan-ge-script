@@ -1,0 +1,22 @@
+schema_version: 2
+id: star-core-full-notice-popup
+name: 星核满了提示处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates: {}
+workflows:
+  main:
+    steps: []
+  cal-deal-full-star-core-workflow:
+    steps:
+    - id: call-real-deal-process
+      type: call-workflow
+      workflow: real-star-coredeal-process
+      task: sort-inventory
+      document_kind: task
+      inputs: {}
+      outputs: {}
+    interface:
+      locals: {}

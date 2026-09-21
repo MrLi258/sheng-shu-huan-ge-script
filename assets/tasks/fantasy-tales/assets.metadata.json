@@ -1,0 +1,48 @@
+{
+  "states/over-popup.png": {
+    "kind": "task-template",
+    "name": "over-popup"
+  },
+  "actions/go-draw-reward-btn.png": {
+    "kind": "task-template",
+    "name": "go-draw-reward-btn"
+  },
+  "actions/could-draw-chest.png": {
+    "kind": "task-template",
+    "name": "could-draw-chest"
+  },
+  "states/chest-draw-succ-popup.png": {
+    "kind": "task-template",
+    "name": "chest-draw-succ-popup"
+  },
+  "states/chest-draw-succ-popup-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "chest-draw-succ-popup-ensure-btn"
+  },
+  "actions/had-drawd-chest.png": {
+    "kind": "task-template",
+    "name": "had-drawd-chest"
+  },
+  "swipes/scroll-left.yaml": {
+    "kind": "swipe",
+    "name": "左滑领取奖励",
+    "description": ""
+  },
+  "swipes/scroll-right.yaml": {
+    "kind": "swipe",
+    "name": "右滑领取奖励",
+    "description": ""
+  },
+  "actions/chest-draw-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "chest-draw-popup-close-btn"
+  },
+  "states/fantasy-tales-entry.png": {
+    "kind": "task-template",
+    "name": "fantasy-tales-entry"
+  },
+  "actions/over-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "over-popup-close-btn"
+  }
+}

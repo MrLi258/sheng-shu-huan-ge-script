@@ -1,0 +1,57 @@
+schema_version: 2
+id: friendship-entry
+name: friendship-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  friendship_entry_raw:
+    type: string
+    default: ''
+  friendship_entry_confidence:
+    type: float
+    default: 0.0
+  friendship_entry_accepted:
+    type: boolean
+    default: false
+  friendship_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-friendship-entry
+      type: ocr
+      region:
+        x: 413
+        y: 1102
+        width: 74
+        height: 69
+      output: friendship_entry_raw
+      confidence_output: friendship_entry_confidence
+      accepted_output: friendship_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-friendship-entry
+      type: regex
+      input: friendship_entry_raw
+      pattern: (情谊)
+      matched_output: friendship_entry_matched
+      groups: {}
+capture_sample:
+  text: 情谊 之花
+  confidence: 0.99992
+  matched: true
+  groups: {}
+

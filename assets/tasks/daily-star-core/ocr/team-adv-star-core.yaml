@@ -1,0 +1,56 @@
+schema_version: 2
+id: team-adv-star-core
+name: team-adv-star-core OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  team_adv_star_core_raw:
+    type: string
+    default: ''
+  team_adv_star_core_confidence:
+    type: float
+    default: 0.0
+  team_adv_star_core_accepted:
+    type: boolean
+    default: false
+  team_adv_star_core_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-team-adv-star-core
+      type: ocr
+      region:
+        x: 433
+        y: 1050
+        width: 89
+        height: 40
+      output: team_adv_star_core_raw
+      confidence_output: team_adv_star_core_confidence
+      accepted_output: team_adv_star_core_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-team-adv-star-core
+      type: regex
+      input: team_adv_star_core_raw
+      pattern: (\s*星\s*核\s*本\s*)
+      matched_output: team_adv_star_core_matched
+      groups: {}
+capture_sample:
+  text: 星核本
+  confidence: 0.9999
+  matched: true
+  groups: {}

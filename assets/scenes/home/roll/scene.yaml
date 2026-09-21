@@ -1,0 +1,9 @@
+schema_version: 2
+id: scene.home.roll
+name: 主页-角色
+parent: scene.home
+anchors:
+- ocr: roll-anchor
+  condition: accepted and matched
+anchor_mode: all
+return_workflow: main

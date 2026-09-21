@@ -1,0 +1,57 @@
+{
+  "source_revision": "sha256:d344bd3597c28c7f81b4326b5761c9a791b873681695b9eef6a9bdcd8bc06301",
+  "schema_version": 1,
+  "task_id": "daily-arena-god-bat",
+  "nodes": {
+    "ocr-daily-entered-ocr": {
+      "ocr_recipe": "daily-entered-ocr"
+    },
+    "ocr-daily-arena-sub-entry": {
+      "ocr_recipe": "daily-arena-sub-entry"
+    },
+    "click-daily-arena-god-bat-sub-entry-copy": {},
+    "wait-god-bat-entered-copy": {},
+    "wait-draw-succ-popup-copy": {},
+    "click-draw-succ-popup-ensure-btn-copy": {},
+    "click-glory-sub-entry": {},
+    "wait-glory-entered": {},
+    "click-glory-reward-entry": {},
+    "wait-glory-reward-popup": {},
+    "click-glory-reward-popup-like-btn-copy": {},
+    "wait-return-glory-reward-popup-copy": {},
+    "click-glory-reward-popup-close-btn-copy": {},
+    "wait-draw-succ-popup-copy-copy": {},
+    "click-draw-succ-popup-ensure-btn-copy-copy": {},
+    "sleep-2-copy": {},
+    "click-peak-sub-entry": {},
+    "wait-peak-entered": {},
+    "click-peak-reward-entry": {},
+    "wait-peak-reward-popup-copy": {},
+    "click-peak-reward-popup-like-btn-copy-copy": {},
+    "wait-return-peak-reward-popup-copy-copy": {},
+    "click-peak-reward-popup-close-btn-copy-copy": {},
+    "if-god-bat-reward-popup-like-btn": {
+      "structureCollapsed": false
+    },
+    "if-big-reward-draw-btn": {
+      "structureCollapsed": false
+    },
+    "click-big-reward-draw-btn": {},
+    "if-glory-reward-popup-like-btn": {
+      "structureCollapsed": false
+    },
+    "if-big-reward-draw-btn-copy": {
+      "structureCollapsed": false
+    },
+    "click-big-reward-draw-btn-copy": {},
+    "if-peak-reward-popup-like-btn": {
+      "structureCollapsed": false
+    },
+    "if-big-reward-draw-btn-copy-2": {
+      "structureCollapsed": false
+    },
+    "click-big-reward-draw-btn-copy-2": {},
+    "sleep-4-copy": {},
+    "sleep-4-copy-2": {}
+  }
+}

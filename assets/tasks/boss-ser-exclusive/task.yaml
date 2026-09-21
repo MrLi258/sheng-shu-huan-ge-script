@@ -1,0 +1,335 @@
+schema_version: 2
+id: boss-ser-exclusive
+name: 魔王-专属魔王
+screen:
+  width: 720
+  height: 1280
+completion_metric: {variable: cal_times_ocr_cal_remain_text, label: 剩余次数, cast: integer, operator: lte}
+variables:
+  could_purchase_times_raw:
+    type: string
+    default: ''
+  could_purchase_times_confidence:
+    type: float
+    default: 0.0
+  could_purchase_times_accepted:
+    type: boolean
+    default: false
+  could_purchase_times_matched:
+    type: boolean
+    default: false
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  cal_times_ocr_raw:
+    type: string
+    default: ''
+  cal_times_ocr_confidence:
+    type: float
+    default: 0.0
+  cal_times_ocr_accepted:
+    type: boolean
+    default: false
+  cal_times_ocr_matched:
+    type: boolean
+    default: false
+  cal_times_ocr_cal_remain_text:
+    type: string
+    static: true
+    default: '3'
+  cal_times_ocr_cal_total_text:
+    type: string
+    default: '0'
+  if_purchase_times:
+    type: boolean
+    default: true
+templates:
+  boss-ser-selected:
+    file: states/boss-ser-selected.png
+    threshold: 0.86
+    region:
+      x: 138
+      y: 1041
+      width: 435
+      height: 113
+  boss-entry:
+    file: actions/boss-entry.png
+    threshold: 0.94
+    region:
+      x: 623
+      y: 580
+      width: 97
+      height: 41
+  boss-ser-btn:
+    file: actions/boss-ser-btn.png
+    threshold: 0.86
+    region:
+      x: 18
+      y: 1200
+      width: 102
+      height: 69
+  boss-ser-exclusive-btn:
+    file: actions/boss-ser-exclusive-btn.png
+    threshold: 0.86
+    region:
+      x: 146
+      y: 1051
+      width: 195
+      height: 101
+  boss-ser-exclusive-selected:
+    file: states/boss-ser-exclusive-selected.png
+    threshold: 0.86
+    region:
+      x: 11
+      y: 4
+      width: 165
+      height: 49
+  boss-enterd:
+    file: states/boss-enterd.png
+    threshold: 0.97
+    region:
+      x: 457
+      y: 1181
+      width: 111
+      height: 98
+  purchase-btn:
+    file: actions/purchase-btn.png
+    threshold: 0.86
+    region:
+      x: 451
+      y: 879
+      width: 34
+      height: 36
+  purchase-times-btn:
+    file: actions/purchase-times-btn.png
+    threshold: 0.86
+    region:
+      x: 398
+      y: 708
+      width: 180
+      height: 45
+  purchase-times-popup-close-btn:
+    file: actions/purchase-times-popup-close-btn.png
+    threshold: 0.86
+    region:
+      x: 609
+      y: 344
+      width: 57
+      height: 50
+  exclusive-gointo-btn:
+    file: actions/exclusive-gointo-btn.png
+    threshold: 0.86
+    region:
+      x: 251
+      y: 941
+      width: 220
+      height: 51
+  home:
+    file: states/home.png
+    threshold: 0.94
+    region:
+      x: 10
+      y: 1045
+      width: 115
+      height: 30
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: boss-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-boss-enterd
+      type: wait-until
+      condition: matches("boss-enterd")
+    - id: click-ser
+      type: click
+      target:
+        ocr: ser-boss-btn-ocr
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-ser-selected
+      type: wait-until
+      condition: matches("boss-ser-selected")
+    - id: click-exclusive
+      type: click
+      target:
+        template: boss-ser-exclusive-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-exclusive
+      type: wait-until
+      condition: matches("boss-ser-exclusive-selected")
+    - id: if-purchase-times
+      type: if
+      condition: could_purchase_times_matched
+      then:
+      - id: time-purchase
+        type: call-workflow
+        workflow: time-purchase
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: ocr
+      type: ocr
+      output: cal_times_ocr_raw
+      confidence_output: cal_times_ocr_confidence
+      accepted_output: cal_times_ocr_accepted
+      region:
+        x: 219
+        y: 874
+        width: 210
+        height: 43
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: regex-3
+      type: regex
+      input: cal_times_ocr_raw
+      pattern: 魔王次数[：:]\s*(?P<cal_remain>\d+)/(?P<cal_total>\d+)
+      matched_output: cal_times_ocr_matched
+      groups:
+        cal_remain:
+          output: cal_times_ocr_cal_remain_text
+          default: '0'
+        cal_total:
+          output: cal_times_ocr_cal_total_text
+          default: '0'
+    - id: if-cal-gt-0
+      type: if
+      condition: int(cal_times_ocr_cal_remain_text) > 0
+      then:
+      - id: click-exclusive-gointo-btn
+        type: click
+        target:
+          template: exclusive-gointo-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-return-home
+        type: wait-until
+        condition: matches("home")
+        timeout_seconds: 60
+        poll_interval_seconds: 2
+      else: []
+    - id: sleep
+      type: sleep
+      seconds: 2
+  time-purchase:
+    steps:
+    - id: click-purchase-btn
+      type: click
+      target:
+        template: purchase-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: purchase-times-ocr
+      type: ocr
+      output: pur_times_ocr_raw
+      confidence_output: pur_times_ocr_confidence
+      accepted_output: pur_times_ocr_accepted
+      region:
+        x: 272
+        y: 588
+        width: 193
+        height: 39
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: regex-2
+      type: regex
+      input: pur_times_ocr_raw
+      pattern: 每日可购买\s*(?P<pur_remain>\d+)/(?P<pur_total>\d+)次
+      matched_output: pur_times_ocr_matched
+      groups:
+        pur_remain:
+          output: pur_times_ocr_pur_remain_text
+          default: '0'
+        pur_total:
+          output: pur_times_ocr_pur_total_text
+          default: '0'
+    - id: while
+      type: while
+      max_iterations: 10
+      max_duration_seconds: 120
+      body:
+      - id: click-purchase-times-btn
+        type: click
+        target:
+          template: purchase-times-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: set-purchase-remain-times
+        type: set
+        variable: pur_times_ocr_pur_remain_text
+        value: string(int(pur_times_ocr_pur_remain_text) - 1)
+      condition: int(pur_times_ocr_pur_remain_text) > 0
+    - id: wait-popup-close-btn
+      type: wait-until
+      condition: matches("purchase-times-popup-close-btn")
+    - id: click-popup-close-btn
+      type: click
+      target:
+        template: purchase-times-popup-close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-return-exclusive
+      type: wait-until
+      condition: matches("boss-ser-exclusive-selected")
+    interface:
+      inputs: {}
+      locals:
+        pur_times_ocr_raw:
+          type: string
+          default: ''
+        pur_times_ocr_confidence:
+          type: float
+          default: 0
+        pur_times_ocr_accepted:
+          type: boolean
+          default: false
+        pur_times_ocr_matched:
+          type: boolean
+          default: false
+        pur_times_ocr_pur_remain_text:
+          type: string
+          default: '0'
+        pur_times_ocr_pur_total_text:
+          type: string
+          default: '0'
+      outputs: {}
+forbidden_regions: []
+user_parameters:
+  if_purchase_times:
+    variable: if_purchase_times
+    label: if_purchase_times
+    default: true
+    required: true
+    choices:
+    - true
+    - false
+

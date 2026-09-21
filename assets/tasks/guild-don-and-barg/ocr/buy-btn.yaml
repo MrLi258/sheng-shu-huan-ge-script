@@ -1,0 +1,56 @@
+schema_version: 2
+id: buy-btn
+name: buy-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  buy_btn_raw:
+    type: string
+    default: ''
+  buy_btn_confidence:
+    type: float
+    default: 0.0
+  buy_btn_accepted:
+    type: boolean
+    default: false
+  buy_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-buy-btn
+      type: ocr
+      region:
+        x: 289
+        y: 1082
+        width: 144
+        height: 43
+      output: buy_btn_raw
+      confidence_output: buy_btn_confidence
+      accepted_output: buy_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-buy-btn
+      type: regex
+      input: buy_btn_raw
+      pattern: (\s*我\s*要\s*购\s*买\s*)
+      matched_output: buy_btn_matched
+      groups: {}
+capture_sample:
+  text: 我要购买
+  confidence: 0.99997
+  matched: true
+  groups: {}

@@ -1,0 +1,56 @@
+schema_version: 2
+id: dungeon-team-adv-entry
+name: dungeon-team-adv-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  dungeon_team_adv_entry_raw:
+    type: string
+    default: ''
+  dungeon_team_adv_entry_confidence:
+    type: float
+    default: 0.0
+  dungeon_team_adv_entry_accepted:
+    type: boolean
+    default: false
+  dungeon_team_adv_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-dungeon-team-adv-entry
+      type: ocr
+      region:
+        x: 374
+        y: 1116
+        width: 121
+        height: 33
+      output: dungeon_team_adv_entry_raw
+      confidence_output: dungeon_team_adv_entry_confidence
+      accepted_output: dungeon_team_adv_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-dungeon-team-adv-entry
+      type: regex
+      input: dungeon_team_adv_entry_raw
+      pattern: (\s*组\s*队\s*副\s*本\s*)
+      matched_output: dungeon_team_adv_entry_matched
+      groups: {}
+capture_sample:
+  text: 组队副本
+  confidence: 0.99974
+  matched: true
+  groups: {}

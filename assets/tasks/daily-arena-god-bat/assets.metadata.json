@@ -1,0 +1,54 @@
+{
+  "states/daily-entry.png": {
+    "kind": "task-template",
+    "name": "daily-entry"
+  },
+  "states/god-bat-entered.png": {
+    "kind": "task-template",
+    "name": "god-bat-entered"
+  },
+  "states/glory-entered.png": {
+    "kind": "task-template",
+    "name": "glory-entered"
+  },
+  "states/peak-entered.png": {
+    "kind": "task-template",
+    "name": "peak-entered"
+  },
+  "actions/god-bat-reward-entry.png": {
+    "kind": "task-template",
+    "name": "god-bat-reward-entry"
+  },
+  "states/god-bat-reward-popup.png": {
+    "kind": "task-template",
+    "name": "god-bat-reward-popup"
+  },
+  "actions/god-bat-reward-popup-like-btn.png": {
+    "kind": "task-template",
+    "name": "god-bat-reward-popup-like-btn"
+  },
+  "states/draw-succ-popup.png": {
+    "kind": "task-template",
+    "name": "draw-succ-popup"
+  },
+  "actions/draw-succ-popup-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "draw-succ-popup-ensure-btn"
+  },
+  "actions/god-bat-reward-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "god-bat-reward-popup-close-btn"
+  },
+  "actions/glory-reward-entry.png": {
+    "kind": "task-template",
+    "name": "glory-reward-entry"
+  },
+  "actions/peak-reward-entry.png": {
+    "kind": "task-template",
+    "name": "peak-reward-entry"
+  },
+  "actions/big-reward-draw-btn.png": {
+    "kind": "task-template",
+    "name": "big-reward-draw-btn"
+  }
+}

@@ -1,0 +1,36 @@
+schema_version: 1
+id: daily-signin
+name: 每日签到-累计在线签到
+screen: {width: 720, height: 1280}
+already_done_pages: [welfare-page]
+forbidden_regions:
+  # 示例：必须按实际画面补充付费、钻石和不可逆区域。
+  - {x: 540, y: 0, width: 180, height: 205}
+pages:
+  home:
+    anchors: [{file: pages/home_navigation.png, threshold: 0.88}]
+  welfare-page:
+    anchors: [{file: pages/welfare_navigation.png, threshold: 0.88}]
+  total-online-inner-page:
+    anchors: [{file: pages/total-online-inner-page.png, threshold: 0.88}]
+  total-online-draw-success:
+    anchors: [{file: pages/total-online-draw-success.png, threshold: 0.88}]
+actions:
+  enter-welfare:
+    type: click
+    target: {file: actions/welfare_entry.png, threshold: 0.88}
+  enter-total-online:
+    type: click
+    target: {file: actions/total_online.png, threshold: 0.88}
+  total-online-draw:
+    type: click
+    target: {file: actions/total-online-draw.png, threshold: 0.88}
+  return-home:
+    type: click
+    target: {file: actions/return-hone.png, threshold: 0.88}
+steps:
+  - {id: enter-welfare, type: action, pre_page: home, action: enter-welfare, post_page: welfare-page, max_retries: 2}
+  - {id: enter-total-online, type: action, pre_page: welfare-page, action: enter-total-online, post_page: total-online-inner-page, max_retries: 2}
+  - {id: total-online-draw, type: action, pre_page: total-online-inner-page, action: total-online-draw, post_page: total-online-draw-success, max_retries: 2}
+  - {id: return-home, type: action, pre_page: total-online-draw-success, action: return-home, post_page: home, max_retries: 2}
+

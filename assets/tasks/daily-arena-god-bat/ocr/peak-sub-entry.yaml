@@ -1,0 +1,56 @@
+schema_version: 2
+id: peak-sub-entry
+name: peak-sub-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  peak_sub_entry_raw:
+    type: string
+    default: ''
+  peak_sub_entry_confidence:
+    type: float
+    default: 0.0
+  peak_sub_entry_accepted:
+    type: boolean
+    default: false
+  peak_sub_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-peak-sub-entry
+      type: ocr
+      region:
+        x: 516
+        y: 1107
+        width: 113
+        height: 40
+      output: peak_sub_entry_raw
+      confidence_output: peak_sub_entry_confidence
+      accepted_output: peak_sub_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-peak-sub-entry
+      type: regex
+      input: peak_sub_entry_raw
+      pattern: (\s*巅\s*峰\s*擂\s*台\s*)
+      matched_output: peak_sub_entry_matched
+      groups: {}
+capture_sample:
+  text: 巅峰擂台
+  confidence: 0.99848
+  matched: true
+  groups: {}

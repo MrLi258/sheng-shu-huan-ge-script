@@ -1,0 +1,86 @@
+{
+  "actions/sanctuary-entry.png": {
+    "kind": "task-template",
+    "name": "sanctuary-entry"
+  },
+  "states/mature-logo.png": {
+    "kind": "task-template",
+    "name": "成熟标识"
+  },
+  "actions/draw-fertilizer.png": {
+    "kind": "task-template",
+    "name": "draw-fertilizer"
+  },
+  "states/sanc-entered.png": {
+    "kind": "task-template",
+    "name": "sanc-entered"
+  },
+  "actions/draw-result-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "draw-result-ensure-btn"
+  },
+  "states/pick-ing.png": {
+    "kind": "task-template",
+    "name": "pick-ing"
+  },
+  "actions/continue-plant.png": {
+    "kind": "task-template",
+    "name": "继续种植按钮"
+  },
+  "states/pick-succ-popup.png": {
+    "kind": "task-template",
+    "name": "收获成功弹窗"
+  },
+  "actions/seed-1.png": {
+    "kind": "task-template",
+    "name": "种子1"
+  },
+  "actions/seed-2.png": {
+    "kind": "task-template",
+    "name": "种子2"
+  },
+  "actions/seed-3.png": {
+    "kind": "task-template",
+    "name": "种子3"
+  },
+  "actions/seed-4.png": {
+    "kind": "task-template",
+    "name": "种子4"
+  },
+  "actions/seed-5.png": {
+    "kind": "task-template",
+    "name": "种子5"
+  },
+  "actions/seed-6.png": {
+    "kind": "task-template",
+    "name": "种子6"
+  },
+  "actions/seed-7.png": {
+    "kind": "task-template",
+    "name": "种子7"
+  },
+  "actions/seed-purchase-ensure-btn.png": {
+    "kind": "task-template",
+    "name": "确认购买按钮"
+  },
+  "actions/seed-purchase-popup.png": {
+    "kind": "task-template",
+    "name": "确认购买弹窗"
+  },
+  "states/seed-choose-popup.png": {
+    "kind": "task-template",
+    "name": "种子选择弹窗"
+  },
+  "actions/seed-choose-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "种子选择弹窗关闭按钮"
+  },
+  "actions/sow-logo.png": {
+    "kind": "task-template",
+    "name": "sow-logo"
+  },
+  "actions/seed-choose-popup-sow-all-btn.png": {
+    "kind": "task-template",
+    "name": "选择种子界面一键种植按钮"
+  }
+}

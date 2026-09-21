@@ -1,0 +1,56 @@
+schema_version: 2
+id: begin-to-dig
+name: begin-to-dig OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  begin_to_dig_raw:
+    type: string
+    default: ''
+  begin_to_dig_confidence:
+    type: float
+    default: 0.0
+  begin_to_dig_accepted:
+    type: boolean
+    default: false
+  begin_to_dig_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-begin-to-dig
+      type: ocr
+      region:
+        x: 149
+        y: 871
+        width: 118
+        height: 34
+      output: begin_to_dig_raw
+      confidence_output: begin_to_dig_confidence
+      accepted_output: begin_to_dig_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-begin-to-dig
+      type: regex
+      input: begin_to_dig_raw
+      pattern: (神\s*秘\s*人)
+      matched_output: begin_to_dig_matched
+      groups: {}
+capture_sample:
+  text: 【毎日】魔宫寻宝
+  confidence: 0.93704
+  matched: true
+  groups: {}

@@ -1,0 +1,26 @@
+schema_version: 2
+id: if-smelt-dragon-furnace
+name: 是否熔炼龙炉
+anchors:
+- file: anchors/dragon-smelt.png
+  threshold: 0.97
+  region:
+    x: 118
+    y: 538
+    width: 493
+    height: 35
+- file: anchors/smelt-anchor2.png
+  threshold: 0.97
+  region:
+    x: 140
+    y: 552
+    width: 431
+    height: 37
+anchor_mode: any
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

@@ -1,0 +1,56 @@
+schema_version: 2
+id: draw-fortune-succ
+name: draw-fortune-succ OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  draw_fortune_succ_raw:
+    type: string
+    default: ''
+  draw_fortune_succ_confidence:
+    type: float
+    default: 0.0
+  draw_fortune_succ_accepted:
+    type: boolean
+    default: false
+  draw_fortune_succ_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-draw-fortune-succ
+      type: ocr
+      region:
+        x: 294
+        y: 331
+        width: 128
+        height: 39
+      output: draw_fortune_succ_raw
+      confidence_output: draw_fortune_succ_confidence
+      accepted_output: draw_fortune_succ_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-draw-fortune-succ
+      type: regex
+      input: draw_fortune_succ_raw
+      pattern: (运势详情)
+      matched_output: draw_fortune_succ_matched
+      groups: {}
+capture_sample:
+  text: 运势详情
+  confidence: 0.99978
+  matched: true
+  groups: {}

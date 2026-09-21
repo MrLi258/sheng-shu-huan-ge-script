@@ -1,0 +1,281 @@
+schema_version: 2
+id: daily-pet
+name: 日常-宠物本
+screen:
+  width: 720
+  height: 1280
+completion_metric: {variable: go_times_ocr_go_remain_text, label: 剩余次数, cast: integer, operator: lte}
+variables:
+  if_purchase_go_times:
+    type: boolean
+    default: true
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  go_times_ocr_raw:
+    type: string
+    default: ''
+  go_times_ocr_confidence:
+    type: float
+    default: 0.0
+  go_times_ocr_accepted:
+    type: boolean
+    default: false
+  go_times_ocr_matched:
+    type: boolean
+    default: false
+  go_times_ocr_go_remain_text:
+    type: string
+    default: '1'
+    static: true
+  go_times_ocr_go_total_text:
+    type: string
+    default: '0'
+templates:
+  daily-entry:
+    file: actions/daily-entry.png
+    threshold: 0.97
+    region:
+      x: 640
+      y: 506
+      width: 75
+      height: 52
+  daily-entered:
+    file: states/daily-entered.png
+    threshold: 0.97
+    region:
+      x: 444
+      y: 1181
+      width: 115
+      height: 89
+  daily-dung:
+    file: actions/daily-dung.png
+    threshold: 0.8
+    region:
+      x: 135
+      y: 1184
+      width: 87
+      height: 93
+  daily-dun-sel:
+    file: states/daily-dun-sel.png
+    threshold: 0.8
+    region:
+      x: 223
+      y: 1106
+      width: 273
+      height: 52
+  daily-dun-adv:
+    file: actions/daily-dun-adv.png
+    threshold: 0.8
+    region:
+      x: 224
+      y: 1105
+      width: 129
+      height: 59
+  daily-dun-adv-sel:
+    file: states/daily-dun-adv-sel.png
+    threshold: 0.8
+    region:
+      x: 76
+      y: 991
+      width: 576
+      height: 103
+  daily-pet:
+    file: actions/daily-pet.png
+    threshold: 0.8
+    region:
+      x: 538
+      y: 990
+      width: 113
+      height: 100
+  daily-pet-sel:
+    file: states/daily-pet-sel.png
+    threshold: 0.8
+    region:
+      x: 42
+      y: 0
+      width: 151
+      height: 60
+  go-btn:
+    file: actions/go-btn.png
+    threshold: 0.97
+    region:
+      x: 149
+      y: 884
+      width: 113
+      height: 58
+  purchase-entry:
+    file: actions/purchase-entry.png
+    threshold: 0.8
+    region:
+      x: 439
+      y: 818
+      width: 31
+      height: 31
+  home:
+    file: states/home.png
+    threshold: 0.97
+    region:
+      x: 25
+      y: 1047
+      width: 87
+      height: 26
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: daily-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-entered
+      type: wait-until
+      condition: matches("daily-entered")
+    - id: click-daily-dung
+      type: click
+      target:
+        template: daily-dung
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-dun-sel
+      type: wait-until
+      condition: matches("daily-dun-sel")
+    - id: click-daily-dun-adv
+      type: click
+      target:
+        template: daily-dun-adv
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-dun-adv-sel
+      type: wait-until
+      condition: matches("daily-dun-adv-sel")
+    - id: click-daily-pet
+      type: click
+      target:
+        template: daily-pet
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-pet-sel
+      type: wait-until
+      condition: matches("daily-pet-sel")
+    - id: ocr-go-times
+      type: ocr
+      output: go_times_ocr_raw
+      confidence_output: go_times_ocr_confidence
+      accepted_output: go_times_ocr_accepted
+      region:
+        x: 257
+        y: 812
+        width: 174
+        height: 40
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: go_times_ocr_raw
+      pattern: 剩余次数[:：]\s*(?P<go_remain>\d+)/(?P<go_total>\d+)
+      matched_output: go_times_ocr_matched
+      groups:
+        go_remain:
+          output: go_times_ocr_go_remain_text
+          default: '0'
+        go_total:
+          output: go_times_ocr_go_total_text
+          default: '0'
+    - id: if-go-times-ocr-matched
+      type: if
+      condition: go_times_ocr_matched
+      then: []
+      else:
+      - id: click-2
+        type: click
+        target:
+          template: go-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-home-copy
+        type: wait-until
+        condition: matches("home")
+        timeout_seconds: 600
+        poll_interval_seconds: 5
+      - id: return
+        type: return
+        value:
+          status: success
+          outputs: {}
+    - id: if-purcyhase-go-times
+      type: if
+      condition: if_purchase_go_times
+      then:
+      - id: click-purchase-entry
+        type: click
+        target:
+          template: purchase-entry
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: call-go-times-purchase
+        type: call-workflow
+        workflow: purchase-go-times
+        task: daily-activity-exp
+        inputs: {}
+        outputs: {}
+      else: []
+    - id: if-go-times-gt0
+      type: if
+      condition: int(go_times_ocr_go_remain_text) > 0
+      then:
+      - id: click-go-btn
+        type: click
+        target:
+          template: go-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep
+        type: sleep
+        seconds: 2
+      - id: wait-home
+        type: wait-until
+        condition: matches("home")
+        timeout_seconds: 600
+        poll_interval_seconds: 5
+      else: []
+    - id: sleep-2
+      type: sleep
+      seconds: 1
+user_parameters:
+  if_purchase_go_times:
+    variable: if_purchase_go_times
+    label: if_purchase_go_times
+    default: true
+    required: true
+    choices:
+    - true
+    - false
+

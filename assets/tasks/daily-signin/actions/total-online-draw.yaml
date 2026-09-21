@@ -1,0 +1,15 @@
+name: total-online-draw
+file: total-online-draw.png
+state: welfare-page
+region:
+- 0.5680555555555555
+- 0.24765625
+- 1.0
+- 0.41484375
+threshold: 0.86
+click_offset:
+- 0
+- 0
+role: action-target
+page_id: welfare-page
+

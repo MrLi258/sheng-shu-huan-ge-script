@@ -1,0 +1,56 @@
+schema_version: 2
+id: star-core-full-anchor
+name: star-core-full-anchor OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  star_core_full_anchor_raw:
+    type: string
+    default: ''
+  star_core_full_anchor_confidence:
+    type: float
+    default: 0.0
+  star_core_full_anchor_accepted:
+    type: boolean
+    default: false
+  star_core_full_anchor_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-star-core-full-anchor
+      type: ocr
+      region:
+        x: 182
+        y: 544
+        width: 364
+        height: 49
+      output: star_core_full_anchor_raw
+      confidence_output: star_core_full_anchor_confidence
+      accepted_output: star_core_full_anchor_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-star-core-full-anchor
+      type: regex
+      input: star_core_full_anchor_raw
+      pattern: (星\s*核\s*背\s*包\s*已\s*满)
+      matched_output: star_core_full_anchor_matched
+      groups: {}
+capture_sample:
+  text: 您的星核背包已满， 请及时清理
+  confidence: 0.99967
+  matched: true
+  groups: {}

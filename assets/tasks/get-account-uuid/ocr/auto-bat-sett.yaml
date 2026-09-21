@@ -1,0 +1,57 @@
+schema_version: 2
+id: auto-bat-sett
+name: auto-bat-sett OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  auto_bat_sett_raw:
+    type: string
+    default: ''
+  auto_bat_sett_confidence:
+    type: float
+    default: 0.0
+  auto_bat_sett_accepted:
+    type: boolean
+    default: false
+  auto_bat_sett_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-auto-bat-sett
+      type: ocr
+      region:
+        x: 205
+        y: 1113
+        width: 110
+        height: 39
+      output: auto_bat_sett_raw
+      confidence_output: auto_bat_sett_confidence
+      accepted_output: auto_bat_sett_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-auto-bat-sett
+      type: regex
+      input: auto_bat_sett_raw
+      pattern: (挂机设置)
+      matched_output: auto_bat_sett_matched
+      groups: {}
+capture_sample:
+  text: 挂机设置
+  confidence: 0.99857
+  matched: true
+  groups: {}
+

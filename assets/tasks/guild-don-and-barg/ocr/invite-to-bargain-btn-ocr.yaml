@@ -1,0 +1,57 @@
+schema_version: 2
+id: invite-to-bargain-btn-ocr
+name: invite-to-bargain-btn-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  invite_to_bargain_btn_ocr_raw:
+    type: string
+    default: ''
+  invite_to_bargain_btn_ocr_confidence:
+    type: float
+    default: 0.0
+  invite_to_bargain_btn_ocr_accepted:
+    type: boolean
+    default: false
+  invite_to_bargain_btn_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-invite-to-bargain-btn-ocr
+      type: ocr
+      region:
+        x: 549
+        y: 1074
+        width: 69
+        height: 76
+      output: invite_to_bargain_btn_ocr_raw
+      confidence_output: invite_to_bargain_btn_ocr_confidence
+      accepted_output: invite_to_bargain_btn_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-invite-to-bargain-btn-ocr
+      type: regex
+      input: invite_to_bargain_btn_ocr_raw
+      pattern: (\s*邀\s*请\s*助\s*力\s*)
+      matched_output: invite_to_bargain_btn_ocr_matched
+      groups: {}
+capture_sample:
+  text: 邀请 助力
+  confidence: 0.9993
+  matched: true
+  groups: {}
+

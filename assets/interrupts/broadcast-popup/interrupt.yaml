@@ -1,0 +1,19 @@
+schema_version: 2
+id: broadcast-popup
+name: 播报弹窗
+anchors:
+- file: anchors/broadcast-close-btn.png
+  threshold: 0.97
+  region:
+    x: 547
+    y: 173
+    width: 16
+    height: 17
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

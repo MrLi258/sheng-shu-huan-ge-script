@@ -1,0 +1,10 @@
+{
+  "source_revision": "sha256:5c65d8b6cc61895af5e0414fafa23f1297b5e64cd50eaab96eb4afb460f7df7f",
+  "schema_version": 1,
+  "task_id": "equipment-inventory-full-notice",
+  "nodes": {
+    "ocr-deal-over-flag": {
+      "ocr_recipe": "deal-over-flag"
+    }
+  }
+}

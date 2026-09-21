@@ -1,0 +1,56 @@
+schema_version: 2
+id: deal-over-flag
+name: deal-over-flag OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  deal_over_flag_raw:
+    type: string
+    default: ''
+  deal_over_flag_confidence:
+    type: float
+    default: 0.0
+  deal_over_flag_accepted:
+    type: boolean
+    default: false
+  deal_over_flag_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-deal-over-flag
+      type: ocr
+      region:
+        x: 256
+        y: 630
+        width: 207
+        height: 39
+      output: deal_over_flag_raw
+      confidence_output: deal_over_flag_confidence
+      accepted_output: deal_over_flag_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-deal-over-flag
+      type: regex
+      input: deal_over_flag_raw
+      pattern: (暂无符合条件装备)
+      matched_output: deal_over_flag_matched
+      groups: {}
+capture_sample:
+  text: 暂无符合条件装备
+  confidence: 0.99979
+  matched: true
+  groups: {}

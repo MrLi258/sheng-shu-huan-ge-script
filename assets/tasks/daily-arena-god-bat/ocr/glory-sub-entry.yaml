@@ -1,0 +1,56 @@
+schema_version: 2
+id: glory-sub-entry
+name: glory-sub-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  glory_sub_entry_raw:
+    type: string
+    default: ''
+  glory_sub_entry_confidence:
+    type: float
+    default: 0.0
+  glory_sub_entry_accepted:
+    type: boolean
+    default: false
+  glory_sub_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-glory-sub-entry
+      type: ocr
+      region:
+        x: 374
+        y: 1104
+        width: 112
+        height: 46
+      output: glory_sub_entry_raw
+      confidence_output: glory_sub_entry_confidence
+      accepted_output: glory_sub_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-glory-sub-entry
+      type: regex
+      input: glory_sub_entry_raw
+      pattern: (\s*荣\s*耀\s*之\s*巅\s*)
+      matched_output: glory_sub_entry_matched
+      groups: {}
+capture_sample:
+  text: 荣耀之巅
+  confidence: 0.99744
+  matched: true
+  groups: {}

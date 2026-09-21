@@ -1,0 +1,56 @@
+schema_version: 2
+id: wish-entry
+name: wish-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  wish_entry_raw:
+    type: string
+    default: ''
+  wish_entry_confidence:
+    type: float
+    default: 0.0
+  wish_entry_accepted:
+    type: boolean
+    default: false
+  wish_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-wish-entry
+      type: ocr
+      region:
+        x: 257
+        y: 1108
+        width: 69
+        height: 43
+      output: wish_entry_raw
+      confidence_output: wish_entry_confidence
+      accepted_output: wish_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-wish-entry
+      type: regex
+      input: wish_entry_raw
+      pattern: (\s*祈\s*愿\s*)
+      matched_output: wish_entry_matched
+      groups: {}
+capture_sample:
+  text: 祈愿
+  confidence: 0.99978
+  matched: true
+  groups: {}

@@ -1,0 +1,11 @@
+schema_version: 2
+id: attend-wedding-notice-popup
+name: 参加婚礼提示处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates: {}
+workflows:
+  main:
+    steps: []

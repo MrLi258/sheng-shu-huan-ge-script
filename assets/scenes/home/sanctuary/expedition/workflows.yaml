@@ -1,0 +1,42 @@
+schema_version: 2
+id: scene-home-sanctuary-expedition-routes
+name: 主页-圣域-远征
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  home-sanc-expde:
+    file: anchors/home-sanc-expde.png
+    threshold: 0.96
+    region:
+      x: 46
+      y: 9
+      width: 105
+      height: 40
+  return-btn:
+    file: actions/return-btn.png
+    threshold: 0.86
+    region:
+      x: 594
+      y: 1163
+      width: 108
+      height: 116
+workflows:
+  main:
+    steps: []
+  return-from-exped:
+    steps:
+    - id: click-return-btn
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 60
+        interval_seconds: 1
+    - id: wait-until
+      type: wait-until
+      condition: scene_is("scene.home.sanctuary")
+    interface:
+      locals: {}
+

@@ -25,5 +25,16 @@
     "kind": "popup-template",
     "name": "点击空白区域关闭",
     "threshold": 0.86
+  },
+  "actions/ls-rp-close-btn.png": {
+    "kind": "popup-template",
+    "name": "彩星红包关闭按钮",
+    "threshold": 0.97,
+    "region": {
+      "x": 555,
+      "y": 249,
+      "width": 42,
+      "height": 46
+    }
   }
 }

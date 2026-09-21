@@ -1,0 +1,59 @@
+schema_version: 2
+id: fate-goddess-entry
+name: fate-goddess-entry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  fate_goddess_entry_raw:
+    type: string
+    default: ''
+  fate_goddess_entry_confidence:
+    type: float
+    default: 0.0
+  fate_goddess_entry_accepted:
+    type: boolean
+    default: false
+  fate_goddess_entry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-fate-goddess-entry
+      type: ocr
+      region:
+        x: 135
+        y: 1241
+        width: 107
+        height: 32
+      output: fate_goddess_entry_raw
+      confidence_output: fate_goddess_entry_confidence
+      accepted_output: fate_goddess_entry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 228
+          g: 228
+          b: 214
+          tolerance: 24
+          tolerance_r: 19
+          tolerance_g: 34
+          tolerance_b: 23
+    - id: extract-fate-goddess-entry
+      type: regex
+      input: fate_goddess_entry_raw
+      pattern: (\s*女\s*神\s*)
+      matched_output: fate_goddess_entry_matched
+      groups: {}
+capture_sample:
+  text: 占下女神
+  confidence: 0.89714
+  matched: true
+  groups: {}

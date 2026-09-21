@@ -1,0 +1,59 @@
+schema_version: 2
+id: scene-home-inscene-routes
+name: 主页-副本内部
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  scene-out-btn:
+    file: actions/scene-out-btn.png
+    threshold: 0.93
+    region:
+      x: 655
+      y: 328
+      width: 36
+      height: 40
+  out-ensure-btn:
+    file: actions/out-ensure-btn.png
+    threshold: 0.96
+    region:
+      x: 433
+      y: 686
+      width: 119
+      height: 45
+  out-popup:
+    file: states/out-popup.png
+    threshold: 0.97
+    region:
+      x: 272
+      y: 429
+      width: 174
+      height: 31
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: scene-out-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 3
+        success_condition: not matches("scene-out-btn")
+    - id: wait-until
+      type: wait-until
+      condition: matches("out-popup")
+    - id: click-2
+      type: click
+      target:
+        template: out-ensure-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 3
+        success_condition: not matches("out-ensure-btn")
+    - id: wait-until-2
+      type: wait-until
+      condition: scene_is("scene.home")
+      timeout_seconds: 20
+

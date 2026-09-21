@@ -1,0 +1,56 @@
+schema_version: 2
+id: if-had-drawd-fortune-already
+name: if-had-drawd-fortune-already OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  if_had_drawd_fortune_already_raw:
+    type: string
+    default: ''
+  if_had_drawd_fortune_already_confidence:
+    type: float
+    default: 0.0
+  if_had_drawd_fortune_already_accepted:
+    type: boolean
+    default: false
+  if_had_drawd_fortune_already_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-if-had-drawd-fortune-already
+      type: ocr
+      region:
+        x: 290
+        y: 271
+        width: 135
+        height: 42
+      output: if_had_drawd_fortune_already_raw
+      confidence_output: if_had_drawd_fortune_already_confidence
+      accepted_output: if_had_drawd_fortune_already_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-if-had-drawd-fortune-already
+      type: regex
+      input: if_had_drawd_fortune_already_raw
+      pattern: (运势详情)
+      matched_output: if_had_drawd_fortune_already_matched
+      groups: {}
+capture_sample:
+  text: 运势详情
+  confidence: 0.99956
+  matched: true
+  groups: {}

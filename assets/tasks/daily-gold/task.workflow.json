@@ -1,0 +1,11 @@
+{
+  "source_revision": "sha256:0efbf5e5ff193779197988766531ef0e695b8ffa14dd1ac3a49ee951f91c883f",
+  "nodes": {
+    "ocr-go-times": {
+      "ocr_recipe": "go-times-ocr"
+    },
+    "wait-home-copy": {}
+  },
+  "schema_version": 1,
+  "task_id": "daily-gold"
+}

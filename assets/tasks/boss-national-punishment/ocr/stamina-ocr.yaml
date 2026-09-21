@@ -1,0 +1,65 @@
+schema_version: 2
+id: stamina-ocr
+name: stamina-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  stamina_ocr_raw:
+    type: string
+    default: ''
+  stamina_ocr_confidence:
+    type: float
+    default: 0.0
+  stamina_ocr_accepted:
+    type: boolean
+    default: false
+  stamina_ocr_matched:
+    type: boolean
+    default: false
+  stamina_ocr_stamina_remain_text:
+    type: string
+    default: '0'
+  stamina_ocr_stamina_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-stamina-ocr
+      type: ocr
+      region:
+        x: 278
+        y: 878
+        width: 163
+        height: 37
+      output: stamina_ocr_raw
+      confidence_output: stamina_ocr_confidence
+      accepted_output: stamina_ocr_accepted
+      minimum_confidence: 0.9
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-stamina-ocr
+      type: regex
+      input: stamina_ocr_raw
+      pattern: 体力[：:]\s*(?P<stamina_remain>\d+)/(?P<stamina_total>\d+)
+      matched_output: stamina_ocr_matched
+      groups:
+        stamina_remain:
+          output: stamina_ocr_stamina_remain_text
+          default: '0'
+        stamina_total:
+          output: stamina_ocr_stamina_total_text
+          default: '0'
+capture_sample:
+  text: 体力： 150/150
+  confidence: 0.99859
+  matched: true
+  groups:
+    stamina_remain: '150'
+    stamina_total: '150'
+

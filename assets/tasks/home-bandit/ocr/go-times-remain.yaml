@@ -1,0 +1,70 @@
+schema_version: 2
+id: go-times-remain
+name: go-times-remain OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  go_times_remain_raw:
+    type: string
+    default: ''
+  go_times_remain_confidence:
+    type: float
+    default: 0.0
+  go_times_remain_accepted:
+    type: boolean
+    default: false
+  go_times_remain_matched:
+    type: boolean
+    default: false
+  go_times_remain_remain_times_text:
+    type: string
+    default: '0'
+  go_times_remain_total_times_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-go-times-remain
+      type: ocr
+      region:
+        x: 240
+        y: 859
+        width: 243
+        height: 42
+      output: go_times_remain_raw
+      confidence_output: go_times_remain_confidence
+      accepted_output: go_times_remain_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-go-times-remain
+      type: regex
+      input: go_times_remain_raw
+      pattern: 击杀奖励上限\s*[：:]\s*(?P<remain_times>\d\s*)/\s*(?P<total_times>\d)\s*
+      matched_output: go_times_remain_matched
+      groups:
+        remain_times:
+          output: go_times_remain_remain_times_text
+          default: '0'
+        total_times:
+          output: go_times_remain_total_times_text
+          default: '0'
+capture_sample:
+  text: 击杀奖励上限： 0/1
+  confidence: 0.99822
+  matched: true
+  groups:
+    remain_times: '0'
+    total_times: '1'

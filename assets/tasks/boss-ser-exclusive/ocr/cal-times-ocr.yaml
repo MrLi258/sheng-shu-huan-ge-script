@@ -1,0 +1,65 @@
+schema_version: 2
+id: cal-times-ocr
+name: cal-times-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  cal_times_ocr_raw:
+    type: string
+    default: ''
+  cal_times_ocr_confidence:
+    type: float
+    default: 0.0
+  cal_times_ocr_accepted:
+    type: boolean
+    default: false
+  cal_times_ocr_matched:
+    type: boolean
+    default: false
+  cal_times_ocr_cal_remain_text:
+    type: string
+    default: '0'
+  cal_times_ocr_cal_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-cal-times-ocr
+      type: ocr
+      region:
+        x: 219
+        y: 874
+        width: 210
+        height: 43
+      output: cal_times_ocr_raw
+      confidence_output: cal_times_ocr_confidence
+      accepted_output: cal_times_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-cal-times-ocr
+      type: regex
+      input: cal_times_ocr_raw
+      pattern: 魔王次数[：:]\s*(?P<cal_remain>\d+)/(?P<cal_total>\d+)
+      matched_output: cal_times_ocr_matched
+      groups:
+        cal_remain:
+          output: cal_times_ocr_cal_remain_text
+          default: '0'
+        cal_total:
+          output: cal_times_ocr_cal_total_text
+          default: '0'
+capture_sample:
+  text: 魔王次数： 2/2
+  confidence: 0.91439
+  matched: true
+  groups:
+    cal_remain: '2'
+    cal_total: '2'
+

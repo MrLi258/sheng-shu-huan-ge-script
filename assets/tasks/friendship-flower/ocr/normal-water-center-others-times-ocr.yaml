@@ -1,0 +1,70 @@
+schema_version: 2
+id: normal-water-center-others-times-ocr
+name: normal-water-center-others-times-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  normal_water_center_others_times_ocr_raw:
+    type: string
+    default: ''
+  normal_water_center_others_times_ocr_confidence:
+    type: float
+    default: 0.0
+  normal_water_center_others_times_ocr_accepted:
+    type: boolean
+    default: false
+  normal_water_center_others_times_ocr_matched:
+    type: boolean
+    default: false
+  normal_water_center_others_times_ocr_normal_water_center_others_remain_text:
+    type: string
+    default: '0'
+  normal_water_center_others_times_ocr_normal_water_center_others_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-normal-water-center-others-times-ocr
+      type: ocr
+      region:
+        x: 217
+        y: 650
+        width: 35
+        height: 21
+      output: normal_water_center_others_times_ocr_raw
+      confidence_output: normal_water_center_others_times_ocr_confidence
+      accepted_output: normal_water_center_others_times_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-normal-water-center-others-times-ocr
+      type: regex
+      input: normal_water_center_others_times_ocr_raw
+      pattern: \s*(?P<normal_water_center_others_remain>\d)\s*/\s*(?P<normal_water_center_others_total>\d)
+      matched_output: normal_water_center_others_times_ocr_matched
+      groups:
+        normal_water_center_others_remain:
+          output: normal_water_center_others_times_ocr_normal_water_center_others_remain_text
+          default: '0'
+        normal_water_center_others_total:
+          output: normal_water_center_others_times_ocr_normal_water_center_others_total_text
+          default: '0'
+capture_sample:
+  text: 3/3
+  confidence: 0.9994
+  matched: true
+  groups:
+    normal_water_center_others_remain: '3'
+    normal_water_center_others_total: '3'

@@ -1,0 +1,42 @@
+schema_version: 2
+id: scene-home-sanctuary-routes
+name: 主页-圣域
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  home-sanc:
+    file: anchors/home-sanc.png
+    threshold: 0.97
+    region:
+      x: 14
+      y: 7
+      width: 116
+      height: 42
+  return-btn:
+    file: actions/return-btn.png
+    threshold: 0.79
+    region:
+      x: 626
+      y: 1135
+      width: 70
+      height: 91
+workflows:
+  main:
+    steps: []
+  return-from-sanc:
+    steps:
+    - id: return-from-sanc
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 60
+        interval_seconds: 1
+    - id: wait-until
+      type: wait-until
+      condition: scene_is("scene.home")
+    interface:
+      locals: {}
+

@@ -1,0 +1,9 @@
+schema_version: 2
+id: scene.home.sanctuary.invesoffice
+name: 主页-圣域-调查所
+parent: scene.home.sanctuary
+anchors:
+- ocr: investigate-office-navigation
+  condition: accepted and matched
+anchor_mode: all
+return_workflow: return-to-sanctuary

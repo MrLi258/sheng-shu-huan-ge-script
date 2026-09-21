@@ -1,0 +1,70 @@
+schema_version: 2
+id: partner-water-others-remain-ocr
+name: partner-water-others-remain-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  partner_water_others_remain_ocr_raw:
+    type: string
+    default: ''
+  partner_water_others_remain_ocr_confidence:
+    type: float
+    default: 0.0
+  partner_water_others_remain_ocr_accepted:
+    type: boolean
+    default: false
+  partner_water_others_remain_ocr_matched:
+    type: boolean
+    default: false
+  partner_water_others_remain_ocr_partner_water_others_remain_text:
+    type: string
+    default: '0'
+  partner_water_others_remain_ocr_partner_water_others_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-partner-water-others-remain-ocr
+      type: ocr
+      region:
+        x: 530
+        y: 646
+        width: 53
+        height: 28
+      output: partner_water_others_remain_ocr_raw
+      confidence_output: partner_water_others_remain_ocr_confidence
+      accepted_output: partner_water_others_remain_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-partner-water-others-remain-ocr
+      type: regex
+      input: partner_water_others_remain_ocr_raw
+      pattern: \s*(?P<partner_water_others_remain>\d)\s*/\s*(?P<partner_water_others_total>\d)
+      matched_output: partner_water_others_remain_ocr_matched
+      groups:
+        partner_water_others_remain:
+          output: partner_water_others_remain_ocr_partner_water_others_remain_text
+          default: '0'
+        partner_water_others_total:
+          output: partner_water_others_remain_ocr_partner_water_others_total_text
+          default: '0'
+capture_sample:
+  text: 3/3
+  confidence: 0.98316
+  matched: true
+  groups:
+    partner_water_others_remain: '3'
+    partner_water_others_total: '3'

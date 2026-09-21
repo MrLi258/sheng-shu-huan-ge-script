@@ -21,5 +21,8 @@ workflows:
       type: click
       target:
         template: close-btn
-    - id: sleep
-      type: sleep
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+      on_error: skip-node
+

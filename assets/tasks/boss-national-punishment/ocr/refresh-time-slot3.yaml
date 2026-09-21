@@ -1,0 +1,81 @@
+schema_version: 2
+id: refresh-time-slot3
+name: refresh-time-slot3 OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  refresh_time_slot3_raw:
+    type: string
+    default: ''
+  refresh_time_slot3_confidence:
+    type: float
+    default: 0.0
+  refresh_time_slot3_accepted:
+    type: boolean
+    default: false
+  refresh_time_slot3_matched:
+    type: boolean
+    default: false
+  refresh_time_slot3_hour_text:
+    type: string
+    default: '0'
+  refresh_time_slot3_min_text:
+    type: string
+    default: '0'
+  refresh_time_slot3_sec_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-refresh-time-slot3
+      type: ocr
+      region:
+        x: 78
+        y: 719
+        width: 101
+        height: 29
+      output: refresh_time_slot3_raw
+      confidence_output: refresh_time_slot3_confidence
+      accepted_output: refresh_time_slot3_accepted
+      minimum_confidence: 0.9
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          r: 241
+          g: 141
+          b: 108
+          tolerance: 25
+          enabled: true
+          tolerance_r: 21
+          tolerance_g: 51
+          tolerance_b: 46
+    - id: extract-refresh-time-slot3
+      type: regex
+      input: refresh_time_slot3_raw
+      pattern: (?P<hour>\d{2})[:：](?P<min>\d{2})[:：](?P<sec>\d{2})
+      matched_output: refresh_time_slot3_matched
+      groups:
+        hour:
+          output: refresh_time_slot3_hour_text
+          default: '0'
+        min:
+          output: refresh_time_slot3_min_text
+          default: '0'
+        sec:
+          output: refresh_time_slot3_sec_text
+          default: '0'
+capture_sample:
+  text: ''
+  confidence: 0.0
+  matched: false
+  groups:
+    hour: '0'
+    min: '0'
+    sec: '0'
+

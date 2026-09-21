@@ -1,0 +1,19 @@
+{
+  "source_revision": "sha256:c5b76993248cf7137013d1c3dd6f935baf2e908ca39929fbd22467e5940bdad9",
+  "nodes": {
+    "ocr": {
+      "ocr_recipe": "welfare-entered"
+    },
+    "ocr-draw-fortune-succ": {
+      "ocr_recipe": "draw-fortune-succ"
+    },
+    "ocr-if-had-drawd-fortune-already": {
+      "ocr_recipe": "if-had-drawd-fortune-already"
+    },
+    "ocr-free-wish-btn": {
+      "ocr_recipe": "wish-free-btn"
+    }
+  },
+  "schema_version": 1,
+  "task_id": "draw-fortune"
+}

@@ -1,0 +1,199 @@
+schema_version: 2
+id: boss-ser-world
+name: 世界魔王
+screen:
+  width: 720
+  height: 1280
+completion_metric: {variable: world_cal_times_ocr_cal_remain_text, label: 剩余次数, cast: integer, operator: lte}
+variables:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  world_cal_times_ocr_raw:
+    type: string
+    default: ''
+  world_cal_times_ocr_confidence:
+    type: float
+    default: 0.0
+  world_cal_times_ocr_accepted:
+    type: boolean
+    default: false
+  world_cal_times_ocr_matched:
+    type: boolean
+    default: false
+  world_cal_times_ocr_cal_remain_text:
+    type: string
+    static: true
+    default: '1'
+  world_cal_times_ocr_cal_total_text:
+    type: string
+    default: '0'
+templates:
+  boss-entry:
+    file: actions/boss-entry.png
+    threshold: 0.86
+    region:
+      x: 630
+      y: 579
+      width: 90
+      height: 42
+  home:
+    file: states/home.png
+    threshold: 0.86
+    region:
+      x: 14
+      y: 1049
+      width: 112
+      height: 25
+  boss-ser:
+    file: actions/boss-ser.png
+    threshold: 0.86
+    region:
+      x: 20
+      y: 1196
+      width: 107
+      height: 83
+  boss-entered:
+    file: states/boss-entered.png
+    threshold: 0.97
+    region:
+      x: 457
+      y: 1180
+      width: 111
+      height: 97
+  boss-ser-world:
+    file: actions/boss-ser-world.png
+    threshold: 0.86
+    region:
+      x: 377
+      y: 1047
+      width: 193
+      height: 103
+  boss-ser-world-selected:
+    file: states/boss-ser-world-selected.png
+    threshold: 0.86
+    region:
+      x: 39
+      y: 4
+      width: 144
+      height: 45
+  gointo-btn:
+    file: actions/gointo-btn.png
+    threshold: 0.86
+    region:
+      x: 258
+      y: 942
+      width: 202
+      height: 57
+  boss-ser-selected:
+    file: states/boss-ser-selected.png
+    threshold: 0.86
+    region:
+      x: 148
+      y: 1042
+      width: 426
+      height: 108
+  if-refresh:
+    file: states/if-refresh.png
+    threshold: 0.96
+    region:
+      x: 78
+      y: 806
+      width: 627
+      height: 47
+workflows:
+  main:
+    steps:
+    - id: click-boss
+      type: click
+      target:
+        template: boss-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-boss
+      type: wait-until
+      condition: matches("boss-entered")
+    - id: click-boss-ser
+      type: click
+      target:
+        ocr: ser-boss-btn-ocr
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-ser
+      type: wait-until
+      condition: matches("boss-ser-world-selected")
+    - id: click-world
+      type: click
+      target:
+        template: boss-ser-world
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-world
+      type: wait-until
+      condition: matches("boss-ser-world-selected")
+    - id: ocr-cal-times
+      type: ocr
+      output: world_cal_times_ocr_raw
+      confidence_output: world_cal_times_ocr_confidence
+      accepted_output: world_cal_times_ocr_accepted
+      region:
+        x: 225
+        y: 878
+        width: 214
+        height: 40
+      minimum_confidence: 0.9
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: true
+    - id: regex
+      type: regex
+      input: world_cal_times_ocr_raw
+      pattern: 进入次数：\s*(?P<cal_remain>\d+)/(?P<cal_total>\d+)
+      matched_output: world_cal_times_ocr_matched
+      groups:
+        cal_remain:
+          output: world_cal_times_ocr_cal_remain_text
+          default: '0'
+        cal_total:
+          output: world_cal_times_ocr_cal_total_text
+          default: '0'
+    - id: if-cal-times-gt-0
+      type: if
+      condition: int(world_cal_times_ocr_cal_remain_text) > 0 and 
+        matches("if-refresh")
+      then:
+      - id: click-gointo
+        type: click
+        target:
+          template: gointo-btn
+          selection:
+            index: 0
+            order: confidence-desc
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-home
+        type: wait-until
+        condition: matches("home")
+        timeout_seconds: 300
+        poll_interval_seconds: 3
+      else: []
+    - id: sleep
+      type: sleep
+      seconds: 2
+

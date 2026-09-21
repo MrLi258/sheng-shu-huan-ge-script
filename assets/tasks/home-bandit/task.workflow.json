@@ -1,0 +1,10 @@
+{
+  "source_revision": "sha256:04e51389b0715adce2970e04e1b3faf027495fe9b0339723c455cd1ce4302253",
+  "nodes": {
+    "ocr-go-times-remain": {
+      "ocr_recipe": "go-times-remain"
+    }
+  },
+  "schema_version": 1,
+  "task_id": "home-bandit"
+}

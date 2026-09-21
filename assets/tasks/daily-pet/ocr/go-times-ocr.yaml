@@ -1,0 +1,71 @@
+schema_version: 2
+id: go-times-ocr
+name: go-times-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  go_times_ocr_raw:
+    type: string
+    default: ''
+  go_times_ocr_confidence:
+    type: float
+    default: 0.0
+  go_times_ocr_accepted:
+    type: boolean
+    default: false
+  go_times_ocr_matched:
+    type: boolean
+    default: false
+  go_times_ocr_go_remain_text:
+    type: string
+    default: '0'
+  go_times_ocr_go_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-go-times-ocr
+      type: ocr
+      region:
+        x: 257
+        y: 812
+        width: 174
+        height: 40
+      output: go_times_ocr_raw
+      confidence_output: go_times_ocr_confidence
+      accepted_output: go_times_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-go-times-ocr
+      type: regex
+      input: go_times_ocr_raw
+      pattern: 剩余次数[:：]\s*(?P<go_remain>\d+)/(?P<go_total>\d+)
+      matched_output: go_times_ocr_matched
+      groups:
+        go_remain:
+          output: go_times_ocr_go_remain_text
+          default: '0'
+        go_total:
+          output: go_times_ocr_go_total_text
+          default: '0'
+capture_sample:
+  text: 剩余次数： 2/2
+  confidence: 0.99659
+  matched: true
+  groups:
+    go_remain: '2'
+    go_total: '2'
+

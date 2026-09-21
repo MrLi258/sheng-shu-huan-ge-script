@@ -1,0 +1,9 @@
+schema_version: 2
+id: scene.home.dragontrain
+name: 主页-驯龙
+parent: scene.home
+anchors:
+- ocr: dragon-anchor
+  condition: accepted and matched
+anchor_mode: all
+return_workflow: main

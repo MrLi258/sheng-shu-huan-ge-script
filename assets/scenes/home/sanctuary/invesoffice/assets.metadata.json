@@ -1,0 +1,10 @@
+{
+  "anchors/investigate-office-navigation.png": {
+    "kind": "scene-anchor",
+    "name": "investigate-office-navigation"
+  },
+  "actions/return-btn.png": {
+    "kind": "scene-template",
+    "name": "return-btn"
+  }
+}

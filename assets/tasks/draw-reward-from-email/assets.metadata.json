@@ -1,0 +1,26 @@
+{
+  "actions/soc-entry.png": {
+    "kind": "task-template",
+    "name": "soc-entry"
+  },
+  "states/soc-email-entered.png": {
+    "kind": "task-template",
+    "name": "soc-email-entered"
+  },
+  "states/have-email-to-draw.png": {
+    "kind": "task-template",
+    "name": "have-email-to-draw"
+  },
+  "actions/draw-all-btn.png": {
+    "kind": "task-template",
+    "name": "draw-all-btn"
+  },
+  "actions/delete-drawd-all-btn.png": {
+    "kind": "task-template",
+    "name": "delete-drawd-all-btn"
+  },
+  "actions/random-notice-popup-close-btn.png": {
+    "kind": "task-template",
+    "name": "random-notice-popup-close-btn"
+  }
+}

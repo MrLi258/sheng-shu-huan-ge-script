@@ -1,0 +1,71 @@
+schema_version: 2
+id: daily-activity-dungeon-adventure-exp-could-purchase-count
+name: daily-activity-dungeon-adventure-exp-could-purchase-count OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  daily_activity_dungeon_adventure_exp_could_purchase_count_raw:
+    type: string
+    default: ''
+  daily_activity_dungeon_adventure_exp_could_purchase_count_confidence:
+    type: float
+    default: 0.0
+  daily_activity_dungeon_adventure_exp_could_purchase_count_accepted:
+    type: boolean
+    default: false
+  daily_activity_dungeon_adventure_exp_could_purchase_count_matched:
+    type: boolean
+    default: false
+  daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text:
+    type: string
+    default: '0'
+  daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-daily-activity-dungeon-adventure-exp-could-purchase-count
+      type: ocr
+      region:
+        x: 277
+        y: 593
+        width: 183
+        height: 32
+      output: daily_activity_dungeon_adventure_exp_could_purchase_count_raw
+      confidence_output: 
+        daily_activity_dungeon_adventure_exp_could_purchase_count_confidence
+      accepted_output: 
+        daily_activity_dungeon_adventure_exp_could_purchase_count_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: false
+        scale: 2.0
+        threshold: otsu
+        invert: true
+    - id: extract-daily-activity-dungeon-adventure-exp-could-purchase-count
+      type: regex
+      input: daily_activity_dungeon_adventure_exp_could_purchase_count_raw
+      pattern: 
+        今日可购买\s*(?P<could_purchase_remain>\d+)/(?P<could_purchase_total>\d+)
+      matched_output: 
+        daily_activity_dungeon_adventure_exp_could_purchase_count_matched
+      groups:
+        could_purchase_remain:
+          output: 
+            daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text
+          default: '0'
+        could_purchase_total:
+          output: 
+            daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_total_text
+          default: '0'
+capture_sample:
+  text: 今日可购买1/2次
+  confidence: 0.99998
+  matched: true
+  groups:
+    could_purchase_remain: '1'
+    could_purchase_total: '2'
+

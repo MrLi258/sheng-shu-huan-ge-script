@@ -1,0 +1,18 @@
+{
+  "source_revision": "sha256:36163482b5974214594380ad5488985a9356d0dc60999c0257a94a8f6919e8c8",
+  "nodes": {
+    "if-len-refreshed-boss-gt-3": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
+    "ocr-go-times": {
+      "ocr_recipe": "go-times-ocr"
+    },
+    "ocr-rage": {
+      "ocr_recipe": "rage-ocr"
+    },
+    "click-consume-ensure-copy": {}
+  },
+  "schema_version": 1,
+  "task_id": "boss-national-forbidden"
+}

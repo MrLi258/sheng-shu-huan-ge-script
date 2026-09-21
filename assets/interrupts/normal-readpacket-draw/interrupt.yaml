@@ -1,0 +1,19 @@
+schema_version: 2
+id: normal-readpacket-draw
+name: 普通红包领取
+anchors:
+- file: anchors/normal-readpacket-anchor.png
+  threshold: 0.97
+  region:
+    x: 505
+    y: 735
+    width: 51
+    height: 50
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

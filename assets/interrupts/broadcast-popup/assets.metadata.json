@@ -1,0 +1,24 @@
+{
+  "anchors/broadcast-close-btn.png": {
+    "kind": "popup-anchor",
+    "name": "broadcast-close-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 547,
+      "y": 173,
+      "width": 16,
+      "height": 17
+    }
+  },
+  "actions/broadcast-close-btn.png": {
+    "kind": "popup-template",
+    "name": "broadcast-close-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 545,
+      "y": 172,
+      "width": 17,
+      "height": 21
+    }
+  }
+}

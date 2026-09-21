@@ -1,0 +1,60 @@
+schema_version: 2
+id: crystal3-go-ocr
+name: crystal3-go-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  crystal3_go_ocr_raw:
+    type: string
+    default: ''
+  crystal3_go_ocr_confidence:
+    type: float
+    default: 0.0
+  crystal3_go_ocr_accepted:
+    type: boolean
+    default: false
+  crystal3_go_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-crystal3-go-ocr
+      type: ocr
+      region:
+        x: 204
+        y: 694
+        width: 97
+        height: 52
+      output: crystal3_go_ocr_raw
+      confidence_output: crystal3_go_ocr_confidence
+      accepted_output: crystal3_go_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: true
+          r: 130
+          g: 214
+          b: 120
+          tolerance: 25
+          tolerance_r: 63
+          tolerance_g: 50
+          tolerance_b: 31
+    - id: extract-crystal3-go-ocr
+      type: regex
+      input: crystal3_go_ocr_raw
+      pattern: (前往水晶)
+      matched_output: crystal3_go_ocr_matched
+      groups: {}
+capture_sample:
+  text: 前往水品
+  confidence: 0.99652
+  matched: false
+  groups: {}
+

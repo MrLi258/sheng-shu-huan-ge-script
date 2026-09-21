@@ -1,0 +1,35 @@
+{
+  "anchors/could-refound-text.png": {
+    "kind": "popup-anchor",
+    "name": "可找回文字提示",
+    "threshold": 0.97,
+    "region": {
+      "x": 154,
+      "y": 551,
+      "width": 409,
+      "height": 36
+    }
+  },
+  "anchors/could-refound-ensure-btn.png": {
+    "kind": "popup-anchor",
+    "name": "可找回前往按钮",
+    "threshold": 0.97,
+    "region": {
+      "x": 431,
+      "y": 687,
+      "width": 132,
+      "height": 44
+    }
+  },
+  "actions/cancel-refound.png": {
+    "kind": "popup-template",
+    "name": "cancel-refound",
+    "threshold": 0.97,
+    "region": {
+      "x": 154,
+      "y": 690,
+      "width": 137,
+      "height": 38
+    }
+  }
+}

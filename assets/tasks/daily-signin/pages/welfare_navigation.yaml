@@ -1,0 +1,15 @@
+name: welfare_navigation
+file: welfare_navigation.png
+state: welfare_page
+region:
+- 0.0
+- 0.87421875
+- 1.0
+- 1.0
+threshold: 0.86
+click_offset:
+- 0
+- 0
+role: page-anchor
+page_id: welfare_page
+

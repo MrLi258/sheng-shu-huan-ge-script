@@ -59,5 +59,9 @@
   "states/home.png": {
     "kind": "task-template",
     "name": "home"
+  },
+  "actions/purchase-by-rs.png": {
+    "kind": "task-template",
+    "name": "使用红星购买"
   }
 }

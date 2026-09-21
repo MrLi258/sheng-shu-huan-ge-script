@@ -45,23 +45,20 @@ workflows:
       type: click
       target:
         template: wedding-rp-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
     - id: wait-until
       type: wait-until
       condition: matches("wedding-rp-popup")
-    - id: while
-      type: while
-      max_iterations: 10
-      max_duration_seconds: 200
-      body:
-      - id: click-next
-        type: click
-        target:
-          template: wedding-rp-next-btn
-      condition: matches("wedding-rp-next-btn")
     - id: click-close
       type: click
       target:
         template: wedding-rp-popup-close-btn
+      retry:
+        max_retries: 60
+        interval_seconds: 1
     - id: sleep
       type: sleep
       seconds: 1
+

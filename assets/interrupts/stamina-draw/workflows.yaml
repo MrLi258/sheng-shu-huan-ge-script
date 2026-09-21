@@ -77,6 +77,9 @@ workflows:
       type: click
       target:
         template: close-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
     - id: sleep
       type: sleep
       seconds: 1
@@ -86,6 +89,9 @@ workflows:
       type: click
       target:
         template: noon-stamina
+      retry:
+        max_retries: 3
+        interval_seconds: 1
     - id: wait-geted-state
       type: wait-until
       condition: matches("noon-stamina-get")
@@ -97,8 +103,12 @@ workflows:
       type: click
       target:
         template: dinner-stamina
+      retry:
+        max_retries: 3
+        interval_seconds: 1
     - id: wait-dinner-stamina-drawed
       type: wait-until
       condition: matches("dinner-stamina-over")
     interface:
       locals: {}
+

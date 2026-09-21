@@ -21,6 +21,10 @@ workflows:
       type: click
       target:
         template: outside-close
+      retry:
+        max_retries: 3
+        interval_seconds: 1
     - id: sleep
       type: sleep
       seconds: 1
+

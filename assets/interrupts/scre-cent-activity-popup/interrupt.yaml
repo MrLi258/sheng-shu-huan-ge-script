@@ -1,0 +1,19 @@
+schema_version: 2
+id: scre-cent-activity-popup
+name: 屏幕中心活动弹窗
+anchors:
+- file: anchors/scre-cent-acti-close-btn.png
+  threshold: 0.95
+  region:
+    x: 549
+    y: 349
+    width: 42
+    height: 37
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

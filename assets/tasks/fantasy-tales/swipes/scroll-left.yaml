@@ -1,0 +1,14 @@
+schema_version: 1
+kind: swipe
+id: scroll-left
+resolution:
+  width: 720
+  height: 1280
+background: swipes/scroll-left.png
+start:
+  x: 558
+  y: 903
+end:
+  x: 283
+  y: 908
+duration_ms: 200

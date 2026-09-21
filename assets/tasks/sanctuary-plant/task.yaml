@@ -1,0 +1,448 @@
+schema_version: 2
+id: sanctuary-plant
+name: 圣域种植
+screen:
+  width: 720
+  height: 1280
+variables:
+  mature_logos:
+    type: match-list
+    default:
+  which_seed_to_sow:
+    type: integer
+    default: 7
+  match_sow_logo:
+    type: match
+    default:
+templates:
+  sanctuary-entry:
+    file: actions/sanctuary-entry.png
+    threshold: 0.97
+    region:
+      x: 640
+      y: 653
+      width: 77
+      height: 32
+  mature-logo:
+    file: states/mature-logo.png
+    threshold: 0.9
+    region:
+      x: 149
+      y: 249
+      width: 541
+      height: 288
+  draw-fertilizer:
+    file: actions/draw-fertilizer.png
+    threshold: 0.97
+    region:
+      x: 640
+      y: 258
+      width: 56
+      height: 39
+  sanc-entered:
+    file: states/sanc-entered.png
+    threshold: 0.97
+    region:
+      x: 48
+      y: 8
+      width: 88
+      height: 42
+  draw-result-ensure-btn:
+    file: actions/draw-result-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 298
+      y: 773
+      width: 119
+      height: 44
+  pick-ing:
+    file: states/pick-ing.png
+    threshold: 0.97
+    region:
+      x: 528
+      y: 521
+      width: 34
+      height: 20
+  continue-plant:
+    file: actions/continue-plant.png
+    threshold: 0.97
+    region:
+      x: 328
+      y: 788
+      width: 337
+      height: 211
+  pick-succ-popup:
+    file: states/pick-succ-popup.png
+    threshold: 0.97
+    region:
+      x: 142
+      y: 212
+      width: 440
+      height: 244
+  seed-1:
+    file: actions/seed-1.png
+    threshold: 0.01
+    region:
+      x: 138
+      y: 655
+      width: 92
+      height: 88
+  seed-2:
+    file: actions/seed-2.png
+    threshold: 0.01
+    region:
+      x: 260
+      y: 654
+      width: 89
+      height: 93
+  seed-3:
+    file: actions/seed-3.png
+    threshold: 0.01
+    region:
+      x: 379
+      y: 654
+      width: 90
+      height: 91
+  seed-4:
+    file: actions/seed-4.png
+    threshold: 0.01
+    region:
+      x: 496
+      y: 653
+      width: 95
+      height: 91
+  seed-5:
+    file: actions/seed-5.png
+    threshold: 0.01
+    region:
+      x: 138
+      y: 765
+      width: 92
+      height: 91
+  seed-6:
+    file: actions/seed-6.png
+    threshold: 0.01
+    region:
+      x: 257
+      y: 765
+      width: 97
+      height: 94
+  seed-7:
+    file: actions/seed-7.png
+    threshold: 0.01
+    region:
+      x: 377
+      y: 764
+      width: 93
+      height: 92
+  seed-purchase-ensure-btn:
+    file: actions/seed-purchase-ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 456
+      y: 691
+      width: 83
+      height: 35
+  seed-purchase-popup:
+    file: actions/seed-purchase-popup.png
+    threshold: 0.97
+    region:
+      x: 322
+      y: 431
+      width: 76
+      height: 33
+  seed-choose-popup:
+    file: states/seed-choose-popup.png
+    threshold: 0.97
+    region:
+      x: 297
+      y: 236
+      width: 126
+      height: 35
+  seed-choose-popup-close-btn:
+    file: actions/seed-choose-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 616
+      y: 201
+      width: 46
+      height: 39
+  sow-logo:
+    file: actions/sow-logo.png
+    threshold: 0.9
+    region:
+      x: 83
+      y: 328
+      width: 524
+      height: 304
+  seed-choose-popup-sow-all-btn:
+    file: actions/seed-choose-popup-sow-all-btn.png
+    threshold: 0.97
+    region:
+      x: 169
+      y: 937
+      width: 131
+      height: 37
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: sanctuary-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-until
+      type: wait-until
+      condition: matches("sanc-entered")
+    - id: click-sanctuary-investigation-office
+      type: click
+      target:
+        ocr: sanctuary-investigation-office
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep
+      type: sleep
+      seconds: 1
+    - id: click-sanc-inves-offi-plant-part
+      type: click
+      target:
+        ocr: sanc-inves-offi-plant-part
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: if-could-draw-fertilizer
+      type: if
+      condition: matches("draw-fertilizer")
+      then:
+      - id: click-draw-fertilizer
+        type: click
+        target:
+          template: draw-fertilizer
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: click-2
+        type: click
+        target:
+          template: draw-result-ensure-btn
+        retry:
+          max_retries: 7
+          interval_seconds: 1
+      else: []
+    - id: match-mature-logo
+      type: match
+      target:
+        template: mature-logo
+      output: mature_logos
+      retry:
+        max_retries: 30
+        interval_seconds: 0.1
+    - id: if
+      type: if
+      condition: len(mature_logos) >= 3
+      then:
+      - id: click-mature-logo
+        type: click
+        target:
+          template: mature-logo
+        retry:
+          max_retries: 10
+          interval_seconds: 0.5
+      - id: wait-pick-ing
+        type: wait-until
+        condition: matches("pick-ing")
+        timeout_seconds: 20
+      - id: wait-pick-succ-popup
+        type: wait-until
+        condition: matches("pick-succ-popup")
+        timeout_seconds: 60
+      - id: click-continue-plant
+        type: click
+        target:
+          template: continue-plant
+        retry:
+          max_retries: 6
+          interval_seconds: 1
+      - id: call-choose-seed-to-sow
+        type: call-workflow
+        workflow: choose-seed-to-sow
+        task: sanctuary-plant
+        inputs:
+          which_seed_to_sow: which_seed_to_sow
+        outputs: {}
+      - id: return
+        type: return
+        value:
+          status: success
+          outputs: {}
+      else: []
+    - id: match-sow-logo
+      type: match
+      target:
+        template: sow-logo
+      output: match_sow_logo
+      retry:
+        max_retries: 10
+        interval_seconds: 0.1
+    - id: if-sow-logo-matched
+      type: if
+      condition: match_sow_logo
+      then:
+      - id: click-3
+        type: click
+        target:
+          variable: match_sow_logo
+        candidate_validation: none
+      - id: call-choose-seed-to-sow-copy
+        type: call-workflow
+        workflow: choose-seed-to-sow
+        task: sanctuary-plant
+        inputs: {}
+        outputs: {}
+      - id: return-2
+        type: return
+        value:
+          status: success
+          outputs: {}
+      else: []
+
+  choose-seed-to-sow:
+    steps:
+    - id: wait-seed-choose-popup-copy
+      type: wait-until
+      condition: matches("seed-choose-popup")
+    - id: if-seed-1
+      type: if
+      condition: which_seed_to_sow == 1
+      then:
+      - id: click-seed-1
+        type: click
+        target:
+          template: seed-1
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      else:
+      - id: if-seed-2
+        type: if
+        condition: which_seed_to_sow == 2
+        then:
+        - id: click-seed-2
+          type: click
+          target:
+            template: seed-2
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        else:
+        - id: if-seed-3
+          type: if
+          condition: which_seed_to_sow == 3
+          then:
+          - id: click-seed-3
+            type: click
+            target:
+              template: seed-3
+            retry:
+              max_retries: 3
+              interval_seconds: 1
+          else:
+          - id: if-seed-4
+            type: if
+            condition: which_seed_to_sow == 4
+            then:
+            - id: click-seed-4
+              type: click
+              target:
+                template: seed-4
+              retry:
+                max_retries: 3
+                interval_seconds: 1
+            else:
+            - id: if-seed-5
+              type: if
+              condition: which_seed_to_sow == 5
+              then:
+              - id: click-seed-5
+                type: click
+                target:
+                  template: seed-5
+                retry:
+                  max_retries: 3
+                  interval_seconds: 1
+              else:
+              - id: if-seed-6
+                type: if
+                condition: which_seed_to_sow == 6
+                then:
+                - id: click-seed-6
+                  type: click
+                  target:
+                    template: seed-6
+                  retry:
+                    max_retries: 3
+                    interval_seconds: 1
+                else:
+                - id: if-seed-7
+                  type: if
+                  condition: which_seed_to_sow == 7
+                  then:
+                  - id: click-seed-7
+                    type: click
+                    target:
+                      template: seed-7
+                    retry:
+                      max_retries: 3
+                      interval_seconds: 1
+                  else: []
+    - id: sleep-2
+      type: sleep
+      seconds: 1
+    - id: click-seed-choose-popup-sow-all-btn
+      type: click
+      target:
+        template: seed-choose-popup-sow-all-btn
+      retry:
+        max_retries: 5
+        interval_seconds: 1
+    - id: sleep-3
+      type: sleep
+      seconds: 2
+    - id: if-seed-purchase-popup
+      type: if
+      condition: matches("seed-purchase-popup")
+      then:
+      - id: click-seed-purchase-ensure-btn
+        type: click
+        target:
+          template: seed-purchase-ensure-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      else: []
+    interface:
+      locals: {}
+      inputs:
+        which_seed_to_sow:
+          type: integer
+          default: 7
+user_parameters:
+  which_seed_to_sow:
+    variable: which_seed_to_sow
+    label: which_seed_to_sow
+    default: 7
+    description: 选择种植哪个种植
+    required: true
+    choices:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7

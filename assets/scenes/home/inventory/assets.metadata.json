@@ -1,0 +1,6 @@
+{
+  "actions/inventory-return-btn.png": {
+    "kind": "scene-template",
+    "name": "inventory-return-btn"
+  }
+}

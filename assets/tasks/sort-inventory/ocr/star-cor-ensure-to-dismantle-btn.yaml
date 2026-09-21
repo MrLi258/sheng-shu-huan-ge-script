@@ -1,0 +1,56 @@
+schema_version: 2
+id: star-cor-ensure-to-dismantle-btn
+name: star-cor-ensure-to-dismantle-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  star_cor_ensure_to_dismantle_btn_raw:
+    type: string
+    default: ''
+  star_cor_ensure_to_dismantle_btn_confidence:
+    type: float
+    default: 0.0
+  star_cor_ensure_to_dismantle_btn_accepted:
+    type: boolean
+    default: false
+  star_cor_ensure_to_dismantle_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-star-cor-ensure-to-dismantle-btn
+      type: ocr
+      region:
+        x: 287
+        y: 981
+        width: 141
+        height: 38
+      output: star_cor_ensure_to_dismantle_btn_raw
+      confidence_output: star_cor_ensure_to_dismantle_btn_confidence
+      accepted_output: star_cor_ensure_to_dismantle_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-star-cor-ensure-to-dismantle-btn
+      type: regex
+      input: star_cor_ensure_to_dismantle_btn_raw
+      pattern: (\s*确\s*认\s*分\s*解\s*)
+      matched_output: star_cor_ensure_to_dismantle_btn_matched
+      groups: {}
+capture_sample:
+  text: 确认分解
+  confidence: 0.99994
+  matched: true
+  groups: {}

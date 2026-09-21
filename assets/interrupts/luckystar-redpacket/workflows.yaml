@@ -17,6 +17,52 @@ templates:
   click-outside-close:
     file: actions/click-outside-close.png
     threshold: 0.86
+  ls-rp-close-btn:
+    file: actions/ls-rp-close-btn.png
+    threshold: 0.97
+    region:
+      x: 555
+      y: 249
+      width: 42
+      height: 46
 workflows:
   main:
-    steps: []
+    steps:
+    - id: click
+      type: click
+      target:
+        template: open-rp
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep
+      type: sleep
+      seconds: 0.5
+    - id: if-ls-rp-close-btn
+      type: if
+      condition: matches("ls-rp-close-btn")
+      then:
+      - id: click-ls-rp-close-btn
+        type: click
+        target:
+          template: ls-rp-close-btn
+        retry:
+          max_retries: 60
+          interval_seconds: 1
+      else:
+      - id: if-click-outside-close
+        type: if
+        condition: matches("click-outside-close")
+        then:
+        - id: click-click-outside-close
+          type: click
+          target:
+            template: click-outside-close
+          retry:
+            max_retries: 60
+            interval_seconds: 1
+        else: []
+    - id: sleep-2
+      type: sleep
+      seconds: 0.5
+

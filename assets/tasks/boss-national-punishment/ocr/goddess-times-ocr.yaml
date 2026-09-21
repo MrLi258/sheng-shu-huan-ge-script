@@ -1,0 +1,65 @@
+schema_version: 2
+id: goddess-times-ocr
+name: goddess-times-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  goddess_times_ocr_raw:
+    type: string
+    default: ''
+  goddess_times_ocr_confidence:
+    type: float
+    default: 0.0
+  goddess_times_ocr_accepted:
+    type: boolean
+    default: false
+  goddess_times_ocr_matched:
+    type: boolean
+    default: false
+  goddess_times_ocr_remain_times_text:
+    type: string
+    default: '0'
+  goddess_times_ocr_one_click_consu_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-goddess-times-ocr
+      type: ocr
+      region:
+        x: 181
+        y: 741
+        width: 33
+        height: 25
+      output: goddess_times_ocr_raw
+      confidence_output: goddess_times_ocr_confidence
+      accepted_output: goddess_times_ocr_accepted
+      minimum_confidence: 0.75
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-goddess-times-ocr
+      type: regex
+      input: goddess_times_ocr_raw
+      pattern: \s*(?P<remain_times>\d+)/(?P<one_click_consu>\d+)
+      matched_output: goddess_times_ocr_matched
+      groups:
+        remain_times:
+          output: goddess_times_ocr_remain_times_text
+          default: '0'
+        one_click_consu:
+          output: goddess_times_ocr_one_click_consu_text
+          default: '0'
+capture_sample:
+  text: 3/1
+  confidence: 0.84072
+  matched: true
+  groups:
+    remain_times: '3'
+    one_click_consu: '1'
+

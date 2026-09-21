@@ -1,0 +1,19 @@
+schema_version: 2
+id: get-flower
+name: 收到鲜花
+anchors:
+- file: anchors/get-flower-popup.png
+  threshold: 0.97
+  region:
+    x: 266
+    y: 372
+    width: 182
+    height: 97
+anchor_mode: all
+workflow: main
+stable_hits: 2
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

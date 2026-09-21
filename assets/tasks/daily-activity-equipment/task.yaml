@@ -1,0 +1,277 @@
+schema_version: 2
+id: daily-activity-equipment
+name: 日常活动-装备本
+screen:
+  width: 720
+  height: 1280
+completion_metric: {variable: daily_equip_times_remain_text, label: 剩余次数, cast: integer, operator: lte}
+variables:
+  daily_equip_times_raw:
+    type: string
+    default: ''
+  daily_equip_times_confidence:
+    type: float
+    default: 0.0
+  daily_equip_times_accepted:
+    type: boolean
+    default: false
+  daily_equip_times_matched:
+    type: boolean
+    default: false
+  daily_equip_times_remain_text:
+    type: string
+    default: '1'
+    static: true
+  daily_equip_times_total_text:
+    type: string
+    default: '0'
+  match_match:
+    type: match
+    default:
+templates:
+  daily-entry:
+    file: action/daily-entry.png
+    threshold: 0.86
+    region:
+      x: 626
+      y: 500
+      width: 94
+      height: 67
+  daily-dungeon-adv-equip-btn:
+    file: action/daily-dungeon-adv-equip-btn.png
+    threshold: 0.86
+    region:
+      x: 175
+      y: 991
+      width: 127
+      height: 110
+  daily-entered:
+    file: state/daily-entered.png
+    threshold: 0.97
+    region:
+      x: 445
+      y: 1181
+      width: 116
+      height: 90
+  daily-equip-selected:
+    file: state/daily-equip-selected.png
+    threshold: 0.86
+    region:
+      x: 0
+      y: 0
+      width: 198
+      height: 61
+  equip-gointo-button:
+    file: action/equip-gointo-button.png
+    threshold: 0.86
+    region:
+      x: 241
+      y: 868
+      width: 240
+      height: 86
+  home:
+    file: state/home.png
+    threshold: 0.86
+    region:
+      x: 2
+      y: 1044
+      width: 130
+      height: 35
+  purchase-entry:
+    file: actions/purchase-entry.png
+    threshold: 0.86
+    region:
+      x: 439
+      y: 819
+      width: 32
+      height: 29
+  continue-chal:
+    file: actions/continue-chal.png
+    threshold: 0.97
+    region:
+      x: 76
+      y: 854
+      width: 586
+      height: 152
+  over-popup:
+    file: states/over-popup.png
+    threshold: 0.97
+    region:
+      x: 245
+      y: 368
+      width: 227
+      height: 130
+  daily-dung:
+    file: states/daily-dung.png
+    threshold: 0.8
+    region:
+      x: 139
+      y: 1193
+      width: 80
+      height: 81
+  daily-dung-sel:
+    file: states/daily-dung-sel.png
+    threshold: 0.8
+    region:
+      x: 234
+      y: 1112
+      width: 252
+      height: 42
+  dailly-dung-adv:
+    file: actions/dailly-dung-adv.png
+    threshold: 0.8
+    region:
+      x: 234
+      y: 1111
+      width: 111
+      height: 40
+  dailly-dung-adv-sel:
+    file: states/dailly-dung-adv-sel.png
+    threshold: 0.8
+    region:
+      x: 68
+      y: 1012
+      width: 586
+      height: 71
+  return-btn:
+    file: actions/return-btn.png
+    threshold: 0.96
+    region:
+      x: 614
+      y: 1171
+      width: 82
+      height: 104
+workflows:
+  main:
+    steps:
+    - id: enter-daily
+      type: click
+      target:
+        template: daily-entry
+    - id: wait-daily
+      type: wait-until
+      condition: matches("daily-entered")
+    - id: click-daily-dung
+      type: click
+      target:
+        template: daily-dung
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-daily-dung-sel
+      type: wait-until
+      condition: matches("daily-dung-sel")
+    - id: click-dailly-dung-adv
+      type: click
+      target:
+        template: dailly-dung-adv
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-dailly-dung-adv-sel
+      type: wait-until
+      condition: matches("dailly-dung-adv-sel")
+    - id: click-equip
+      type: click
+      target:
+        template: daily-dungeon-adv-equip-btn
+    - id: wait-equip-click-succ
+      type: wait-until
+      condition: matches("daily-equip-selected")
+    - id: read-daily-equip-times
+      type: ocr
+      region:
+        x: 274
+        y: 805
+        width: 183
+        height: 48
+      output: daily_equip_times_raw
+      confidence_output: daily_equip_times_confidence
+      accepted_output: daily_equip_times_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-daily-equip-times
+      type: regex
+      input: daily_equip_times_raw
+      pattern: 剩余次数：\s*(?P<remain>\d+)/(?P<total>\d+)
+      matched_output: daily_equip_times_matched
+      groups:
+        remain:
+          output: daily_equip_times_remain_text
+          default: '0'
+        total:
+          output: daily_equip_times_total_text
+          default: '0'
+    - id: if-daily-equip-times-matched
+      type: if
+      condition: daily_equip_times_matched
+      then:
+      - id: if-remain-go-times-gt0
+        type: if
+        condition: int(daily_equip_times_remain_text) > 0
+        then:
+        - id: click-gointo-btn
+          type: click
+          target:
+            template: equip-gointo-button
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        - id: while
+          type: while
+          max_iterations: 200
+          max_duration_seconds: 600
+          body:
+          - id: if-over-popup
+            type: if
+            condition: matches("over-popup")
+            then:
+            - id: if-have-continue-btn
+              type: if
+              condition: matches("continue-chal")
+              then:
+              - id: click-continue-chal
+                type: click
+                target:
+                  template: continue-chal
+                retry:
+                  max_retries: 3
+                  interval_seconds: 1
+              else:
+              - id: break
+                type: break
+            else:
+            - id: sleep
+              type: sleep
+              seconds: 1
+        else: []
+      else:
+      - id: click-equip-gointo-button
+        type: click
+        target:
+          template: equip-gointo-button
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+    - id: click
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 8
+        interval_seconds: 1
+      on_error: skip-node
+    - id: wait-to-home-copy
+      type: wait-until
+      condition: matches("home")
+      timeout_seconds: 600
+      poll_interval_seconds: 2
+    - id: sleep-3
+      type: sleep
+      seconds: 1
+user_parameters: {}
+

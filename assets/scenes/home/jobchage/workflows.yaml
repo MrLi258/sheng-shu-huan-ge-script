@@ -1,0 +1,30 @@
+schema_version: 2
+id: scene-home-jobchage-routes
+name: 主页-转职
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  return-btn:
+    file: actions/return-btn.png
+    threshold: 0.97
+    region:
+      x: 612
+      y: 1169
+      width: 87
+      height: 111
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("return-btn")
+    - id: wait-until
+      type: wait-until
+      condition: scene_is("scene.home")

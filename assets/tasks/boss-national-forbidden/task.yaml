@@ -1,0 +1,424 @@
+schema_version: 2
+id: boss-national-forbidden
+name: 魔王-本国-禁地
+screen:
+  width: 720
+  height: 1280
+completion_metric: {variable: go_times_ocr_go_remain_text, label: 剩余次数, cast: 
+    integer, operator: lte}
+variables:
+  matched_refreshed_bosses:
+    type: match-list
+    default:
+  refreshed_boss0:
+    type: match
+    default:
+  refreshed_bosses_in_scene:
+    type: match-list
+    default:
+  go_times_ocr_raw:
+    type: string
+    default: ''
+  go_times_ocr_confidence:
+    type: float
+    default: 0.0
+  go_times_ocr_accepted:
+    type: boolean
+    default: false
+  go_times_ocr_matched:
+    type: boolean
+    default: false
+  go_times_ocr_go_remain_text:
+    type: string
+    default: '3'
+    static: true
+  go_times_ocr_go_total_text:
+    type: string
+    default: '0'
+  going_to_kill_boss_in_scene:
+    type: match
+    default:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  rage_ocr_raw:
+    type: string
+    default: ''
+  rage_ocr_confidence:
+    type: float
+    default: 0.0
+  rage_ocr_accepted:
+    type: boolean
+    default: false
+  rage_ocr_matched:
+    type: boolean
+    default: false
+  rage_ocr_rage_remain_text:
+    type: string
+    default: '0'
+  rage_ocr_rage_total_text:
+    type: string
+    default: '0'
+templates:
+  boss-entry:
+    file: actions/boss-entry.png
+    threshold: 0.93
+    region:
+      x: 632
+      y: 581
+      width: 88
+      height: 40
+  boss-entered:
+    file: states/boss-entered.png
+    threshold: 0.97
+    region:
+      x: 460
+      y: 1185
+      width: 106
+      height: 86
+  boss-national:
+    file: actions/boss-national.png
+    threshold: 0.97
+    region:
+      x: 135
+      y: 1198
+      width: 101
+      height: 78
+  boss-national-selected:
+    file: states/boss-national-selected.png
+    threshold: 0.96
+    region:
+      x: 142
+      y: 1049
+      width: 422
+      height: 105
+  boss-national-forbidden:
+    file: actions/boss-national-forbidden.png
+    threshold: 0.97
+    region:
+      x: 379
+      y: 1050
+      width: 180
+      height: 102
+  forbidden-selected:
+    file: states/forbidden-selected.png
+    threshold: 0.97
+    region:
+      x: 47
+      y: 5
+      width: 147
+      height: 50
+  forbidden-boss-refreshed:
+    file: actions/forbidden-boss-refreshed.png
+    threshold: 0.95
+    region:
+      x: 47
+      y: 810
+      width: 643
+      height: 43
+  national-selected-old:
+    file: states/national-selected-old.png
+    threshold: 0.96
+    region:
+      x: 142
+      y: 1049
+      width: 422
+      height: 105
+  go-btn:
+    file: actions/go-btn.png
+    threshold: 0.97
+    region:
+      x: 262
+      y: 944
+      width: 196
+      height: 46
+  consume-scroll-ensure:
+    file: actions/consume-scroll-ensure.png
+    threshold: 0.97
+    region:
+      x: 430
+      y: 664
+      width: 124
+      height: 38
+  consume-scroll-popup:
+    file: states/consume-scroll-popup.png
+    threshold: 0.97
+    region:
+      x: 265
+      y: 534
+      width: 248
+      height: 33
+  boss-refreshed-in-scene:
+    file: actions/boss-refreshed-in-scene.png
+    threshold: 0.81
+    region:
+      x: 281
+      y: 807
+      width: 75
+      height: 183
+  goout-btn:
+    file: actions/goout-btn.png
+    threshold: 0.97
+    region:
+      x: 647
+      y: 330
+      width: 53
+      height: 58
+  gointo-state:
+    file: states/gointo-state.png
+    threshold: 0.97
+    region:
+      x: 644
+      y: 674
+      width: 58
+      height: 55
+  home:
+    file: states/home.png
+    threshold: 0.97
+    region:
+      x: 26
+      y: 1047
+      width: 87
+      height: 27
+  purchase-by-rs:
+    file: actions/purchase-by-rs.png
+    threshold: 0.97
+    region:
+      x: 307
+      y: 942
+      width: 101
+      height: 42
+workflows:
+  main:
+    steps:
+    - id: click-boss
+      type: click
+      target:
+        template: boss-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-until
+      type: wait-until
+      condition: matches("boss-entered")
+    - id: click-national
+      type: click
+      target:
+        ocr: nation-boss-btn-ocr
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-national
+      type: wait-until
+      condition: matches("boss-national-selected")
+    - id: click-forbidden
+      type: click
+      target:
+        template: boss-national-forbidden
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: wait-forbidden
+      type: wait-until
+      condition: matches("forbidden-selected")
+    - id: ocr-go-times
+      type: ocr
+      output: go_times_ocr_raw
+      confidence_output: go_times_ocr_confidence
+      accepted_output: go_times_ocr_accepted
+      region:
+        x: 184
+        y: 868
+        width: 198
+        height: 54
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: go_times_ocr_raw
+      pattern: 进入次数\s*[:：]\s*(?P<go_remain>\d+)/(?P<go_total>\d+)
+      matched_output: go_times_ocr_matched
+      groups:
+        go_remain:
+          output: go_times_ocr_go_remain_text
+          default: '0'
+        go_total:
+          output: go_times_ocr_go_total_text
+          default: '0'
+    - id: if-go-times-gt0
+      type: if
+      condition: int(go_times_ocr_go_remain_text) > 2
+      then: []
+      else:
+      - id: return
+        type: return
+        value:
+          status: success
+          outputs: {}
+    - id: match-refreshed-bosses
+      type: match
+      target:
+        template: forbidden-boss-refreshed
+        selection:
+          order: right-to-left
+      output: matched_refreshed_bosses
+    - id: if-len-refreshed-boss-gt-3
+      type: if
+      condition: len(matched_refreshed_bosses) > 3
+      then:
+      - id: set-refreshed-boss0
+        type: set
+        variable: refreshed_boss0
+        value: matched_refreshed_bosses[0]
+      - id: click-refreshed-boss0
+        type: click
+        target:
+          variable: refreshed_boss0
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: click-gointo
+        type: click
+        target:
+          template: go-btn
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: wait-consume-popup
+        type: wait-until
+        condition: matches("consume-scroll-popup")
+      - id: click-consume-ensure
+        type: click
+        target:
+          template: consume-scroll-ensure
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: sleep-3
+        type: sleep
+        seconds: 1
+      - id: if-purchase-by-rs
+        type: if
+        condition: matches("purchase-by-rs")
+        then:
+        - id: click-purchase-by-rs
+          type: click
+          target:
+            template: purchase-by-rs
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        - id: click-consume-ensure-copy
+          type: click
+          target:
+            template: consume-scroll-ensure
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        else: []
+      - id: wait-gointo-state
+        type: wait-until
+        condition: matches("gointo-state")
+      - id: while-rage-consume-over
+        type: while
+        max_iterations: 600
+        max_duration_seconds: 6000
+        body:
+        - id: ocr-rage
+          type: ocr
+          output: rage_ocr_raw
+          confidence_output: rage_ocr_confidence
+          accepted_output: rage_ocr_accepted
+          region:
+            x: 109
+            y: 754
+            width: 78
+            height: 29
+          minimum_confidence: 0.8
+          preprocess:
+            grayscale: true
+            scale: 2
+            threshold: otsu
+            invert: false
+            color_filter:
+              enabled: true
+              r: 240
+              g: 240
+              b: 240
+              tolerance: 25
+              tolerance_r: 25
+              tolerance_g: 25
+              tolerance_b: 25
+        - id: regex-2
+          type: regex
+          input: rage_ocr_raw
+          pattern: \s*(?P<rage_remain>\d+)/(?P<rage_total>\d+)
+          matched_output: rage_ocr_matched
+          groups:
+            rage_remain:
+              output: rage_ocr_rage_remain_text
+              default: '0'
+            rage_total:
+              output: rage_ocr_rage_total_text
+              default: '0'
+        - id: if-rage-gt99
+          type: if
+          condition: int(rage_ocr_rage_remain_text) > 99
+          then:
+          - id: sleep-2
+            type: sleep
+            seconds: 10
+          else: []
+        - id: match-refreshed-bossed-in-scene
+          type: match
+          target:
+            template: boss-refreshed-in-scene
+          output: refreshed_bosses_in_scene
+        - id: if-len-refreshed-boss-in-scene-gt0
+          type: if
+          condition: len(refreshed_bosses_in_scene) > 0
+          then:
+          - id: set-going-to-kill-boss
+            type: set
+            variable: going_to_kill_boss_in_scene
+            value: refreshed_bosses_in_scene[0]
+          - id: click-going-to-kill-boss
+            type: click
+            target:
+              variable: going_to_kill_boss_in_scene
+            retry:
+              max_retries: 3
+              interval_seconds: 1
+          - id: sleep
+            type: sleep
+            seconds: 60
+          else: []
+        - id: if-match-home
+          type: if
+          condition: matches("home")
+          then:
+          - id: break
+            type: break
+          else: []
+      else: []
+

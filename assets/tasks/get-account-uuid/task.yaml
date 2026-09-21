@@ -1,0 +1,927 @@
+schema_version: 2
+id: get-account-uuid
+name: 获取账号uuid值
+screen:
+  width: 720
+  height: 1280
+variables:
+  if_do_all_setting:
+    type: boolean
+    default: true
+  ocr_4_raw:
+    type: string
+    default: ''
+  ocr_4_confidence:
+    type: float
+    default: 0.0
+  ocr_4_accepted:
+    type: boolean
+    default: false
+  ocr_4_matched:
+    type: boolean
+    default: false
+  if_get_uuid:
+    type: boolean
+    default: false
+  uuid_text:
+    type: string
+    default: ''
+  if_sign_out:
+    type: boolean
+    default: false
+templates:
+  avatar:
+    file: actions/avatar.png
+    threshold: 0.02
+    region:
+      x: 21
+      y: 19
+      width: 62
+      height: 70
+  avatar-setting:
+    file: states/avatar-setting.png
+    threshold: 0.97
+    region:
+      x: 142
+      y: 344
+      width: 352
+      height: 90
+  avatar-setting-entry:
+    file: actions/avatar-setting-entry.png
+    threshold: 0.97
+    region:
+      x: 142
+      y: 348
+      width: 68
+      height: 86
+  setting-popup-close-btn:
+    file: actions/setting-popup-close-btn.png
+    threshold: 0.97
+    region:
+      x: 668
+      y: 120
+      width: 37
+      height: 38
+  return-signin-btn:
+    file: actions/return-signin-btn.png
+    threshold: 0.97
+    region:
+      x: 88
+      y: 307
+      width: 137
+      height: 40
+  ui-should-checkpoint:
+    file: actions/ui-should-checkpoint.png
+    threshold: 0.99
+    region:
+      x: 54
+      y: 681
+      width: 383
+      height: 313
+  should-checkpoint-in-redpoint:
+    file: actions/should-checkpoint-in-redpoint.png
+    threshold: 0.99
+    region:
+      x: 54
+      y: 234
+      width: 42
+      height: 389
+  screen-lock-if-open:
+    file: actions/screen-lock-if-open.png
+    threshold: 0.99
+    region:
+      x: 60
+      y: 552
+      width: 29
+      height: 23
+  home:
+    file: states/home.png
+    threshold: 0.97
+    region:
+      x: 27
+      y: 1048
+      width: 86
+      height: 26
+  should-checkpoints-in-ui-sett-p1:
+    file: actions/should-checkpoints-in-ui-sett-p1.png
+    threshold: 0.99
+    region:
+      x: 59
+      y: 686
+      width: 376
+      height: 212
+  should-checkpoints-in-ui-sett-p2:
+    file: actions/should-checkpoints-in-ui-sett-p2.png
+    threshold: 0.99
+    region:
+      x: 399
+      y: 909
+      width: 33
+      height: 29
+  should-checkpoints-in-ui-sett-p3:
+    file: actions/should-checkpoints-in-ui-sett-p3.png
+    threshold: 0.99
+    region:
+      x: 60
+      y: 950
+      width: 30
+      height: 34
+  return-sign-in-popup-ensure:
+    file: actions/return-sign-in-popup-ensure.png
+    threshold: 0.97
+    region:
+      x: 452
+      y: 688
+      width: 83
+      height: 34
+  signin-page:
+    file: states/signin-page.png
+    threshold: 0.97
+    region:
+      x: 162
+      y: 468
+      width: 396
+      height: 44
+workflows:
+  main:
+    steps:
+    - id: if
+      type: if
+      condition: matches("home")
+      then:
+      - id: if-do-setting
+        type: if
+        condition: if_do_all_setting
+        then:
+        - id: call-open-all-checkpoint-in-ui-sett
+          type: call-workflow
+          workflow: open-all-checkpoint-in-ui-sett
+          task: get-account-uuid
+          inputs: {}
+          outputs: {}
+        - id: call-close-screen-lock-checkpoint-in-auto-bat-sett
+          type: call-workflow
+          workflow: close-screen-lock-checkpoint-in-auto-bat-sett
+          task: get-account-uuid
+          inputs: {}
+          outputs: {}
+        - id: call-close-all-redpoints-sett
+          type: call-workflow
+          workflow: close-all-redpoints-sett
+          task: get-account-uuid
+          inputs: {}
+          outputs: {}
+        else: []
+      else: []
+    - id: if-sign-out
+      type: if
+      condition: if_sign_out
+      then:
+      - id: call-sign-out-current-account
+        type: call-workflow
+        workflow: sign-out-current-account
+        task: get-account-uuid
+        inputs: {}
+        outputs: {}
+      else: []
+  open-all-checkpoint-in-ui-sett:
+    steps:
+    - id: click-avatar-copy
+      type: click
+      target:
+        template: avatar
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: matches("avatar-setting")
+    - id: wait-avatar-setting-popup-copy
+      type: wait-until
+      condition: matches("avatar-setting")
+      timeout_seconds: 50
+    - id: click-avatar-setting-entry-copy
+      type: click
+      target:
+        template: avatar-setting-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep-8
+      type: sleep
+      seconds: 1
+    - id: ocr
+      type: ocr
+      output: ui_sett_entered_ocr_raw
+      confidence_output: ui_sett_entered_ocr_confidence
+      accepted_output: ui_sett_entered_ocr_accepted
+      region:
+        x: 56
+        y: 123
+        width: 67
+        height: 43
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex
+      type: regex
+      input: ui_sett_entered_ocr_raw
+      pattern: (界面)
+      matched_output: ui_sett_entered_ocr_matched
+      groups: {}
+    - id: if-ui-sett-entered
+      type: if
+      condition: ui_sett_entered_ocr_matched
+      then:
+      - id: swipe
+        type: swipe
+        start:
+          x: 646
+          y: 1012
+        end:
+          x: 642
+          y: 650
+        duration_ms: 200
+        tap_at_end: false
+        end_hold_ms: 0
+      - id: sleep
+        type: sleep
+        seconds: 2
+      - id: match
+        type: match
+        target:
+          template: should-checkpoints-in-ui-sett-p1
+        output: ui_should_checkpoints_p1
+      - id: for-each-match
+        type: for-each-match
+        items: ui_should_checkpoints_p1
+        item: for_each_match_current
+        index: for_each_match_index
+        max_iterations: 100
+        max_duration_seconds: 60
+        body:
+        - id: click-
+          type: click
+          target:
+            variable: for_each_match_current
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+      - id: if-should-checkpoints-in-ui-sett-p
+        type: if
+        condition: matches("should-checkpoints-in-ui-sett-p2")
+        then:
+        - id: click-should-checkpoints-in-ui-sett-p2
+          type: click
+          target:
+            template: should-checkpoints-in-ui-sett-p2
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        else: []
+      - id: if-should-checkpoints-in-ui-sett-p3
+        type: if
+        condition: matches("should-checkpoints-in-ui-sett-p3")
+        then:
+        - id: click-should-checkpoints-in-ui-sett-p3
+          type: click
+          target:
+            template: should-checkpoints-in-ui-sett-p3
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        else: []
+      else: []
+    - id: click-setting-popup-close-btn-copy
+      type: click
+      target:
+        template: setting-popup-close-btn
+    interface:
+      locals:
+        ocr_raw:
+          type: string
+          default: ''
+        ocr_confidence:
+          type: float
+          default: 0
+        ocr_accepted:
+          type: boolean
+          default: false
+        ocr_matched:
+          type: boolean
+          default: false
+        ui_sett_entered_ocr_raw:
+          type: string
+          default: ''
+        ui_sett_entered_ocr_confidence:
+          type: float
+          default: 0
+        ui_sett_entered_ocr_accepted:
+          type: boolean
+          default: false
+        ui_sett_entered_ocr_matched:
+          type: boolean
+          default: false
+        for_each_match_current:
+          type: match
+          default:
+        for_each_match_index:
+          type: integer
+          default: 0
+        ui_should_checkpoints_p1:
+          type: match-list
+          default:
+  close-screen-lock-checkpoint-in-auto-bat-sett:
+    steps:
+    - id: click-avatar-copy-2
+      type: click
+      target:
+        template: avatar
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: matches("avatar-setting")
+    - id: wait-avatar-setting-popup-copy-2
+      type: wait-until
+      condition: matches("avatar-setting")
+      timeout_seconds: 50
+    - id: click-avatar-setting-entry-copy-2
+      type: click
+      target:
+        template: avatar-setting-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-auto-bat-sett-copy
+      type: click
+      target:
+        ocr: auto-bat-sett
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep-7
+      type: sleep
+      seconds: 1
+    - id: ocr-2
+      type: ocr
+      output: auto_bat_sett_entered_ocr_raw
+      confidence_output: auto_bat_sett_entered_ocr_confidence
+      accepted_output: auto_bat_sett_entered_ocr_accepted
+      region:
+        x: 53
+        y: 120
+        width: 70
+        height: 46
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-2
+      type: regex
+      input: auto_bat_sett_entered_ocr_raw
+      pattern: (挂机)
+      matched_output: auto_bat_sett_entered_ocr_matched
+      groups: {}
+    - id: if-auto-bat-sett-entered
+      type: if
+      condition: auto_bat_sett_entered_ocr_matched
+      then:
+      - id: sleep-6
+        type: sleep
+        seconds: 1
+      - id: if-screen-lock-if-open
+        type: if
+        condition: matches("screen-lock-if-open")
+        then:
+        - id: click
+          type: click
+          target:
+            template: screen-lock-if-open
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+        else: []
+      else: []
+    - id: click-setting-popup-close-btn-copy-2
+      type: click
+      target:
+        template: setting-popup-close-btn
+    interface:
+      locals:
+        ocr_2_raw:
+          type: string
+          default: ''
+        ocr_2_confidence:
+          type: float
+          default: 0
+        ocr_2_accepted:
+          type: boolean
+          default: false
+        ocr_2_matched:
+          type: boolean
+          default: false
+        auto_bat_sett_entered_ocr_raw:
+          type: string
+          default: ''
+        auto_bat_sett_entered_ocr_confidence:
+          type: float
+          default: 0
+        auto_bat_sett_entered_ocr_accepted:
+          type: boolean
+          default: false
+        auto_bat_sett_entered_ocr_matched:
+          type: boolean
+          default: false
+  close-all-redpoints-sett:
+    steps:
+    - id: click-avatar-copy-2-copy
+      type: click
+      target:
+        template: avatar
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: matches("avatar-setting")
+    - id: wait-avatar-setting-popup-copy-2-copy
+      type: wait-until
+      condition: matches("avatar-setting")
+      timeout_seconds: 50
+    - id: click-avatar-setting-entry-copy-2-copy
+      type: click
+      target:
+        template: avatar-setting-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-redpot-noti-copy
+      type: click
+      target:
+        ocr: redpot-noti
+      condition: matched
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep-9
+      type: sleep
+      seconds: 1
+    - id: ocr-3
+      type: ocr
+      output: redpoint_sett_entered_ocr_raw
+      confidence_output: redpoint_sett_entered_ocr_confidence
+      accepted_output: redpoint_sett_entered_ocr_accepted
+      region:
+        x: 47
+        y: 120
+        width: 80
+        height: 49
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-3
+      type: regex
+      input: redpoint_sett_entered_ocr_raw
+      pattern: (红点)
+      matched_output: redpoint_sett_entered_ocr_matched
+      groups: {}
+    - id: if-redpoint-sett-entered
+      type: if
+      condition: redpoint_sett_entered_ocr_matched
+      then:
+      - id: match-2
+        type: match
+        target:
+          template: should-checkpoint-in-redpoint
+        output: redpoint_sett_should_checkpoints
+      - id: for-each-match-2
+        type: for-each-match
+        items: redpoint_sett_should_checkpoints
+        item: for_each_match_2_current
+        index: for_each_match_2_index
+        max_iterations: 100
+        max_duration_seconds: 60
+        body:
+        - id: click-2
+          type: click
+          target:
+            variable: for_each_match_2_current
+          retry:
+            max_retries: 3
+            interval_seconds: 1
+      else: []
+    - id: click-setting-popup-close-btn-copy-3
+      type: click
+      target:
+        template: setting-popup-close-btn
+    - id: call-try-to-swip-pop-rp
+      type: call-workflow
+      workflow: try-to-swip-pop-rp
+      task: choose-serv
+      inputs: {}
+      outputs: {}
+    interface:
+      locals:
+        ocr_3_raw:
+          type: string
+          default: ''
+        ocr_3_confidence:
+          type: float
+          default: 0
+        ocr_3_accepted:
+          type: boolean
+          default: false
+        ocr_3_matched:
+          type: boolean
+          default: false
+        ocr_3_raw_2:
+          type: string
+          default: ''
+        ocr_3_confidence_2:
+          type: float
+          default: 0
+        ocr_3_accepted_2:
+          type: boolean
+          default: false
+        ocr_3_matched_2:
+          type: boolean
+          default: false
+        ocr_3_raw_3:
+          type: string
+          default: ''
+        ocr_3_confidence_3:
+          type: float
+          default: 0
+        ocr_3_accepted_3:
+          type: boolean
+          default: false
+        ocr_3_matched_3:
+          type: boolean
+          default: false
+        redpoint_sett_entered_ocr_raw:
+          type: string
+          default: ''
+        redpoint_sett_entered_ocr_confidence:
+          type: float
+          default: 0
+        redpoint_sett_entered_ocr_accepted:
+          type: boolean
+          default: false
+        redpoint_sett_entered_ocr_matched:
+          type: boolean
+          default: false
+        redpoint_sett_should_checkpoints:
+          type: match-list
+          default:
+        for_each_match_2_current:
+          type: match
+          default:
+        for_each_match_2_index:
+          type: integer
+          default: 0
+  sign-out-current-account:
+    steps:
+    - id: click-avatar-copy-2-copy-copy-copy
+      type: click
+      target:
+        template: avatar
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: matches("avatar-setting")
+    - id: wait-avatar-setting-popup-copy-2-copy-copy-copy
+      type: wait-until
+      condition: matches("avatar-setting")
+      timeout_seconds: 50
+    - id: click-avatar-setting-entry-copy-2-copy-copy-copy
+      type: click
+      target:
+        template: avatar-setting-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: click-return-signin-btn
+      type: click
+      target:
+        template: return-signin-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep-2
+      type: sleep
+      seconds: 1
+    - id: ocr-6
+      type: ocr
+      output: return_sign_in_popup_raw
+      confidence_output: return_sign_in_popup_confidence
+      accepted_output: return_sign_in_popup_accepted
+      region:
+        x: 236
+        y: 555
+        width: 222
+        height: 33
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-6
+      type: regex
+      input: return_sign_in_popup_raw
+      pattern: (您确定要返回登录吗)
+      matched_output: return_sign_in_popup_matched
+      groups: {}
+    - id: if-3
+      type: if
+      condition: return_sign_in_popup_matched
+      then:
+      - id: click-return-sign-in-popup-ensure
+        type: click
+        target:
+          template: return-sign-in-popup-ensure
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      else: []
+    - id: wait-signin-page
+      type: wait-until
+      condition: matches("signin-page")
+      timeout_seconds: 30
+    - id: sleep-3
+      type: sleep
+      seconds: 1
+    interface:
+      locals:
+        ocr_6_raw:
+          type: string
+          default: ''
+        ocr_6_confidence:
+          type: float
+          default: 0
+        ocr_6_accepted:
+          type: boolean
+          default: false
+        ocr_6_matched:
+          type: boolean
+          default: false
+        return_sign_in_popup_raw:
+          type: string
+          default: ''
+        return_sign_in_popup_confidence:
+          type: float
+          default: 0
+        return_sign_in_popup_accepted:
+          type: boolean
+          default: false
+        return_sign_in_popup_matched:
+          type: boolean
+          default: false
+  check-account-uuid:
+    steps:
+    - id: click-avatar-copy-2-copy-copy
+      type: click
+      target:
+        template: avatar
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: matches("avatar-setting")
+    - id: wait-avatar-setting-popup-copy-2-copy-copy
+      type: wait-until
+      condition: matches("avatar-setting")
+      timeout_seconds: 50
+    - id: click-avatar-setting-entry-copy-2-copy-copy
+      type: click
+      target:
+        template: avatar-setting-entry
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+    - id: sleep-5
+      type: sleep
+      seconds: 1
+    - id: ocr-5
+      type: ocr
+      output: ui_sett_entered_ocr_raw
+      confidence_output: ui_sett_entered_ocr_confidence
+      accepted_output: ui_sett_entered_ocr_accepted
+      region:
+        x: 56
+        y: 123
+        width: 67
+        height: 43
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: regex-5
+      type: regex
+      input: ui_sett_entered_ocr_raw
+      pattern: (界面)
+      matched_output: ui_sett_entered_ocr_matched
+      groups: {}
+    - id: if-2
+      type: if
+      condition: ui_sett_entered_ocr_matched
+      then:
+      - id: sleep-4
+        type: sleep
+        seconds: 1
+      - id: ocr-4
+        type: ocr
+        output: account_uuid_ocr_raw
+        confidence_output: account_uuid_ocr_confidence
+        accepted_output: account_uuid_ocr_accepted
+        region:
+          x: 299
+          y: 250
+          width: 135
+          height: 42
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex-4
+        type: regex
+        input: account_uuid_ocr_raw
+        pattern: (?P<uuid>\d+)
+        matched_output: account_uuid_ocr_matched
+        groups:
+          uuid:
+            output: account_uuid_ocr_uuid_text
+            default: '0'
+      - id: click-setting-popup-close-btn-copy-3-copy
+        type: click
+        target:
+          template: setting-popup-close-btn
+      - id: if-account-uuid-matched
+        type: if
+        condition: account_uuid_ocr_matched and target_uuid == 
+          account_uuid_ocr_uuid_text
+        then:
+        - id: return
+          type: return
+          value:
+            status: success
+            outputs:
+              check_result: 'true'
+        else:
+        - id: return-2
+          type: return
+          value:
+            status: success
+            outputs:
+              check_result: 'false'
+      else:
+      - id: click-setting-popup-close-btn-copy-3-copy-copy
+        type: click
+        target:
+          template: setting-popup-close-btn
+      - id: return-3
+        type: return
+        value:
+          status: success
+          outputs:
+            check_result: 'false'
+    interface:
+      locals:
+        ocr_4_raw:
+          type: string
+          default: ''
+        ocr_4_confidence:
+          type: float
+          default: 0
+        ocr_4_accepted:
+          type: boolean
+          default: false
+        ocr_4_matched:
+          type: boolean
+          default: false
+        account_uuid_ocr_raw:
+          type: string
+          default: ''
+        account_uuid_ocr_confidence:
+          type: float
+          default: 0
+        account_uuid_ocr_accepted:
+          type: boolean
+          default: false
+        account_uuid_ocr_matched:
+          type: boolean
+          default: false
+        account_uuid_ocr_uuid_text:
+          type: string
+          default: '0'
+        ocr_5_raw:
+          type: string
+          default: ''
+        ocr_5_confidence:
+          type: float
+          default: 0
+        ocr_5_accepted:
+          type: boolean
+          default: false
+        ocr_5_matched:
+          type: boolean
+          default: false
+        ui_sett_entered_ocr_raw:
+          type: string
+          default: ''
+        ui_sett_entered_ocr_confidence:
+          type: float
+          default: 0
+        ui_sett_entered_ocr_accepted:
+          type: boolean
+          default: false
+        ui_sett_entered_ocr_matched:
+          type: boolean
+          default: false
+      outputs:
+        check_result:
+          type: boolean
+      inputs:
+        target_uuid:
+          type: string
+  check-accoun-uuid-always-true:
+    steps:
+    - id: return-4
+      type: return
+      value:
+        status: success
+        outputs:
+          check_result: 'true'
+    interface:
+      outputs:
+        check_result:
+          type: boolean
+user_parameters:
+  if_sign_out:
+    variable: if_sign_out
+    label: if_sign_out
+    default: false
+    required: true
+    choices:
+    - true
+    - false
+  if_do_all_setting:
+    variable: if_do_all_setting
+    label: if_do_all_setting
+    default: true
+    required: true
+    choices:
+    - true
+    - false
+  if_get_uuid:
+    variable: if_get_uuid
+    label: if_get_uuid
+    default: true
+    required: true
+    choices:
+    - true
+    - false

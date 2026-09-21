@@ -1,0 +1,57 @@
+schema_version: 2
+id: sanctuary-investigation-office
+name: sanctuary-investigation-office OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  sanctuary_investigation_office_raw:
+    type: string
+    default: ''
+  sanctuary_investigation_office_confidence:
+    type: float
+    default: 0.0
+  sanctuary_investigation_office_accepted:
+    type: boolean
+    default: false
+  sanctuary_investigation_office_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-sanctuary-investigation-office
+      type: ocr
+      region:
+        x: 595
+        y: 604
+        width: 38
+        height: 99
+      output: sanctuary_investigation_office_raw
+      confidence_output: sanctuary_investigation_office_confidence
+      accepted_output: sanctuary_investigation_office_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-sanctuary-investigation-office
+      type: regex
+      input: sanctuary_investigation_office_raw
+      pattern: (调查所)
+      matched_output: sanctuary_investigation_office_matched
+      groups: {}
+capture_sample:
+  text: 调查所
+  confidence: 0.99987
+  matched: true
+  groups: {}
+

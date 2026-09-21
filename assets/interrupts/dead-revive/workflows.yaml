@@ -1,0 +1,44 @@
+schema_version: 2
+id: dead-revive-popup
+name: 死亡后复活弹窗处理流程
+screen:
+  width: 720
+  height: 1280
+variables:
+  if_revive_cosum_rs:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: if
+      type: if
+      condition: if_revive_cosum_rs
+      then:
+      - id: click-revive-in-place
+        type: click
+        target:
+          ocr: revive-in-place
+        condition: accepted and matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+        on_error: skip-task
+      else:
+      - id: click-normal-revive
+        type: click
+        target:
+          ocr: normal-revive
+        condition: matched
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+        on_error: skip-task
+user_parameters:
+  if_revive_cosum_rs:
+    variable: if_revive_cosum_rs
+    label: if_revive_cosum_rs
+    default: false
+    description: 是否花费红星复活
+

@@ -1,0 +1,26 @@
+schema_version: 2
+id: could-refound
+name: 可找回提示弹窗
+anchors:
+- file: anchors/could-refound-ensure-btn.png
+  threshold: 0.97
+  region:
+    x: 431
+    y: 687
+    width: 132
+    height: 44
+- file: anchors/could-refound-text.png
+  threshold: 0.97
+  region:
+    x: 154
+    y: 551
+    width: 409
+    height: 36
+anchor_mode: all
+workflow: main
+stable_hits: 1
+cooldown_seconds: 0
+timeout_seconds: 60
+chain_timeout_seconds: 180
+max_depth: 8
+priority: 1000

@@ -1,0 +1,15 @@
+schema_version: 2
+id: scene.home.sanctuary.expedition
+name: 主页-圣域-远征
+parent: scene.home.sanctuary
+anchors:
+- file: anchors/home-sanc-expde.png
+  threshold: 0.97
+  region:
+    x: 46
+    y: 9
+    width: 105
+    height: 40
+return_workflow: return-from-exped
+anchor_mode: all
+

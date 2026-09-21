@@ -1,0 +1,57 @@
+schema_version: 2
+id: ser-boss-btn-ocr
+name: ser-boss-btn-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  ser_boss_btn_ocr_raw:
+    type: string
+    default: ''
+  ser_boss_btn_ocr_confidence:
+    type: float
+    default: 0.0
+  ser_boss_btn_ocr_accepted:
+    type: boolean
+    default: false
+  ser_boss_btn_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-ser-boss-btn-ocr
+      type: ocr
+      region:
+        x: 20
+        y: 1241
+        width: 101
+        height: 32
+      output: ser_boss_btn_ocr_raw
+      confidence_output: ser_boss_btn_ocr_confidence
+      accepted_output: ser_boss_btn_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-ser-boss-btn-ocr
+      type: regex
+      input: ser_boss_btn_ocr_raw
+      pattern: (本服魔王)
+      matched_output: ser_boss_btn_ocr_matched
+      groups: {}
+capture_sample:
+  text: 本服魔王
+  confidence: 0.99972
+  matched: true
+  groups: {}
+

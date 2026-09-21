@@ -1,0 +1,15 @@
+name: total_online
+file: total_online.png
+state: welfare-page
+region:
+- 0.6916666666666667
+- 0.80390625
+- 1.0
+- 0.9640625
+threshold: 0.86
+click_offset:
+- 0
+- 0
+role: action-target
+page_id: welfare-page
+

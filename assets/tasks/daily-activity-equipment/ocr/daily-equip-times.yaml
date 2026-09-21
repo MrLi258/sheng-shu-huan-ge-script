@@ -1,0 +1,65 @@
+schema_version: 2
+id: daily-equip-times
+name: daily-equip-times OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  daily_equip_times_raw:
+    type: string
+    default: ''
+  daily_equip_times_confidence:
+    type: float
+    default: 0.0
+  daily_equip_times_accepted:
+    type: boolean
+    default: false
+  daily_equip_times_matched:
+    type: boolean
+    default: false
+  daily_equip_times_remain_text:
+    type: string
+    default: '0'
+  daily_equip_times_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-daily-equip-times
+      type: ocr
+      region:
+        x: 274
+        y: 805
+        width: 183
+        height: 48
+      output: daily_equip_times_raw
+      confidence_output: daily_equip_times_confidence
+      accepted_output: daily_equip_times_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-daily-equip-times
+      type: regex
+      input: daily_equip_times_raw
+      pattern: 剩余次数：\s*(?P<remain>\d+)/(?P<total>\d+)
+      matched_output: daily_equip_times_matched
+      groups:
+        remain:
+          output: daily_equip_times_remain_text
+          default: '0'
+        total:
+          output: daily_equip_times_total_text
+          default: '0'
+capture_sample:
+  text: 剩余次数： 3/3
+  confidence: 0.98812
+  matched: true
+  groups:
+    remain: '3'
+    total: '3'
+

@@ -1,0 +1,56 @@
+schema_version: 2
+id: smelt-result-ensure-btn-ocr
+name: smelt-result-ensure-btn-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  smelt_result_ensure_btn_ocr_raw:
+    type: string
+    default: ''
+  smelt_result_ensure_btn_ocr_confidence:
+    type: float
+    default: 0.0
+  smelt_result_ensure_btn_ocr_accepted:
+    type: boolean
+    default: false
+  smelt_result_ensure_btn_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-smelt-result-ensure-btn-ocr
+      type: ocr
+      region:
+        x: 314
+        y: 815
+        width: 87
+        height: 37
+      output: smelt_result_ensure_btn_ocr_raw
+      confidence_output: smelt_result_ensure_btn_ocr_confidence
+      accepted_output: smelt_result_ensure_btn_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-smelt-result-ensure-btn-ocr
+      type: regex
+      input: smelt_result_ensure_btn_ocr_raw
+      pattern: (\s*确\s*认\s*)
+      matched_output: smelt_result_ensure_btn_ocr_matched
+      groups: {}
+capture_sample:
+  text: 确 认
+  confidence: 0.99987
+  matched: true
+  groups: {}

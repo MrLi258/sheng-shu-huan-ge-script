@@ -1,0 +1,65 @@
+schema_version: 2
+id: pur-times-ocr
+name: pur-times-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  pur_times_ocr_raw:
+    type: string
+    default: ''
+  pur_times_ocr_confidence:
+    type: float
+    default: 0.0
+  pur_times_ocr_accepted:
+    type: boolean
+    default: false
+  pur_times_ocr_matched:
+    type: boolean
+    default: false
+  pur_times_ocr_pur_remain_text:
+    type: string
+    default: '0'
+  pur_times_ocr_pur_total_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-pur-times-ocr
+      type: ocr
+      region:
+        x: 272
+        y: 588
+        width: 193
+        height: 39
+      output: pur_times_ocr_raw
+      confidence_output: pur_times_ocr_confidence
+      accepted_output: pur_times_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+    - id: extract-pur-times-ocr
+      type: regex
+      input: pur_times_ocr_raw
+      pattern: 每日可购买\s*(?P<pur_remain>\d+)/(?P<pur_total>\d+)次
+      matched_output: pur_times_ocr_matched
+      groups:
+        pur_remain:
+          output: pur_times_ocr_pur_remain_text
+          default: '0'
+        pur_total:
+          output: pur_times_ocr_pur_total_text
+          default: '0'
+capture_sample:
+  text: 每日可购买3/3次
+  confidence: 0.99852
+  matched: true
+  groups:
+    pur_remain: '3'
+    pur_total: '3'
+

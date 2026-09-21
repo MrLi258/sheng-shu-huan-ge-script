@@ -1,0 +1,57 @@
+schema_version: 2
+id: nation-boss-btn-ocr
+name: nation-boss-btn-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  nation_boss_btn_ocr_raw:
+    type: string
+    default: ''
+  nation_boss_btn_ocr_confidence:
+    type: float
+    default: 0.0
+  nation_boss_btn_ocr_accepted:
+    type: boolean
+    default: false
+  nation_boss_btn_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-nation-boss-btn-ocr
+      type: ocr
+      region:
+        x: 126
+        y: 1240
+        width: 109
+        height: 33
+      output: nation_boss_btn_ocr_raw
+      confidence_output: nation_boss_btn_ocr_confidence
+      accepted_output: nation_boss_btn_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-nation-boss-btn-ocr
+      type: regex
+      input: nation_boss_btn_ocr_raw
+      pattern: (本国魔王)
+      matched_output: nation_boss_btn_ocr_matched
+      groups: {}
+capture_sample:
+  text: 本国魔王
+  confidence: 0.99986
+  matched: true
+  groups: {}
+

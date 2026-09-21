@@ -1,0 +1,60 @@
+schema_version: 2
+id: crystal2-over-ocr
+name: crystal2-over-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  crystal2_over_ocr_raw:
+    type: string
+    default: ''
+  crystal2_over_ocr_confidence:
+    type: float
+    default: 0.0
+  crystal2_over_ocr_accepted:
+    type: boolean
+    default: false
+  crystal2_over_ocr_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-crystal2-over-ocr
+      type: ocr
+      region:
+        x: 105
+        y: 690
+        width: 99
+        height: 58
+      output: crystal2_over_ocr_raw
+      confidence_output: crystal2_over_ocr_confidence
+      accepted_output: crystal2_over_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: true
+          r: 245
+          g: 122
+          b: 122
+          tolerance: 25
+          tolerance_r: 43
+          tolerance_g: 30
+          tolerance_b: 38
+    - id: extract-crystal2-over-ocr
+      type: regex
+      input: crystal2_over_ocr_raw
+      pattern: (已探索)
+      matched_output: crystal2_over_ocr_matched
+      groups: {}
+capture_sample:
+  text: ''
+  confidence: 0.0
+  matched: false
+  groups: {}
+

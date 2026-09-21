@@ -1,0 +1,9 @@
+schema_version: 2
+id: scene.home.social
+name: 主页-社交
+parent: scene.home
+anchors:
+- ocr: social-navigation
+  condition: accepted and matched
+anchor_mode: any
+return_workflow: main

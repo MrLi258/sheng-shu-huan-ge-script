@@ -1,0 +1,63 @@
+schema_version: 2
+id: leaves-count-ocr
+name: leaves-count-ocr OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  leaves_count_ocr_raw:
+    type: string
+    default: ''
+  leaves_count_ocr_confidence:
+    type: float
+    default: 0.0
+  leaves_count_ocr_accepted:
+    type: boolean
+    default: false
+  leaves_count_ocr_matched:
+    type: boolean
+    default: false
+  leaves_count_ocr_leaves_count_get_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-leaves-count-ocr
+      type: ocr
+      region:
+        x: 225
+        y: 726
+        width: 270
+        height: 30
+      output: leaves_count_ocr_raw
+      confidence_output: leaves_count_ocr_confidence
+      accepted_output: leaves_count_ocr_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-leaves-count-ocr
+      type: regex
+      input: leaves_count_ocr_raw
+      pattern: 本次获得奇幻晶叶\s*[:：]\s*(?P<leaves_count_get>\d+)\s*
+      matched_output: leaves_count_ocr_matched
+      groups:
+        leaves_count_get:
+          output: leaves_count_ocr_leaves_count_get_text
+          default: '0'
+capture_sample:
+  text: 本次获得奇幻晶叶： 280
+  confidence: 0.99944
+  matched: true
+  groups:
+    leaves_count_get: '280'
