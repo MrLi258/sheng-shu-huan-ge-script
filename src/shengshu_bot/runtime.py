@@ -108,6 +108,8 @@ class TaskContext:
     interrupt_checkpoint: Any | None = None
     interrupt_drain: Any | None = None
     interrupt_arbiter: Any | None = None
+    # 动作前门禁（spec 007 US1）：NestedPopupHandler.action_gate；None 时回退旧行为
+    interrupt_action_gate: Any | None = None
     popup_active: bool = False
     frame: dict[str, Any] = field(default_factory=dict)
     interrupt_seconds: float = 0.0

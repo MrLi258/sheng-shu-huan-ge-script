@@ -28,6 +28,9 @@ class _Returned(Exception):
     def __init__(self, value: WorkflowReturn): self.value = value
 class _SkipTask(Exception): pass
 
+# 动作前门禁（spec 007 US1）单节点最多连续中断次数，超过即 fail-closed，杜绝画面长期不干净时死循环
+ACTION_GATE_MAX_ATTEMPTS = 10
+
 
 def _template_spec(task: TaskDefinition, template_id: str) -> TemplateSpec:
     item = task.templates[template_id]
@@ -279,6 +282,21 @@ class WorkflowExecutor:
     def _action_allowed(self) -> None:
         self._checkpoint()
 
+    def _action_gate(self, node_id: str, action_kind: str):
+        """单次动作前门禁（spec 007 C3）。无门禁回调时维持旧行为（仅抢占检查点），返回 None；否则返回 ActionGateResult。"""
+        callback=getattr(self.context,'interrupt_action_gate',None)
+        if callback is None:
+            self.context.preemption.checkpoint(defer_scheduled=self.context.popup_active)
+            return None
+        return callback(self,node_id=node_id,action_kind=action_kind)
+
+    def _gate_until_allowed(self, node_id: str, action_kind: str) -> None:
+        """固定坐标动作（input-text / swipe 追加动作）：门禁处理弹窗直至放行；持续被中断则 fail-closed。"""
+        for _ in range(ACTION_GATE_MAX_ATTEMPTS+1):
+            result=self._action_gate(node_id,action_kind)
+            if result is None or result.allowed:return
+        raise WorkflowError(f"节点 {node_id} 动作前门禁多次被弹窗中断，已停止")
+
     def _execute_node(self, node: NodeDefinition, loop_depth: int) -> None:
         self._checkpoint(); kind = node.type
         if kind == "noop": return
@@ -418,7 +436,7 @@ class WorkflowExecutor:
                 if isinstance(result.outputs[returned],ScreenPoint):self._visual_producers[str(variable)]=node
             return
         if kind == "click":
-            self._action_allowed();attempt=0;retry=node.data.get("retry") or {};success_condition=retry.get("success_condition")
+            self._action_allowed();attempt=0;gate_attempts=0;retry=node.data.get("retry") or {};success_condition=retry.get("success_condition")
             while True:
                 try: point = self._point(node)
                 except (_CandidateMissing,WorkflowError) as exc:
@@ -433,7 +451,12 @@ class WorkflowExecutor:
                 if self.context.mode == RunMode.CONFIRM:
                     self._checkpoint();self.context.invalidate_visual_state();point = self._point(node)
                     if any(item.contains(Point(point.x, point.y)) for item in self._forbidden()): raise WorkflowError("重新定位的点击坐标位于禁区")
-                self.context.preemption.checkpoint(defer_scheduled=self.context.popup_active);self.context.device.tap(point.x, point.y);self.context.invalidate_visual_state()
+                gate=self._action_gate(node.id,'tap')
+                if gate is not None and not gate.allowed:
+                    gate_attempts+=1
+                    if gate_attempts>ACTION_GATE_MAX_ATTEMPTS:raise WorkflowError(f"节点 {node.id} 动作前门禁多次被弹窗中断，已停止")
+                    self.context.invalidate_visual_state();continue
+                self.context.device.tap(point.x, point.y);self.context.invalidate_visual_state()
                 if not success_condition:return
                 self._sleep(float(retry["interval_seconds"]));self.context.invalidate_visual_state()
                 passed=self._evaluate(success_condition)
@@ -451,7 +474,8 @@ class WorkflowExecutor:
             if self.context.mode == RunMode.DRY_RUN:return
             if self.context.event_sink:self.context.event_sink.publish("action-proposed",node_id=node.id,kind="input-text",text=value,length=len(value),clear_existing=clear,submit=submit)
             if self.context.mode == RunMode.CONFIRM and not self.context.confirm(f"任务 {self.task.id} 节点 {node.id} 输入 {value!r}，是否执行？[y/N] "):raise TaskCancelled("用户取消")
-            self.context.preemption.checkpoint(defer_scheduled=self.context.popup_active);self.context.device.input_text(value,clear,submit);self.context.invalidate_visual_state();return
+            self._gate_until_allowed(node.id,'input-text')
+            self.context.device.input_text(value,clear,submit);self.context.invalidate_visual_state();return
         if kind == "swipe":
             self._action_allowed(); start_raw, end_raw = node.data.get("start") or {}, node.data.get("end") or {}
             start, end = Point(int(start_raw["x"]), int(start_raw["y"])), Point(int(end_raw["x"]), int(end_raw["y"]))
@@ -466,9 +490,10 @@ class WorkflowExecutor:
             extra = (f'，随后重新按住终点 {hold} 毫秒再松开（可能触发长按）' if hold else '，随后额外点击终点（可能误触）') if node.data.get('tap_at_end') else ''
             if release:extra=f'，随后从终点拖至 ({release["x"]},{release["y"]}) 释放，持续 {node.data.get("release_duration_ms",500)} 毫秒'
             if self.context.mode == RunMode.CONFIRM and not self.context.confirm(f"任务 {self.task.id} 节点 {node.id} 滑动{extra}，是否执行？[y/N] "): raise TaskCancelled("用户取消")
-            self.context.preemption.checkpoint(defer_scheduled=self.context.popup_active); self.context.device.swipe(start.x,start.y,end.x,end.y,int(node.data.get("duration_ms",500))); self.context.invalidate_visual_state()
+            self._gate_until_allowed(node.id,'swipe')
+            self.context.device.swipe(start.x,start.y,end.x,end.y,int(node.data.get("duration_ms",500))); self.context.invalidate_visual_state()
             if node.data.get('tap_at_end') or release:
-                self.context.preemption.checkpoint()
+                self._gate_until_allowed(node.id,'tap' if (node.data.get('tap_at_end') and not release) else 'swipe')
                 if release:
                     self.context.device.swipe(end.x,end.y,release['x'],release['y'],node.data.get('release_duration_ms',500))
                 elif hold:

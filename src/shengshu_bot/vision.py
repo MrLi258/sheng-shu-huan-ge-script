@@ -73,10 +73,10 @@ class VisionEngine:
             else:
                 self._template_cache.pop(str(Path(file).resolve()), None)
 
-    def match(self, screen: np.ndarray, spec: TemplateSpec) -> MatchResult | None:
+    def match(self, screen: np.ndarray, spec: TemplateSpec, *, screen_revision: int = -1) -> MatchResult | None:
         self.validate_screen(screen)
         template = self._load_template(spec.file)
-        matches, _ = self._find_all_arrays(screen, template, spec.region.pixels(*screen.shape[1::-1]), spec.threshold, 0.3, spec)
+        matches, _ = self._find_all_arrays(screen, template, spec.region.pixels(*screen.shape[1::-1]), spec.threshold, 0.3, spec, screen_revision)
         return matches[0] if matches else None
 
     def find_all_arrays(self, screen: np.ndarray, template: np.ndarray, region: tuple[int, int, int, int], threshold: float, *, iou_threshold: float = .3, name: str = "capture") -> tuple[list[MatchResult], float | None]:
@@ -94,7 +94,7 @@ class VisionEngine:
         scores = 1.0 - cv2.matchTemplate(search, template, cv2.TM_SQDIFF_NORMED)
         return float(cv2.minMaxLoc(scores)[1])
 
-    def _find_all_arrays(self, screen: np.ndarray, template: np.ndarray, region: tuple[int, int, int, int], threshold: float, iou_threshold: float, spec: TemplateSpec) -> tuple[list[MatchResult], float | None]:
+    def _find_all_arrays(self, screen: np.ndarray, template: np.ndarray, region: tuple[int, int, int, int], threshold: float, iou_threshold: float, spec: TemplateSpec, screen_revision: int = -1) -> tuple[list[MatchResult], float | None]:
         x1, y1, x2, y2 = region
         search = screen[y1:y2, x1:x2]
         th, tw = template.shape[:2]
@@ -103,7 +103,7 @@ class VisionEngine:
         scores = 1.0 - cv2.matchTemplate(search, template, cv2.TM_SQDIFF_NORMED)
         _, best_score, _, _ = cv2.minMaxLoc(scores)
         ys, xs = np.where(scores >= threshold)
-        candidates = [MatchResult(spec.name, float(scores[y, x]), (x1 + x + tw // 2 + spec.click_offset[0], y1 + y + th // 2 + spec.click_offset[1]), (x1 + x, y1 + y, x1 + x + tw, y1 + y + th), spec.state) for y, x in zip(ys.tolist(), xs.tolist())]
+        candidates = [MatchResult(spec.name, float(scores[y, x]), (x1 + x + tw // 2 + spec.click_offset[0], y1 + y + th // 2 + spec.click_offset[1]), (x1 + x, y1 + y, x1 + x + tw, y1 + y + th), spec.state, screen_revision) for y, x in zip(ys.tolist(), xs.tolist())]
         candidates.sort(key=lambda item: -item.confidence)
         kept: list[MatchResult] = []
         def iou(a, b):
@@ -116,11 +116,11 @@ class VisionEngine:
         return kept, float(best_score)
 
     def find_all(self, screen: np.ndarray, spec: TemplateSpec, *, iou_threshold: float = .3,
-                 region: tuple[int, int, int, int] | None = None) -> list[MatchResult]:
+                 region: tuple[int, int, int, int] | None = None, screen_revision: int = -1) -> list[MatchResult]:
         self.validate_screen(screen)
         template = self._load_template(spec.file)
         search_region = region or spec.region.pixels(screen.shape[1], screen.shape[0])
-        return self._find_all_arrays(screen, template, search_region, spec.threshold, iou_threshold, spec)[0]
+        return self._find_all_arrays(screen, template, search_region, spec.threshold, iou_threshold, spec, screen_revision)[0]
 
     def best_confidence(self, screen: np.ndarray, spec: TemplateSpec,
                         region: tuple[int, int, int, int] | None = None) -> float:

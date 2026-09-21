@@ -26,6 +26,7 @@ def _with_popup_handler(context,library,definitions,enabled,run,inputs=None,acti
     nested=NestedPopupHandler(selected,library,recognizer,allowed,inputs=inputs,chain_timeout_seconds=chain_timeout_seconds,arbiter=arbiter)
     nested.context=context
     previous=getattr(context,'interrupt_checkpoint',None);context.interrupt_checkpoint=nested.checkpoint
+    previous_gate=getattr(context,'interrupt_action_gate',None);context.interrupt_action_gate=nested.action_gate
     previous_drain=getattr(context,'interrupt_drain',None);previous_arbiter=getattr(context,'interrupt_arbiter',None)
     context.interrupt_drain=lambda:nested.drain(context);context.interrupt_arbiter=arbiter
     monitor=PopupMonitor(context.device,recognizer,selected,allowed,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source)
@@ -36,7 +37,7 @@ def _with_popup_handler(context,library,definitions,enabled,run,inputs=None,acti
         if not getattr(context,'automation_blocked',False):nested.drain(context)
         return result
     finally:
-        monitor.stop();context.interrupt_checkpoint=previous;context.interrupt_drain=previous_drain;context.interrupt_arbiter=previous_arbiter
+        monitor.stop();context.interrupt_checkpoint=previous;context.interrupt_drain=previous_drain;context.interrupt_arbiter=previous_arbiter;context.interrupt_action_gate=previous_gate
 
 def _run_lifecycle_workflow(context,library,task,workflow,inputs,definitions,enabled):
     return _with_popup_handler(context,library,definitions,enabled,lambda:WorkflowExecutor().run(task,context,workflow,function_inputs=inputs))
@@ -301,6 +302,7 @@ class RunManager:
                     nested=NestedPopupHandler(selected,library,recognizer,lambda:enabled,arbiter=arbiter)
                     nested.context=context
                     context.interrupt_checkpoint=nested.checkpoint
+                    context.interrupt_action_gate=nested.action_gate
                     context.interrupt_arbiter=arbiter;context.interrupt_drain=lambda:nested.drain(context)
                     monitor=PopupMonitor(context.device,recognizer,selected,lambda:enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source);monitor.start()
                     context.frame['popup_stage']='before-task';nested.drain(context)

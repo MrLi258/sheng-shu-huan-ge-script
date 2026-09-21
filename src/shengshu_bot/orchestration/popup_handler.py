@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 import time
 from threading import RLock
@@ -12,6 +13,18 @@ from .interrupts import PopupDefinition
 from .interrupts import PopupRecognizer
 from ..workflow.executor import WorkflowError
 from ..runtime import RunMode
+
+# 动作前门禁 fast 检测预算（P95 目标 30ms）；超预算只按 pending drain 结果放行并上报
+ACTION_GATE_FAST_BUDGET_SECONDS = 0.030
+
+@dataclass(frozen=True)
+class ActionGateResult:
+    """动作前门禁结论。allowed=False 表示本轮处理过弹窗，调用方必须放弃旧坐标并重定位/重试。"""
+    allowed: bool
+    drained: tuple[str, ...] = ()
+    instant_detected: tuple[str, ...] = ()
+    budget_exceeded: bool = False
+    reason: str = ""
 
 class NestedPopupHandler:
     """The monitor supplies evidence; only the workflow thread invokes handlers."""
@@ -182,6 +195,55 @@ class NestedPopupHandler:
     def checkpoint(self,executor):
         context=executor.context
         self._drain(context,lambda definition:executor.invoke(definition.handler or self.library.resolve(definition.task),definition.workflow,isolated=True),False)
+
+    def _instant_queue(self,found,allowed_ids):
+        """fast 通道命中：豁免 stable_hits 当轮强制入队（仅动作前门禁使用）。返回新入队 id（保序去重）。"""
+        now=self.clock();queued=[]
+        with self.lock:
+            stacked={k for k,_ in self.stack}
+            for definition,_match in found:
+                key=definition.id
+                if key in stacked or key not in allowed_ids:continue
+                self.hits[key]=max(self.hits.get(key,0),definition.stable_hits)
+                self.episodes.setdefault(key,self.batch)
+                if key not in self.pending:
+                    self.pending[key]=self.episodes[key];self.pending_detected_at[key]=now;queued.append(key)
+        return queued
+
+    def action_gate(self,executor,*,node_id,action_kind):
+        """tap/input-text/swipe 发出设备调用前的强制门禁（契约 C3）。在工作线程、禁点检查之后调用。"""
+        context=executor.context
+        if context.mode==RunMode.DRY_RUN:
+            return ActionGateResult(allowed=True,reason='dry-run')
+        drained=[]
+        def invoke(definition):
+            drained.append(definition.id)
+            executor.invoke(definition.handler or self.library.resolve(definition.task),definition.workflow,isolated=True)
+        # 1) _guard（抢占/错误态/超时） 2) 处理 monitor 已入队的 pending（不主动扫描）
+        self._drain(context,invoke,False)
+        start=self.clock()
+        frame_source=getattr(context,'frame_source',None)
+        if frame_source is not None:
+            snapshot=frame_source.capture();screen=snapshot.screen;revision=snapshot.revision
+        else:
+            screen=context.screenshot();revision=context.screen_revision
+        found=self.recognizer.detect(screen,self.definitions,tuple(self.enabled()),mode='fast',frame_revision=revision)
+        elapsed=self.clock()-start;elapsed_ms=max(0,int(elapsed*1000))
+        if elapsed>ACTION_GATE_FAST_BUDGET_SECONDS:
+            # 超预算：放弃当轮 instant 检测，只按 pending drain 结果放行（fail-open 于时效，安全由 monitor/节点 checkpoint 兜底）
+            result=ActionGateResult(allowed=True,drained=tuple(dict.fromkeys(drained)),budget_exceeded=True,reason='fast 检测超 30ms 预算，按 drain 结果放行')
+        else:
+            instant=self._instant_queue(found,set(self.enabled())) if found else []
+            if instant:
+                self._drain(context,invoke,False)
+            drained=tuple(dict.fromkeys(drained));instant=tuple(dict.fromkeys(instant))
+            handled=bool(drained or instant)
+            result=ActionGateResult(allowed=not handled,drained=drained,instant_detected=instant,reason='' if not handled else '动作前检测到并处理弹窗，坐标作废重试')
+        if context.event_sink:
+            context.event_sink.publish('popup-action-gated',node_id=node_id,action_kind=action_kind,allowed=result.allowed,
+                drained=list(result.drained),instant_detected=list(result.instant_detected),budget_exceeded=result.budget_exceeded,fast_elapsed_ms=elapsed_ms,
+                stage=context.frame.get('popup_stage','idle'))
+        return result
 
 
 class PopupHandler:

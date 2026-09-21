@@ -33,6 +33,8 @@ class PopupDefinition:
     anchors: tuple[object, ...] = ()
     anchor_mode: str = 'all'
     handler: object | None = None
+    # 加载期派生：任一锚点是 OCR 元组即为 True；fast 检测通道整体跳过此类弹窗
+    uses_ocr: bool = False
 
 
 def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
@@ -86,8 +88,9 @@ def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
         limits=[raw.get('cooldown_seconds',1),raw.get('timeout_seconds',60),raw.get('chain_timeout_seconds',180)]
         if any(type(v) not in (float,int) or not math.isfinite(v) or v<0 for v in limits) or limits[1]<=0 or limits[2]<=0:raise InterruptValidationError('弹窗时间上限无效')
         spec=anchors[0]
+        uses_ocr=any(isinstance(anchor,tuple) for anchor in anchors)
         output[popup_id] = PopupDefinition(
-            popup_id,int(raw.get('priority',1000)),handler.id,str(workflow),spec,float(raw.get('poll_interval_seconds',.5)),stable,*limits[:2],depth,limits[2],tuple(anchors),mode,handler,
+            popup_id,int(raw.get('priority',1000)),handler.id,str(workflow),spec,float(raw.get('poll_interval_seconds',.5)),stable,*limits[:2],depth,limits[2],tuple(anchors),mode,handler,uses_ocr,
         )
     return output
 
@@ -97,10 +100,15 @@ class PopupRecognizer:
         self.vision = vision
         self.ocr_service = None
 
-    def detect(self, screen: np.ndarray, definitions: dict[str, PopupDefinition], enabled, *, frame_revision: int = -1) -> list[tuple[PopupDefinition, MatchResult]]:
+    def detect(self, screen: np.ndarray, definitions: dict[str, PopupDefinition], enabled, *, mode: str = "full", frame_revision: int = -1) -> list[tuple[PopupDefinition, MatchResult]]:
+        if mode not in ("full", "fast"):
+            raise ValueError(f"未知检测模式: {mode}")
         found = []
         for popup_id in enabled:
             definition = definitions.get(popup_id)
+            # fast 通道（动作前门禁）：只跑模板锚点，整体跳过 OCR 弹窗且绝不触达 ocr_service
+            if definition and mode == "fast" and definition.uses_ocr:
+                continue
             if definition:
                 matches=[]
                 for anchor in definition.anchors or (definition.detection,):
