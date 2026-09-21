@@ -20,12 +20,15 @@ def _with_popup_handler(context,library,definitions,enabled,run,inputs=None,acti
     selected={key:definitions[key] for key in enabled};recognizer=PopupRecognizer(context.vision);recognizer.ocr_service=getattr(context,'ocr_service',None)
     allowed=lambda:tuple(active()) if active else enabled
     arbiter=RuntimeArbiter(getattr(context,'preemption',None) or PreemptionToken())
+    if getattr(context,'frame_source',None) is None:
+        from ..frame import OnDemandFrameSource
+        context.frame_source=OnDemandFrameSource(context.device)
     nested=NestedPopupHandler(selected,library,recognizer,allowed,inputs=inputs,chain_timeout_seconds=chain_timeout_seconds,arbiter=arbiter)
     nested.context=context
     previous=getattr(context,'interrupt_checkpoint',None);context.interrupt_checkpoint=nested.checkpoint
     previous_drain=getattr(context,'interrupt_drain',None);previous_arbiter=getattr(context,'interrupt_arbiter',None)
     context.interrupt_drain=lambda:nested.drain(context);context.interrupt_arbiter=arbiter
-    monitor=PopupMonitor(context.device,recognizer,selected,allowed,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed)
+    monitor=PopupMonitor(context.device,recognizer,selected,allowed,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source)
     try:
         monitor.start()
         nested.drain(context)
@@ -292,11 +295,14 @@ class RunManager:
                     from ..orchestration.arbiter import RuntimeArbiter
                     recognizer=PopupRecognizer(context.vision); recognizer.ocr_service=context.ocr_service
                     arbiter=RuntimeArbiter(context.preemption)
+                    if context.frame_source is None:
+                        from ..frame import OnDemandFrameSource
+                        context.frame_source=OnDemandFrameSource(context.device)
                     nested=NestedPopupHandler(selected,library,recognizer,lambda:enabled,arbiter=arbiter)
                     nested.context=context
                     context.interrupt_checkpoint=nested.checkpoint
                     context.interrupt_arbiter=arbiter;context.interrupt_drain=lambda:nested.drain(context)
-                    monitor=PopupMonitor(context.device,recognizer,selected,lambda:enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed);monitor.start()
+                    monitor=PopupMonitor(context.device,recognizer,selected,lambda:enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source);monitor.start()
                     context.frame['popup_stage']='before-task';nested.drain(context)
                 from ..orchestration import TaskRunner
                 if scene:

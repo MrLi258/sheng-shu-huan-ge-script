@@ -61,6 +61,9 @@ class DaemonManager:
         self._context=context;context.confirm=self._confirm or self.confirmation.request;context.event_sink=self.sink
         if not self._confirm:context.choose_scene=self.confirmation.choose_scene
         arbiter=RuntimeArbiter(context.preemption);self._arbiter=arbiter
+        if context.frame_source is None:
+            from ..frame import OnDemandFrameSource
+            context.frame_source=OnDemandFrameSource(context.device)
         recognizer=PopupRecognizer(context.vision); recognizer.ocr_service=context.ocr_service
         def active_entry(task_id,scheduled=False):
             schedule=self._scheduler._running_schedule if self._scheduler else None
@@ -141,7 +144,7 @@ class DaemonManager:
         self.lease.acquire("daemon")
         self.profile=profile_id;self.status="running";self.mode=mode.value;self.error=None
         context.interrupt_checkpoint=nested.checkpoint
-        self._monitor=PopupMonitor(context.device,recognizer,active_definitions,enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed) if active_definitions else None
+        self._monitor=PopupMonitor(context.device,recognizer,active_definitions,enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source) if active_definitions else None
         def definitions_applied(value):
             if self._monitor:self._monitor.definitions=value
             if self._run_snapshot:self._run_snapshot['definitions']=value
@@ -162,6 +165,8 @@ class DaemonManager:
         if not self._nested or not self.profile:return
         definitions=load_interrupts(self.config.interrupts_path)
         enabled=load_automation_config(self.config.automation_path).profiles[self.profile].enabled_interrupts
+        # 素材可能被重新采集，模板缓存按 mtime 失效；这里全清确保新锚点探针/图像立即生效
+        if self._context:self._context.vision.invalidate_template_cache()
         self._nested.stage_definitions({key:definitions[key] for key in enabled if key in definitions})
     def stop(self,status:str="stopped")->None:
         self.status="pausing" if status=="paused" else "stopping"

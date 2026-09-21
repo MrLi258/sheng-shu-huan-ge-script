@@ -118,10 +118,17 @@ class TaskContext:
     last_reader_text: str = ""
     screen_revision: int = 0
     last_screen: np.ndarray | None = None
+    # 共享帧源（装配层注入，spec 007）；None 时退化为直接 device.screenshot()（旧行为，供单元测试/CLI）
+    frame_source: Any | None = None
 
     def screenshot(self) -> np.ndarray:
-        screen = self.device.screenshot()
-        self.screen_revision += 1
+        if self.frame_source is not None:
+            snapshot = self.frame_source.capture()
+            screen = snapshot.screen
+            self.screen_revision = snapshot.revision
+        else:
+            screen = self.device.screenshot()
+            self.screen_revision += 1
         self.last_screen = screen
         if self.event_sink is not None:
             import base64, cv2
@@ -131,7 +138,9 @@ class TaskContext:
         return screen
 
     def invalidate_visual_state(self) -> None:
-        self.screen_revision += 1
+        # 帧源模式下 revision 由 FrameSource 权威管理，这里只丢弃缓存帧
+        if self.frame_source is None:
+            self.screen_revision += 1
         self.last_screen = None
 
     def save_failure(self, screen: np.ndarray, name: str) -> Path:

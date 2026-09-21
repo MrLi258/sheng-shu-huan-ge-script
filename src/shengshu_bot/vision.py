@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,17 +37,45 @@ class VisionError(RuntimeError): pass
 class VisionEngine:
     def __init__(self, expected_size: tuple[int, int] = (720, 1280)):
         self.expected_size = expected_size
+        # 绝对路径 -> (mtime, 模板数组)；模板在一次运行内不变，按 mtime 失效以支持热替换
+        self._template_cache: dict[str, tuple[float, np.ndarray]] = {}
+        self._cache_lock = threading.RLock()
 
     def validate_screen(self, screen: np.ndarray) -> None:
         height, width = screen.shape[:2]
         if (width, height) != self.expected_size:
             raise VisionError(f"Expected {self.expected_size[0]}x{self.expected_size[1]}, got {width}x{height}")
 
+    def _load_template(self, file: Path) -> np.ndarray:
+        """读模板图像并缓存；文件 mtime 变化后自动重读。返回数组只读使用。"""
+        key = str(Path(file).resolve())
+        try:
+            mtime = Path(file).stat().st_mtime
+        except OSError:
+            mtime = None
+        with self._cache_lock:
+            cached = self._template_cache.get(key)
+            if cached is not None and mtime is not None and cached[0] == mtime:
+                return cached[1]
+        template = cv2.imread(str(file), cv2.IMREAD_COLOR)
+        if template is None:
+            raise VisionError(f"Cannot read template: {file}")
+        if mtime is not None:
+            with self._cache_lock:
+                self._template_cache[key] = (mtime, template)
+        return template
+
+    def invalidate_template_cache(self, file: Path | None = None) -> None:
+        """热更素材后调用；file=None 清空全部，否则只清单个路径。"""
+        with self._cache_lock:
+            if file is None:
+                self._template_cache.clear()
+            else:
+                self._template_cache.pop(str(Path(file).resolve()), None)
+
     def match(self, screen: np.ndarray, spec: TemplateSpec) -> MatchResult | None:
         self.validate_screen(screen)
-        template = cv2.imread(str(spec.file), cv2.IMREAD_COLOR)
-        if template is None:
-            raise VisionError(f"Cannot read template: {spec.file}")
+        template = self._load_template(spec.file)
         matches, _ = self._find_all_arrays(screen, template, spec.region.pixels(*screen.shape[1::-1]), spec.threshold, 0.3, spec)
         return matches[0] if matches else None
 
@@ -89,16 +118,13 @@ class VisionEngine:
     def find_all(self, screen: np.ndarray, spec: TemplateSpec, *, iou_threshold: float = .3,
                  region: tuple[int, int, int, int] | None = None) -> list[MatchResult]:
         self.validate_screen(screen)
-        template = cv2.imread(str(spec.file), cv2.IMREAD_COLOR)
-        if template is None: raise VisionError(f"Cannot read template: {spec.file}")
+        template = self._load_template(spec.file)
         search_region = region or spec.region.pixels(screen.shape[1], screen.shape[0])
         return self._find_all_arrays(screen, template, search_region, spec.threshold, iou_threshold, spec)[0]
 
     def best_confidence(self, screen: np.ndarray, spec: TemplateSpec,
                         region: tuple[int, int, int, int] | None = None) -> float:
         self.validate_screen(screen)
-        template = cv2.imread(str(spec.file), cv2.IMREAD_COLOR)
-        if template is None:
-            raise VisionError(f"Cannot read template: {spec.file}")
+        template = self._load_template(spec.file)
         search_region = region or spec.region.pixels(screen.shape[1], screen.shape[0])
         return self.best_confidence_arrays(screen, template, search_region)

@@ -13,8 +13,10 @@ from .interrupts import PopupDefinition, PopupRecognizer
 class PopupMonitor:
     """Only screenshots and submits evidence; this thread has no action API."""
 
-    def __init__(self, device: AndroidDevice, recognizer: PopupRecognizer, definitions: dict[str, PopupDefinition], enabled: Callable[[], tuple[str, ...]], arbiter: RuntimeArbiter | None = None, observe=None, on_error=None):
+    def __init__(self, device: AndroidDevice, recognizer: PopupRecognizer, definitions: dict[str, PopupDefinition], enabled: Callable[[], tuple[str, ...]], arbiter: RuntimeArbiter | None = None, observe=None, on_error=None, frame_source=None):
         self.device, self.recognizer, self.definitions, self.enabled, self.arbiter = device, recognizer, definitions, enabled, arbiter
+        # 共享帧源（spec 007）：优先消费工作线程拍下的最新帧，帧龄超龄才自取；None 时自行截图
+        self.frame_source = frame_source
         self._stop = Event(); self._thread: Thread | None = None
         self.observe=observe
         self.on_error=on_error
@@ -31,7 +33,10 @@ class PopupMonitor:
         interval = min((item.poll_interval_seconds for item in self.definitions.values()), default=.5)
         while not self._stop.is_set():
             try:
-                screen = self.device.screenshot()
+                if self.frame_source is not None:
+                    screen = self.frame_source.latest(max_age=interval).screen
+                else:
+                    screen = self.device.screenshot()
                 found=self.recognizer.detect(screen,self.definitions,self.enabled())
                 stable = self.observe(found) if self.observe else found
                 if self.arbiter and not self.observe:
