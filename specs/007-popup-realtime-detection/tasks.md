@@ -68,12 +68,12 @@ description: "Task list for spec 007 popup realtime detection (阶段一)"
 
 **Independent Test**: 合成帧序列（干净帧→弹窗帧），注入模拟工作线程持锁，断言 monitor 在 max_age 内复用/取帧并检出；探针门控下 27 弹窗单帧耗时预算测试通过。
 
-- [ ] T016 [P] [US2] 写 `tests/test_pixel_gate.py`：模板贴入探针 True、纯色底/错图 False、K 点抽取确定性、<3×3 模板退化为 True、27 弹窗全部锚点探针构建成功且全量探针耗时 <5ms
-- [ ] T017 [US2] 在 `src/shengshu_bot/vision.py` 实现 `PixelProbe`（四角内缩+中心+最大对比点，默认 tolerance=18，向量化 passes(screen, pixel_region)）与从 TemplateSpec/模板数组构建探针的工厂
-- [ ] T018 [US2] 在 `src/shengshu_bot/orchestration/interrupts.py`：PopupDefinition 增加 `template_probes`/`anchor_regions`（加载期预构建，可选派生字段，不改 yaml schema）；detect 模板锚点先探针后 matchTemplate，探针拒绝计数；all 模式探针拒绝即短路
-- [ ] T019 [P] [US2] 写 `tests/test_monitor_shared_frame.py`：工作线程 capture 后 monitor latest 零设备调用拿到同 revision；工作线程长睡眠（不 capture）时 monitor 超龄自取发现弹窗；模拟动作密集持锁下监测周期 P95 断言
-- [ ] T020 [US2] 校准 monitor 周期：`popup_monitor._run` 用帧源后，interval 计时基于"本轮结束"且扣除检测耗时（固定节拍而非检测后再等满 interval）；输出周期/帧龄指标占位（US6 细化）
-- [ ] T021 [US2] 逐个核对 27 弹窗 interrupt.yaml 的 stable_hits：仅阈值 ≥0.95、小区域稳定锚点的弹窗显式改 1（参考现有 could-refound/stamina-draw/usable-items），其余保持 2；每个改动在提交信息列出依据，不确定的列入真机核对清单，不做自动降级机制
+- [x] T016 [P] [US2] 写 `tests/test_pixel_gate.py`：模板贴入探针 True、纯色底/错图 False、K 点抽取确定性、<3×3 模板退化为 True、27 弹窗全部锚点探针构建成功且全量探针耗时 <5ms
+- [x] T017 [US2] 在 `src/shengshu_bot/vision.py` 实现 `PixelProbe`（四角内缩+中心+最大对比点，默认 tolerance=18，向量化 passes(screen, pixel_region)）与从 TemplateSpec/模板数组构建探针的工厂
+- [x] T018 [US2] 在 `src/shengshu_bot/orchestration/interrupts.py`：PopupDefinition 增加 `template_probes`/`anchor_regions`（加载期预构建，可选派生字段，不改 yaml schema）；detect 模板锚点先探针后 matchTemplate，探针拒绝计数；all 模式探针拒绝即短路
+- [x] T019 [P] [US2] 写 `tests/test_monitor_shared_frame.py`：工作线程 capture 后 monitor latest 零设备调用拿到同 revision；工作线程长睡眠（不 capture）时 monitor 超龄自取发现弹窗；模拟动作密集持锁下监测周期 P95 断言
+- [x] T020 [US2] 校准 monitor 周期：`popup_monitor._run` 用帧源后，interval 计时基于"本轮结束"且扣除检测耗时（固定节拍而非检测后再等满 interval）；输出周期/帧龄指标占位（US6 细化）
+- [x] T021 [US2] 逐个核对 27 弹窗 interrupt.yaml 的 stable_hits：仅阈值 ≥0.95、小区域稳定锚点的弹窗显式改 1（参考现有 could-refound/stamina-draw/usable-items），其余保持 2；每个改动在提交信息列出依据，不确定的列入真机核对清单，不做自动降级机制
 - [ ] T022 [US2] 扩 `scripts/benchmark_capture.py --contention`：检测侧耗时统计（单轮 detect 耗时、模板次数、OCR 次数、复用率），真机跑 27 弹窗动态/静止两组数据回填 benchmark-baseline.md；全量 pytest 全绿后提交（feat: pixel probes + shared-frame monitor）
 
 **Checkpoint**: US2 可独立验收——P95 ≤500ms（真机数据）、探针门控生效、监测不再被饿死。
