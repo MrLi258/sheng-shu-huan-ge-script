@@ -9,5 +9,16 @@
       "width": 198,
       "height": 105
     }
+  },
+  "anchors/auction-notic-gate-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "auction-notic-gate-anchor",
+    "threshold": 0.97,
+    "region": {
+      "x": 116,
+      "y": 536,
+      "width": 493,
+      "height": 67
+    }
   }
 }

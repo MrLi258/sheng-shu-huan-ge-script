@@ -6,6 +6,7 @@ from threading import Event, Thread
 from typing import Callable
 
 from ..device import AndroidDevice, DeviceError
+from ..frame import FrameDiffer
 from ..vision import VisionError
 from .arbiter import InterruptRequest, InterruptSource, RuntimeArbiter
 from .interrupts import PopupDefinition, PopupRecognizer
@@ -14,10 +15,12 @@ from .interrupts import PopupDefinition, PopupRecognizer
 class PopupMonitor:
     """Only screenshots and submits evidence; this thread has no action API."""
 
-    def __init__(self, device: AndroidDevice, recognizer: PopupRecognizer, definitions: dict[str, PopupDefinition], enabled: Callable[[], tuple[str, ...]], arbiter: RuntimeArbiter | None = None, observe=None, on_error=None, frame_source=None):
+    def __init__(self, device: AndroidDevice, recognizer: PopupRecognizer, definitions: dict[str, PopupDefinition], enabled: Callable[[], tuple[str, ...]], arbiter: RuntimeArbiter | None = None, observe=None, on_error=None, frame_source=None, differ=None):
         self.device, self.recognizer, self.definitions, self.enabled, self.arbiter = device, recognizer, definitions, enabled, arbiter
         # 共享帧源（spec 007）：优先消费工作线程拍下的最新帧，帧龄超龄才自取；None 时自行截图
         self.frame_source = frame_source
+        # 静止帧差只属于 monitor 线程（data-model §11）：静止帧整轮跳过、非静止按锚点分区跳过
+        self.differ = differ or FrameDiffer()
         self._stop = Event(); self._thread: Thread | None = None
         self.observe=observe
         self.on_error=on_error
@@ -44,7 +47,7 @@ class PopupMonitor:
                     screen,frame_revision=snapshot.screen,snapshot.revision
                 else:
                     screen=self.device.screenshot()
-                found=self.recognizer.detect(screen,self.definitions,self.enabled(),frame_revision=frame_revision)
+                found=self.recognizer.detect(screen,self.definitions,self.enabled(),frame_revision=frame_revision,differ=self.differ)
                 stable = self.observe(found) if self.observe else found
                 if self.arbiter and not self.observe:
                     for definition,match in stable:

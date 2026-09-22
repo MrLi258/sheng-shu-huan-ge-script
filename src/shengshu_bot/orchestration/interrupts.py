@@ -105,48 +105,97 @@ def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
     return output
 
 
+@dataclass
+class DetectionStats:
+    """检测流水线计数（data-model §8）。idle/region 跳过只在后台帧差门控路径累计。
+
+    注：recognizer 被 monitor 线程与工作线程共享，计数器为近似观测值（GIL 下 += 基本原子），
+    正式的周期聚合与事件在 US6 处理；熔断跳过 circuit_skipped 在 US4 接入。
+    """
+    rounds: int = 0
+    idle_skips: int = 0
+    region_skips: int = 0
+    probe_rejects: int = 0
+    template_matches: int = 0
+    ocr_runs: int = 0
+    circuit_skipped: int = 0
+    detected_total: int = 0
+
+
 class PopupRecognizer:
     def __init__(self, vision: VisionEngine):
         self.vision = vision
         self.ocr_service = None
-        # 探针拒绝计数（粗筛跳过 matchTemplate 的锚点次）；完整 DetectionStats 在 US6 聚合
-        self.probe_rejects = 0
+        self.stats = DetectionStats()
 
-    def detect(self, screen: np.ndarray, definitions: dict[str, PopupDefinition], enabled, *, mode: str = "full", frame_revision: int = -1) -> list[tuple[PopupDefinition, MatchResult]]:
+    @property
+    def probe_rejects(self) -> int:
+        # 向后兼容（benchmark 等直接读取该属性）
+        return self.stats.probe_rejects
+
+    def detect(self, screen: np.ndarray, definitions: dict[str, PopupDefinition], enabled, *, mode: str = "full", frame_revision: int = -1, differ=None) -> list[tuple[PopupDefinition, MatchResult]]:
+        """分级检测流水线（spec 007 US3 / data-model §4-§6、契约 C2）。
+
+        - differ 仅由后台 monitor 线程传入：先 update，全局静止直接返回 []；非静止再按弹窗
+          锚点 region 做分区帧差，区域未变的弹窗整组跳过。工作线程的复核/扫描与 fast 门禁
+          不传 differ（事件驱动检测必须出结果，且 FrameDiffer 不跨线程共享，见 data-model §11）。
+        - fast 通道（动作前门禁）只跑模板锚点：整体跳过 uses_ocr 弹窗且绝不触达 ocr_service。
+        - 每个弹窗内部：探针（代表色粗筛）→ matchTemplate（缓存）→ OCR（仅排前的锚点放行后）。
+        """
         if mode not in ("full", "fast"):
             raise ValueError(f"未知检测模式: {mode}")
+        self.stats.rounds += 1
+        frame_diff = None
+        if mode == "full" and differ is not None:
+            frame_diff = differ.update(screen)
+            if frame_diff.is_idle:
+                self.stats.idle_skips += 1
+                return []
         found = []
         for popup_id in enabled:
             definition = definitions.get(popup_id)
             # fast 通道（动作前门禁）：只跑模板锚点，整体跳过 OCR 弹窗且绝不触达 ocr_service
             if definition and mode == "fast" and definition.uses_ocr:
                 continue
-            if definition:
-                matches=[]
-                anchors=definition.anchors or (definition.detection,)
-                for index,anchor in enumerate(anchors):
-                    if isinstance(anchor, tuple):
-                        ocr,regex,condition=anchor
-                        try:
-                            if self.ocr_service is None: raise RuntimeError
-                            result=self.ocr_service.recognize(screen,ocr.data['region'],ocr.data.get('preprocess') or {})
-                            values={'accepted':result.confidence>=float(ocr.data.get('minimum_confidence',.8)),'matched':bool(re.search(str(regex.data.get('pattern','')),result.text))}
-                            if not eval(condition,{'__builtins__':{}},values): continue
-                            region=ocr.data['region']; bounds=(region.x,region.y,region.x+region.width,region.y+region.height)
-                            matches.append(MatchResult(f'{definition.id}:ocr',result.confidence,(region.x+region.width//2,region.y+region.height//2),bounds,definition.id)); continue
-                        except Exception as exc:
-                            from ..vision import VisionError
-                            raise VisionError(f'Popup {definition.id} OCR 检测失败: {exc}') from exc
-                    # 多点比色粗筛：代表色缺失即明确不在场，跳过 matchTemplate（all 短路、any 跳过该锚点）
-                    probe=definition.template_probes[index] if index<len(definition.template_probes) else None
-                    gate_region=definition.anchor_regions[index] if index<len(definition.anchor_regions) else anchor.region
-                    if probe is not None and not probe.passes(screen,gate_region.pixels(screen.shape[1],screen.shape[0])):
-                        self.probe_rejects+=1
-                        if definition.anchor_mode=='all':break
-                        continue
-                    match=self.vision.match(screen,anchor,screen_revision=frame_revision)
-                    if match:matches.append(match)
-                    elif definition.anchor_mode=='all':break
-                if matches and (definition.anchor_mode=='any' or len(matches)==len(definition.anchors or (definition.detection,))):
-                    found.append((definition,min(matches,key=lambda x:x.confidence) if definition.anchor_mode=='all' else max(matches,key=lambda x:x.confidence)))
+            if not definition:
+                continue
+            anchors = definition.anchors or (definition.detection,)
+            # 分区帧差（仅后台门控）：该弹窗所有锚点区域都未变化则整组跳过，零模板/零 OCR
+            if frame_diff is not None and definition.anchor_regions:
+                if not any(frame_diff.region_changed(region) for region in definition.anchor_regions):
+                    self.stats.region_skips += 1
+                    continue
+            matches=[]
+            # 廉价锚点优先评估：模板（探针+matchTemplate）在前、OCR 锚点最后。
+            # 这样无弹窗时模板探针即短路、绝不触达 OCR，与 yaml 中锚点的书写顺序无关
+            # （工作台 UI 常把 OCR 锚点排在前，二级化收益不能依赖手工调序）。
+            ordered_anchors=sorted(enumerate(anchors), key=lambda item: isinstance(item[1], tuple))
+            for index,anchor in ordered_anchors:
+                if isinstance(anchor, tuple):
+                    ocr,regex,condition=anchor
+                    try:
+                        if self.ocr_service is None: raise RuntimeError
+                        self.stats.ocr_runs += 1
+                        result=self.ocr_service.recognize(screen,ocr.data['region'],ocr.data.get('preprocess') or {})
+                        values={'accepted':result.confidence>=float(ocr.data.get('minimum_confidence',.8)),'matched':bool(re.search(str(regex.data.get('pattern','')),result.text))}
+                        if not eval(condition,{'__builtins__':{}},values): continue
+                        region=ocr.data['region']; bounds=(region.x,region.y,region.x+region.width,region.y+region.height)
+                        matches.append(MatchResult(f'{definition.id}:ocr',result.confidence,(region.x+region.width//2,region.y+region.height//2),bounds,definition.id)); continue
+                    except Exception as exc:
+                        from ..vision import VisionError
+                        raise VisionError(f'Popup {definition.id} OCR 检测失败: {exc}') from exc
+                # 多点比色粗筛：代表色缺失即明确不在场，跳过 matchTemplate（all 短路、any 跳过该锚点）
+                probe=definition.template_probes[index] if index<len(definition.template_probes) else None
+                gate_region=definition.anchor_regions[index] if index<len(definition.anchor_regions) else anchor.region
+                if probe is not None and not probe.passes(screen,gate_region.pixels(screen.shape[1],screen.shape[0])):
+                    self.stats.probe_rejects+=1
+                    if definition.anchor_mode=='all':break
+                    continue
+                self.stats.template_matches += 1
+                match=self.vision.match(screen,anchor,screen_revision=frame_revision)
+                if match:matches.append(match)
+                elif definition.anchor_mode=='all':break
+            if matches and (definition.anchor_mode=='any' or len(matches)==len(anchors)):
+                found.append((definition,min(matches,key=lambda x:x.confidence) if definition.anchor_mode=='all' else max(matches,key=lambda x:x.confidence)))
+                self.stats.detected_total += 1
         return sorted(found, key=lambda item: -item[0].priority)

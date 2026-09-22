@@ -196,16 +196,28 @@ def test_queue_stability_cleanup_and_monitor_failure(tmp_path):
     assert context.automation_blocked and not context.device.actions
 
 def test_real_star_core_recipe_runtime_matching():
+    # spec 007 US3 OCR 二级化：star-core 现为 [OCR, 模板] all 混合锚点。
+    # 模板（标题条）不在场时探针短路、OCR 零调用；模板在场且文字匹配才检出。
+    import cv2
     from pathlib import Path
     from shengshu_bot.ocr import FixedOcrService,OcrResult
     definitions=load_interrupts(Path('assets/interrupts'))
     definition=definitions['star-core-full-notice']
-    ocr,regex,_=definition.anchors[0]
-    region=ocr.data['region']
+    ocr_anchor=next(a for a in definition.anchors if isinstance(a,tuple))[0]
+    region=ocr_anchor.data['region']
     assert (region.x,region.y,region.width,region.height)==(182,544,364,49)
     recognizer=PopupRecognizer(VisionEngine())
     recognizer.ocr_service=FixedOcrService(OcrResult('您的星核背包已满，请及时清理',.99))
-    assert recognizer.detect(np.zeros((1280,720,3),np.uint8),definitions,('star-core-full-notice',))
+    # 模板不在场（黑帧）：不检出，且 OCR 未被调用（模板探针先短路）
+    assert recognizer.detect(np.zeros((1280,720,3),np.uint8),definitions,('star-core-full-notice',))==[]
+    assert recognizer.stats.ocr_runs==0
+    # 贴入真实 gate 标题条模板：模板命中 + OCR 文字匹配 -> 检出
+    gate=next(a for a in definition.anchors if not isinstance(a,tuple))
+    image=cv2.imread(str(gate.file)); gh,gw=image.shape[:2]
+    x1,y1,_,_=gate.region.pixels(720,1280)
+    screen=np.zeros((1280,720,3),np.uint8)
+    screen[y1:y1+gh,x1:x1+gw]=image
+    assert recognizer.detect(screen,definitions,('star-core-full-notice',))
 
 def test_popup_invalidates_coordinates_and_does_not_repeat_completed_action(tmp_path):
     import cv2

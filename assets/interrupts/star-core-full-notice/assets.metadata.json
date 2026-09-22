@@ -1,0 +1,13 @@
+{
+  "anchors/star-core-gate-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "star-core-gate-anchor",
+    "threshold": 0.97,
+    "region": {
+      "x": 176,
+      "y": 549,
+      "width": 364,
+      "height": 41
+    }
+  }
+}

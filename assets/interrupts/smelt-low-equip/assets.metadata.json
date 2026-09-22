@@ -1,0 +1,24 @@
+{
+  "actions/ensure-btn.png": {
+    "kind": "popup-template",
+    "name": "ensure-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 289,
+      "y": 677,
+      "width": 152,
+      "height": 66
+    }
+  },
+  "anchors/smelt-low-equ-gate-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "smelt-low-equ-gate-anchor",
+    "threshold": 0.97,
+    "region": {
+      "x": 163,
+      "y": 551,
+      "width": 389,
+      "height": 47
+    }
+  }
+}

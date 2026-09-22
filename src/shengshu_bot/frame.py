@@ -17,9 +17,24 @@ from typing import Callable, Protocol
 import numpy as np
 
 from .device import AndroidDevice
+from .geometry import NormalizedRegion
 
 # 耗时分布保留的最近样本上限
 _LATENCY_SAMPLES = 200
+
+# ---- 静止帧差（spec 007 US3 / data-model §4）----
+# 画面切成 12×20 网格（720×1280 下每格 60×64）
+FRAME_DIFF_GRID_COLS = 12
+FRAME_DIFF_GRID_ROWS = 20
+# 单像素灰度差超过该值计为"变化像素"
+FRAME_DIFF_CELL_GRAY_DELTA = 25
+# 单格内变化像素占比超过该值，判该格发生变化
+FRAME_DIFF_CELL_CHANGED_RATIO = 0.02
+# 全局变化格占比低于该值，判整帧静止（is_idle=True，跳过整轮检测）
+FRAME_DIFF_GLOBAL_IDLE_RATIO = 0.03
+
+# BGR → 灰度（Rec. 601 luma）
+_LUMA_WEIGHTS = np.array([0.114, 0.587, 0.299], dtype=np.float32)
 
 
 @dataclass(frozen=True)
@@ -110,3 +125,80 @@ class OnDemandFrameSource:
                 capture_ms_p95=_percentile(ordered, 0.95),
                 last_frame_age_ms=age_ms,
             )
+
+
+@dataclass(eq=False)
+class FrameDiff:
+    """两帧之间的网格级变化结果。changed_cells shape=(rows, cols)，首帧全 True。"""
+    changed_cells: np.ndarray
+    changed_ratio: float
+    is_idle: bool
+    cols: int
+    rows: int
+    cell_w: int
+    cell_h: int
+    width: int
+    height: int
+
+    def region_changed(self, region: NormalizedRegion) -> bool:
+        """归一化区域覆盖到的格子里是否存在变化；全屏区域在任意变化时都为 True。"""
+        x1, y1, x2, y2 = region.pixels(self.width, self.height)
+        c0 = max(0, x1 // self.cell_w)
+        c1 = min(self.cols, int(np.ceil(x2 / self.cell_w)))
+        r0 = max(0, y1 // self.cell_h)
+        r1 = min(self.rows, int(np.ceil(y2 / self.cell_h)))
+        if c1 <= c0 or r1 <= r0:
+            return False
+        return bool(self.changed_cells[r0:r1, c0:c1].any())
+
+
+class FrameDiffer:
+    """降采样灰度网格帧差。只持有"上一帧网格"，由唯一的后台监测线程驱动（data-model §11）。
+
+    判定分两级：
+    - 单格：格内前后帧灰度差 >cell_gray_delta 的像素占比 >cell_changed_ratio → 该格变化；
+    - 全局：变化格占比 <global_idle_ratio → is_idle（整轮弹窗检测可跳过）。
+    首帧（或画面尺寸变化）一律非静止，避免启动漏检。
+    """
+
+    def __init__(
+        self,
+        cols: int = FRAME_DIFF_GRID_COLS,
+        rows: int = FRAME_DIFF_GRID_ROWS,
+        cell_gray_delta: int = FRAME_DIFF_CELL_GRAY_DELTA,
+        cell_changed_ratio: float = FRAME_DIFF_CELL_CHANGED_RATIO,
+        global_idle_ratio: float = FRAME_DIFF_GLOBAL_IDLE_RATIO,
+    ):
+        self.cols = cols
+        self.rows = rows
+        self.cell_gray_delta = cell_gray_delta
+        self.cell_changed_ratio = cell_changed_ratio
+        self.global_idle_ratio = global_idle_ratio
+        # (width, height, grid)；grid shape=(rows, cell_h, cols, cell_w)
+        self._prev: tuple[int, int, np.ndarray] | None = None
+
+    def _grid(self, screen: np.ndarray) -> tuple[np.ndarray, int, int, int, int]:
+        height, width = screen.shape[0], screen.shape[1]
+        cell_w = max(1, width // self.cols)
+        cell_h = max(1, height // self.rows)
+        usable = screen[: cell_h * self.rows, : cell_w * self.cols]
+        luma = usable.astype(np.float32, copy=False) @ _LUMA_WEIGHTS
+        grid = luma.reshape(self.rows, cell_h, self.cols, cell_w)
+        return grid, width, height, cell_w, cell_h
+
+    def update(self, screen: np.ndarray) -> FrameDiff:
+        grid, width, height, cell_w, cell_h = self._grid(screen)
+        if self._prev is None or self._prev[0] != width or self._prev[1] != height or self._prev[2].shape != grid.shape:
+            changed_cells = np.ones((self.rows, self.cols), dtype=bool)
+            changed_ratio = 1.0
+            is_idle = False
+        else:
+            delta = np.abs(grid - self._prev[2])
+            changed_pixels = delta > self.cell_gray_delta
+            cell_ratio = changed_pixels.mean(axis=(1, 3))  # (rows, cols)
+            changed_cells = cell_ratio > self.cell_changed_ratio
+            changed_ratio = float(changed_cells.mean())
+            is_idle = changed_ratio < self.global_idle_ratio
+        self._prev = (width, height, grid)
+        return FrameDiff(changed_cells, changed_ratio, is_idle,
+                         self.cols, self.rows, cell_w, cell_h, width, height)

@@ -26,7 +26,7 @@ class RecordingRecognizer:
         self.revisions: list[int] = []
         self.calls = 0
 
-    def detect(self, screen, definitions, enabled, *, mode: str = "full", frame_revision: int = -1):
+    def detect(self, screen, definitions, enabled, *, mode: str = "full", frame_revision: int = -1, differ=None):
         self.revisions.append(frame_revision)
         self.calls += 1
         # 以画面像素标记判定弹窗，避免依赖 revision 猜测

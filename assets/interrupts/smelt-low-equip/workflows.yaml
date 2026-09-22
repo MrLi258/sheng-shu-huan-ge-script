@@ -1,0 +1,27 @@
+schema_version: 2
+id: smelt-low-equip-popup
+name: 熔炼低级装备处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  ensure-btn:
+    file: actions/ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 289
+      y: 677
+      width: 152
+      height: 66
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: ensure-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("ensure-btn")

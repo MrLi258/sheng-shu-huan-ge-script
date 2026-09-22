@@ -1,0 +1,56 @@
+schema_version: 2
+id: smelt-low-equip-anchor
+name: smelt-low-equip-anchor OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  smelt_low_equip_anchor_raw:
+    type: string
+    default: ''
+  smelt_low_equip_anchor_confidence:
+    type: float
+    default: 0.0
+  smelt_low_equip_anchor_accepted:
+    type: boolean
+    default: false
+  smelt_low_equip_anchor_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-smelt-low-equip-anchor
+      type: ocr
+      region:
+        x: 163
+        y: 547
+        width: 396
+        height: 47
+      output: smelt_low_equip_anchor_raw
+      confidence_output: smelt_low_equip_anchor_confidence
+      accepted_output: smelt_low_equip_anchor_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-smelt-low-equip-anchor
+      type: regex
+      input: smelt_low_equip_anchor_raw
+      pattern: (背包已满\s*，\s*是否一键熔炼低级装备)
+      matched_output: smelt_low_equip_anchor_matched
+      groups: {}
+capture_sample:
+  text: 背包已满， 是否一键熔炼低级装备？
+  confidence: 0.99665
+  matched: true
+  groups: {}
