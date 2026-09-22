@@ -10,7 +10,7 @@ import yaml
 import re
 
 from ..geometry import NormalizedRegion, PixelRegion, Point
-from ..vision import MatchResult, TemplateSpec, VisionEngine
+from ..vision import MatchResult, TemplateSpec, VisionEngine, load_pixel_probe
 
 
 class InterruptValidationError(ValueError):
@@ -35,6 +35,10 @@ class PopupDefinition:
     handler: object | None = None
     # 加载期派生：任一锚点是 OCR 元组即为 True；fast 检测通道整体跳过此类弹窗
     uses_ocr: bool = False
+    # 加载期派生：与 anchors 一一对应；模板锚点为多点比色探针（OCR 锚点为 None）
+    template_probes: tuple[object, ...] = ()
+    # 加载期派生：与 anchors 一一对应的归一化区域（模板锚点取 spec.region，OCR 锚点取配方 region）
+    anchor_regions: tuple[NormalizedRegion, ...] = ()
 
 
 def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
@@ -56,7 +60,7 @@ def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
         if not 0<float(raw.get("poll_interval_seconds",.5))<=3600:raise InterruptValidationError("弹窗轮询间隔无效")
         mode=str(raw.get('anchor_mode','all')).lower()
         if mode not in {'all','any'}:raise InterruptValidationError('弹窗 anchor_mode 必须为 all 或 any')
-        anchors=[]
+        anchors=[];template_probes=[];anchor_regions=[]
         for index,item in enumerate(raw.get('anchors') or []):
             if isinstance(item,dict) and item.get('ocr'):
                 recipe_id=str(item['ocr']); recipe_path=manifest.parent/'ocr'/f'{recipe_id}.yaml'
@@ -67,7 +71,11 @@ def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
                 if not ocr or not regex or not ocr.data.get('region'): raise InterruptValidationError(f'弹窗 {popup_id} OCR 配方必须包含固定区域 OCR 和 Regex')
                 condition=str(item.get('condition','accepted and matched'))
                 if not set(condition.replace('and',' ').replace('or',' ').replace('not',' ').split()) <= {'accepted','matched'}: raise InterruptValidationError(f'弹窗 {popup_id} OCR 锚点条件无效')
-                anchors.append((ocr,regex,condition)); continue
+                anchors.append((ocr,regex,condition))
+                template_probes.append(None)
+                ocr_region=ocr.data['region']
+                anchor_regions.append(NormalizedRegion(ocr_region.x/720,ocr_region.y/1280,(ocr_region.x+ocr_region.width)/720,(ocr_region.y+ocr_region.height)/1280))
+                continue
             file=(manifest.parent/str(item.get('file',''))).resolve()
             if not file.is_relative_to(manifest.parent.resolve()) or not file.is_file():raise InterruptValidationError(f'弹窗检测素材不存在或越界: {file}')
             threshold=float(item.get('threshold',.9))
@@ -77,6 +85,8 @@ def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
                 pixel=PixelRegion(int(region_raw['x']),int(region_raw['y']),int(region_raw['width']),int(region_raw['height']));pixel.validate(720,1280)
                 region=NormalizedRegion(pixel.x/720,pixel.y/1280,(pixel.x+pixel.width)/720,(pixel.y+pixel.height)/1280)
             anchors.append(TemplateSpec(f'{popup_id}:{index}',file,popup_id,region,threshold))
+            template_probes.append(load_pixel_probe(file))
+            anchor_regions.append(region)
         if not anchors:continue
         workflow_path=manifest.parent/'workflows.yaml'
         if not workflow_path.is_file() or not workflow_path.resolve().is_relative_to(manifest.parent.resolve()):raise InterruptValidationError('弹窗处理工作流文档不存在或越界')
@@ -90,7 +100,7 @@ def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
         spec=anchors[0]
         uses_ocr=any(isinstance(anchor,tuple) for anchor in anchors)
         output[popup_id] = PopupDefinition(
-            popup_id,int(raw.get('priority',1000)),handler.id,str(workflow),spec,float(raw.get('poll_interval_seconds',.5)),stable,*limits[:2],depth,limits[2],tuple(anchors),mode,handler,uses_ocr,
+            popup_id,int(raw.get('priority',1000)),handler.id,str(workflow),spec,float(raw.get('poll_interval_seconds',.5)),stable,*limits[:2],depth,limits[2],tuple(anchors),mode,handler,uses_ocr,tuple(template_probes),tuple(anchor_regions),
         )
     return output
 
@@ -99,6 +109,8 @@ class PopupRecognizer:
     def __init__(self, vision: VisionEngine):
         self.vision = vision
         self.ocr_service = None
+        # 探针拒绝计数（粗筛跳过 matchTemplate 的锚点次）；完整 DetectionStats 在 US6 聚合
+        self.probe_rejects = 0
 
     def detect(self, screen: np.ndarray, definitions: dict[str, PopupDefinition], enabled, *, mode: str = "full", frame_revision: int = -1) -> list[tuple[PopupDefinition, MatchResult]]:
         if mode not in ("full", "fast"):
@@ -111,7 +123,8 @@ class PopupRecognizer:
                 continue
             if definition:
                 matches=[]
-                for anchor in definition.anchors or (definition.detection,):
+                anchors=definition.anchors or (definition.detection,)
+                for index,anchor in enumerate(anchors):
                     if isinstance(anchor, tuple):
                         ocr,regex,condition=anchor
                         try:
@@ -124,6 +137,13 @@ class PopupRecognizer:
                         except Exception as exc:
                             from ..vision import VisionError
                             raise VisionError(f'Popup {definition.id} OCR 检测失败: {exc}') from exc
+                    # 多点比色粗筛：代表色缺失即明确不在场，跳过 matchTemplate（all 短路、any 跳过该锚点）
+                    probe=definition.template_probes[index] if index<len(definition.template_probes) else None
+                    gate_region=definition.anchor_regions[index] if index<len(definition.anchor_regions) else anchor.region
+                    if probe is not None and not probe.passes(screen,gate_region.pixels(screen.shape[1],screen.shape[0])):
+                        self.probe_rejects+=1
+                        if definition.anchor_mode=='all':break
+                        continue
                     match=self.vision.match(screen,anchor,screen_revision=frame_revision)
                     if match:matches.append(match)
                     elif definition.anchor_mode=='all':break

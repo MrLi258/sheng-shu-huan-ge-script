@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from threading import Event, Thread
 from typing import Callable
@@ -30,12 +31,16 @@ class PopupMonitor:
         if self._thread: self._thread.join(timeout=2)
 
     def _run(self) -> None:
-        interval = min((item.poll_interval_seconds for item in self.definitions.values()), default=.5)
+        # 固定节拍：周期目标为最小轮询间隔，本轮检测耗时从等待里扣除，避免"检测+等待"累积漂移；
+        # 检测超过周期则等待 0 立即进入下一轮（背压），保证动作密集时仍按最快节拍采样。
+        period = min((item.poll_interval_seconds for item in self.definitions.values()), default=.5)
+        deadline = time.monotonic()
         while not self._stop.is_set():
+            deadline += period
             try:
                 frame_revision=-1
                 if self.frame_source is not None:
-                    snapshot=self.frame_source.latest(max_age=interval)
+                    snapshot=self.frame_source.latest(max_age=period)
                     screen,frame_revision=snapshot.screen,snapshot.revision
                 else:
                     screen=self.device.screenshot()
@@ -49,4 +54,4 @@ class PopupMonitor:
                 if self.on_error:self.on_error(str(exc))
                 elif self.arbiter:self.arbiter.token.request('popup-monitor-failed: '+str(exc),1000000)
                 return
-            self._stop.wait(interval)
+            self._stop.wait(max(0.0, deadline - time.monotonic()))

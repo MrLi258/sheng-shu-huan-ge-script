@@ -34,6 +34,95 @@ class MatchResult:
 class VisionError(RuntimeError): pass
 
 
+# 多点比色探针默认容差（BGR 每通道绝对差均 ≤ 该值记该点命中）
+PROBE_DEFAULT_TOLERANCE = 18
+# 探针只在局部搜索区生效：超过该像素数的大区域（典型为未指定 region 的全屏锚点）
+# 颜色几乎必然存在、粗筛无收益且成本高，直接放行到 matchTemplate（安全方向，不漏检）
+PROBE_MAX_REGION_PIXELS = 60_000
+
+
+class PixelProbe:
+    """多点比色粗筛（按键精灵"多点比色"思路）：模板加载期派生 K 个代表色，运行期向量化判定。
+
+    粗筛只回答"这些代表色是否都还在搜索区内"，不定位、不替代 matchTemplate：
+    - 任一代表色在搜索区内完全缺失 -> 明确不在场，跳过昂贵的 matchTemplate（安全方向）；
+    - 全部存在 -> 放行到 matchTemplate 精定位（可能误放，绝不漏检）。
+    points 为 (dx, dy, bgr, tolerance)，dx/dy 是相对模板左上角的取样位置（保留几何信息）。
+    points 为空表示不门控（极小模板），passes 恒 True。
+    """
+
+    def __init__(self, points: tuple, tolerance: int = PROBE_DEFAULT_TOLERANCE):
+        self.tolerance = tolerance
+        self.points = tuple(points)
+
+    @property
+    def disabled(self) -> bool:
+        return not self.points
+
+    def passes(self, screen: np.ndarray, region: tuple[int, int, int, int]) -> bool:
+        """region 为 (x1, y1, x2, y2) 像素边界（与 NormalizedRegion.pixels 一致）。"""
+        if not self.points:
+            return True
+        x1, y1, x2, y2 = region
+        crop = screen[y1:y2, x1:x2]
+        if crop.size == 0:
+            return False
+        if crop.shape[0] * crop.shape[1] > PROBE_MAX_REGION_PIXELS:
+            # 大搜索区颜色杂、粗筛区分度低且成本高：放行 matchTemplate（零漏检风险）
+            return True
+        # 一次 C++ 遍历得到量化 3D 直方图（每通道 32 bin，bin 宽 8），再查每个代表色的
+        # 容差邻域 bin 是否有像素；邻域按容差保守外扩，宁可多计也不漏判（粗筛安全方向）。
+        bins = 32
+        hist = cv2.calcHist([crop], [0, 1, 2], None, [bins, bins, bins], [0, 256, 0, 256, 0, 256])
+        for _dx, _dy, bgr, tolerance in self.points:
+            span = []
+            for channel, value in enumerate(bgr):
+                low = max(0, int(np.floor((value - tolerance) / 256 * bins)))
+                high = min(bins - 1, int(np.ceil((value + tolerance) / 256 * bins)))
+                span.append(slice(low, high + 1))
+            if hist[tuple(span)].sum() == 0:
+                return False
+        return True
+
+
+def build_pixel_probe(template: np.ndarray, tolerance: int = PROBE_DEFAULT_TOLERANCE) -> PixelProbe:
+    """从模板数组派生探针：四角内缩 + 中心 + 与中心灰度差最大点（K=5~8，去重保序）。"""
+    height, width = template.shape[:2]
+    if height < 3 or width < 3:
+        return PixelProbe((), tolerance)
+    inset = 2 if min(height, width) >= 5 else 0
+    raw = [
+        (inset, inset),
+        (width - 1 - inset, inset),
+        (inset, height - 1 - inset),
+        (width - 1 - inset, height - 1 - inset),
+        (width // 2, height // 2),
+    ]
+    gray = cv2.cvtColor(template, cv2.COLOR_BGR2GRAY).astype(np.int16)
+    center = gray[height // 2, width // 2]
+    max_y, max_x = np.unravel_index(int(np.argmax(np.abs(gray - center))), gray.shape)
+    raw.append((int(max_x), int(max_y)))
+
+    points, seen = [], set()
+    for dx, dy in raw:
+        dx = int(min(max(dx, 0), width - 1))
+        dy = int(min(max(dy, 0), height - 1))
+        if (dx, dy) in seen:
+            continue
+        seen.add((dx, dy))
+        bgr = tuple(int(v) for v in template[dy, dx][:3])
+        points.append((dx, dy, bgr, tolerance))
+    return PixelProbe(tuple(points), tolerance)
+
+
+def load_pixel_probe(file: Path, tolerance: int = PROBE_DEFAULT_TOLERANCE) -> PixelProbe:
+    """从模板图文件构建探针；读图失败按 VisionError 报配置错误，不静默降级。"""
+    image = cv2.imread(str(file), cv2.IMREAD_COLOR)
+    if image is None:
+        raise VisionError(f"Cannot build pixel probe from template: {file}")
+    return build_pixel_probe(image, tolerance)
+
+
 class VisionEngine:
     def __init__(self, expected_size: tuple[int, int] = (720, 1280)):
         self.expected_size = expected_size
