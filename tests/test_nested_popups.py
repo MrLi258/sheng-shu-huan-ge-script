@@ -137,6 +137,33 @@ def test_stability_episode_priority_and_paused_detection(tmp_path):
     assert handler.pending and not context.device.actions
     handler.observe([]);assert not handler.pending
 
+def test_observe_keeps_candidate_when_static_frame_skipped(tmp_path):
+    """静止帧门控跳过（skipped）不得清空待稳定候选；维持命中后才凑齐 stable_hits。"""
+    library,definitions,active,handler,context=setup(tmp_path)
+    definition=replace(definitions['a'],stable_hits=2);handler.definitions['a']=definition
+    handler.observe([(definition,None)])
+    assert handler.hits.get('a')==1 and not handler.pending
+    assert set(handler.sustain_ids())=={'a'}
+    # 静止帧门控整轮跳过：候选保持，不清零、不入队
+    handler.observe([],skipped=('a',))
+    assert handler.hits.get('a')==1 and not handler.pending
+    assert set(handler.sustain_ids())=={'a'}
+    # 模板 gate 维持命中：hits=2 稳定入队，此后不再需要 sustain
+    handler.observe([(definition,None)])
+    assert handler.pending.get('a') is not None
+    assert 'a' not in handler.sustain_ids()
+    # 真正评估为空（skipped 不含 a）才清空（旧行为不变）
+    handler.observe([],skipped=())
+    assert not handler.pending and 'a' not in handler.hits
+
+def test_observe_skipped_default_empty_keeps_legacy_clear(tmp_path):
+    """不传 skipped（工作线程扫描路径）时，未命中依旧立即清空。"""
+    library,definitions,active,handler,context=setup(tmp_path)
+    definition=replace(definitions['a'],stable_hits=2);handler.definitions['a']=definition
+    handler.observe([(definition,None)])
+    handler.observe([])
+    assert handler.hits.get('a') is None
+
 def test_stable_popup_can_queue_without_preempting_workflow(tmp_path):
     from shengshu_bot.orchestration.arbiter import InterruptRequest,InterruptSource,RuntimeArbiter
     _,definitions,_,handler,_=setup(tmp_path)

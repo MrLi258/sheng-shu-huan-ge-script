@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -295,3 +296,87 @@ def test_real_two_stage_popups_template_gates_ocr(popup_id, text):
     found = recognizer.detect(screen, {popup_id: d}, (popup_id,))
     assert [p.id for p, _ in found] == [popup_id]
     assert recognizer.ocr_service.calls == 1
+
+
+# ---------- 静止帧对"待确认候选"的维持检测（修复帧差门控 × stable_hits 漏检） ----------
+# 背景：弹窗弹出后静止，FrameDiffer 第二拍起判 idle 整轮返回 []，observe 随即清空 hits，
+# stable_hits>=2 永远凑不齐。修复：monitor 把"已命中未稳定"的候选作为 sustain_ids 传入，
+# 静止帧对其做廉价维持（有模板 gate 只跑模板、零 OCR；纯 OCR 弹窗兜底跑 OCR），
+# 其余弹窗才真跳过并计入 skipped（observe 对 skipped 保持计数不清零）。
+
+def test_static_frame_sustains_gate_candidate_without_repeating_ocr(tmp_path):
+    rng = np.random.default_rng(20)
+    definition, patch = _build_two_stage_popup(tmp_path, rng, pid="sustain-gate")
+    definition = replace(definition, stable_hits=2)
+    recognizer = PopupRecognizer(VisionEngine())
+    spy = SpyOcr(text="今日拍卖已上架", confidence=0.99)
+    recognizer.ocr_service = spy
+    differ = FrameDiffer()
+
+    screen = black_screen()
+    _paste(screen, patch, 305, 505)
+    # 首帧（变化沿，全检）：模板+OCR 命中，OCR 仅 1 次
+    found1, skipped1 = recognizer.detect_tracks(
+        screen, {definition.id: definition}, (definition.id,),
+        differ=differ, sustain_ids=())
+    assert [d.id for d, _ in found1] == [definition.id]
+    assert spy.calls == 1 and skipped1 == []
+
+    # 第二拍静止、候选待稳定：模板 gate 维持命中即算在场，OCR 不重复
+    found2, skipped2 = recognizer.detect_tracks(
+        screen, {definition.id: definition}, (definition.id,),
+        differ=differ, sustain_ids=(definition.id,))
+    assert [d.id for d, _ in found2] == [definition.id]
+    assert spy.calls == 1
+    assert definition.id not in skipped2
+
+    # 对照：同一静止帧但候选不在 sustain 集合 -> 整轮跳过并计入 skipped
+    found3, skipped3 = recognizer.detect_tracks(
+        screen, {definition.id: definition}, (definition.id,),
+        differ=differ, sustain_ids=())
+    assert found3 == [] and definition.id in skipped3
+    assert spy.calls == 1  # 跳过路径零 OCR
+
+
+def _pure_ocr_popup(pid: str = "pure-ocr", stable: int = 2):
+    ocr_anchor, _none_probe, region = _ocr_anchor(cx=260, cy=560, pattern="拍卖")
+    return PopupDefinition(
+        id=pid, priority=100, task="t", workflow="main", detection=None,
+        poll_interval_seconds=0.01, stable_hits=stable,
+        anchors=(ocr_anchor,), anchor_mode="all",
+        uses_ocr=True, template_probes=(None,), anchor_regions=(region,),
+    )
+
+
+def test_static_frame_sustains_pure_ocr_candidate_with_ocr_fallback():
+    definition = _pure_ocr_popup()
+    recognizer = PopupRecognizer(VisionEngine())
+    spy = SpyOcr(text="今日拍卖已上架", confidence=0.99)
+    recognizer.ocr_service = spy
+    differ = FrameDiffer()
+    screen = black_screen()
+
+    found1, _ = recognizer.detect_tracks(
+        screen, {definition.id: definition}, (definition.id,),
+        differ=differ, sustain_ids=())
+    assert [d.id for d, _ in found1] == [definition.id] and spy.calls == 1
+
+    # 无模板 gate 的纯 OCR 弹窗：静止维持只能兜底再跑一次 OCR（正确性优先于省 OCR）
+    found2, skipped2 = recognizer.detect_tracks(
+        screen, {definition.id: definition}, (definition.id,),
+        differ=differ, sustain_ids=(definition.id,))
+    assert [d.id for d, _ in found2] == [definition.id] and spy.calls == 2
+    assert definition.id not in skipped2
+
+
+def test_detect_legacy_list_return_remains_backward_compatible(tmp_path):
+    """工作线程/fast/复核仍调用 detect()，只拿 list，行为与门控默认（不维持）一致。"""
+    rng = np.random.default_rng(21)
+    definition, patch = _build_two_stage_popup(tmp_path, rng, pid="legacy-list")
+    recognizer = PopupRecognizer(VisionEngine())
+    recognizer.ocr_service = SpyOcr(text="今日拍卖已上架", confidence=0.99)
+    differ = FrameDiffer()
+    screen = black_screen()
+    _paste(screen, patch, 305, 505)
+    recognizer.detect(screen, {definition.id: definition}, (definition.id,), differ=differ)
+    assert recognizer.detect(screen, {definition.id: definition}, (definition.id,), differ=differ) == []

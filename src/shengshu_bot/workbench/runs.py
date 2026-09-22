@@ -29,7 +29,7 @@ def _with_popup_handler(context,library,definitions,enabled,run,inputs=None,acti
     previous_gate=getattr(context,'interrupt_action_gate',None);context.interrupt_action_gate=nested.action_gate
     previous_drain=getattr(context,'interrupt_drain',None);previous_arbiter=getattr(context,'interrupt_arbiter',None)
     context.interrupt_drain=lambda:nested.drain(context);context.interrupt_arbiter=arbiter
-    monitor=PopupMonitor(context.device,recognizer,selected,allowed,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source)
+    monitor=PopupMonitor(context.device,recognizer,selected,allowed,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids)
     try:
         monitor.start()
         nested.drain(context)
@@ -304,7 +304,7 @@ class RunManager:
                     context.interrupt_checkpoint=nested.checkpoint
                     context.interrupt_action_gate=nested.action_gate
                     context.interrupt_arbiter=arbiter;context.interrupt_drain=lambda:nested.drain(context)
-                    monitor=PopupMonitor(context.device,recognizer,selected,lambda:enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source);monitor.start()
+                    monitor=PopupMonitor(context.device,recognizer,selected,lambda:enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids);monitor.start()
                     context.frame['popup_stage']='before-task';nested.drain(context)
                 from ..orchestration import TaskRunner
                 if scene:

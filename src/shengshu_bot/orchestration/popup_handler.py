@@ -49,13 +49,20 @@ class NestedPopupHandler:
         if self.arbiter:
             self.arbiter.submit(InterruptRequest('__popup-monitor-error',InterruptSource.POPUP,1000000,datetime.now().astimezone()),preempt=False)
 
-    def observe(self,found):
+    def sustain_ids(self):
+        """已命中但尚未凑齐 stable_hits、且未在处理栈中的弹窗（静止帧需对其做在场维持）。"""
+        with self.lock:
+            stacked={k for k,_ in self.stack}
+            return tuple(k for k in self.hits if k not in self.episodes and k not in stacked)
+
+    def observe(self,found,skipped=()):
         now=self.clock()
         ready=[]
         with self.lock:
-            self.batch+=1;seen={d.id for d,_ in found}
+            self.batch+=1;seen={d.id for d,_ in found};skip_set=set(skipped)
             for key in tuple(self.hits):
-                if key not in seen:
+                # 门控跳过（静态画面未评估）的候选保持计数不清零；只有"真评估了却没命中"才清除
+                if key not in seen and key not in skip_set:
                     self.hits.pop(key,None);self.episodes.pop(key,None);self.pending.pop(key,None);self.pending_detected_at.pop(key,None)
                     if self.arbiter:self.arbiter.complete_id(InterruptSource.POPUP,key)
             for definition,match in found:

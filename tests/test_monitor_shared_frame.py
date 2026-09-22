@@ -25,17 +25,26 @@ class RecordingRecognizer:
     def __init__(self):
         self.revisions: list[int] = []
         self.calls = 0
+        self.sustain_seen: list[tuple] = []
 
     def detect(self, screen, definitions, enabled, *, mode: str = "full", frame_revision: int = -1, differ=None):
+        found, _ = self.detect_tracks(
+            screen, definitions, enabled, mode=mode, frame_revision=frame_revision,
+            differ=differ, sustain_ids=())
+        return found
+
+    def detect_tracks(self, screen, definitions, enabled, *, mode: str = "full",
+                      frame_revision: int = -1, differ=None, sustain_ids=()):
         self.revisions.append(frame_revision)
         self.calls += 1
+        self.sustain_seen.append(tuple(sustain_ids))
         # 以画面像素标记判定弹窗，避免依赖 revision 猜测
         if int(screen[0, 0, 0]) == 7:
-            return [(definitions["p"], object())]
-        return []
+            return [(definitions["p"], object())], []
+        return [], list(enabled)
 
 
-def _build(period, device, frame_source=None):
+def _build(period, device, frame_source=None, sustain_provider=None):
     definition = PopupDefinition(
         id="p", priority=100, task="t", workflow="main", detection=None,
         poll_interval_seconds=period,
@@ -45,9 +54,10 @@ def _build(period, device, frame_source=None):
     errors = []
     monitor = PopupMonitor(
         device, recognizer, {"p": definition}, lambda: ("p",),
-        observe=lambda found: (collected.append(found), found)[1],
+        observe=lambda found, skipped=(): (collected.append(found), found)[1],
         on_error=errors.append,
         frame_source=frame_source,
+        sustain_provider=sustain_provider,
     )
     return monitor, recognizer, collected, errors
 
@@ -117,3 +127,20 @@ def test_monitor_does_not_capture_while_worker_holds_lock():
     monitor.stop()
     assert not errors
     assert recognizer.calls >= 1
+
+
+def test_monitor_passes_sustain_candidates_into_detection():
+    """monitor 每拍把 handler 的待稳定候选（sustain_ids）传给 detect_tracks。"""
+    device = ScriptedDevice()
+    device.frame = device.popup
+    source = OnDemandFrameSource(device)
+    monitor, recognizer, _, errors = _build(
+        0.03, device, source, sustain_provider=lambda: ("p",))
+
+    monitor.start()
+    time.sleep(0.15)
+    monitor.stop()
+
+    assert not errors
+    assert recognizer.calls >= 1
+    assert ("p",) in recognizer.sustain_seen
