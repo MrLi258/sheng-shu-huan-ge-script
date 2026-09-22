@@ -43,12 +43,26 @@ class PopupRecognizer:
                enabled: Collection[str],
                *,
                mode: str = "full",   # "full" | "fast"
-               frame_revision: int = -1) -> list[tuple[PopupDefinition, MatchResult]]: ...
+               frame_revision: int = -1,
+               differ: FrameDiffer | None = None) -> list[tuple[PopupDefinition, MatchResult]]: ...
+
+    def detect_tracks(self, screen, definitions, enabled, *,
+                      mode: str = "full", frame_revision: int = -1,
+                      differ: FrameDiffer | None = None,
+                      sustain_ids: Collection[str] = ())
+        -> tuple[list[tuple[PopupDefinition, MatchResult]], list[str]]: ...
 ```
+
+`detect` 是 `detect_tracks(..., sustain_ids=())` 的薄包装，丢弃第二个返回值（skipped）。`detect_tracks` 返回 `(found, skipped)`：skipped 为本轮因全局静止 / 锚点区域未变而**未评估**的弹窗 id（data-model §4.1）。
 
 **mode 语义**
 - `full`（monitor / drain 扫描用）：帧差 → 探针 → 模板 → OCR，完整流水线。
 - `fast`（动作前门禁用）：帧差 → 探针 → 模板；**跳过所有 uses_ocr 的弹窗**；不得调用 ocr_service。
+
+**sustain_ids 语义（仅 monitor 传，工作线程/fast 恒为空）**
+- differ 判全局静止或某弹窗锚点区域未变时：若该 id ∈ sustain_ids，做一次廉价在场维持——含模板 gate 的弹窗 `allow_ocr=False`（只探针+模板、零 OCR），纯 OCR 弹窗兜底跑 OCR；维持命中计入 found，维持未命中计入 skipped。
+- 不在 sustain_ids 的弹窗在静止/未变时整组跳过并计入 skipped，零模板零 OCR。
+- skipped 是"本轮未评估"，调用方（observe）不得据此清空候选命中计数；只有"真评估却未命中"（found 缺席且不在 skipped）才清空。
 
 **前置条件**
 - screen 通过 720×1280 校验；enabled 中的未知 id 忽略（沿用现状）。
@@ -56,7 +70,8 @@ class PopupRecognizer:
 **后置条件 / 不变量**
 - 返回顺序按 priority 降序（沿用现状）。
 - all 模式：所有锚点命中才返回该弹窗，且首个模板锚点探针/匹配失败即短路（不跑后续 OCR）；any 模式语义不变。
-- 静止帧（differ.is_idle）：full 模式返回 []，且本轮 template_matches=0、ocr_runs=0。
+- 静止帧（differ.is_idle）且 sustain_ids 为空：full 模式返回 `([], 全部 enabled 进 skipped)`，非候选弹窗本轮 template_matches=0、ocr_runs=0；仅 sustain 候选按上节做维持（有模板则零 OCR，纯 OCR 才兜底 OCR）。
+- 不传 differ（工作线程复核 / drain 扫描 / fast）：等价无门控，每弹窗都真评估，skipped 恒为空，行为与 US3 之前一致。
 - 单弹窗检测抛任何异常：记录 PopupHealth、发 popup-detect-error，**不传播到 detect 之外**；其余弹窗继续检测。
 - detect 本身永不因单个弹窗/单次 OCR 失败而抛异常（配置级加载错误仍在 load_interrupts 阶段暴露）。
 - fast 模式下 ocr_runs 必须恒为 0（测试断言）。

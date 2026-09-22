@@ -71,6 +71,22 @@ Protocol FrameSource:
 
 首帧（无上一帧）一律视为非静止（is_idle=False），避免启动漏检。阈值集中为具名常量，调优后如需暴露再进 config。
 
+### 4.1 静止帧候选维持（sustain，US3 正确性修正）
+
+弹窗是**静态 UI**：弹出当帧命中后画面随即静止，下一拍 `is_idle=True` 会整轮返回空。若把"没评估"等同于"弹窗消失"，`observe` 会清空命中计数，`stable_hits>=2` 永远凑不齐（真机背包满弹窗漏检即此因）。修复引入三态区分：
+
+- **命中 found**：真评估且在场；
+- **未命中**：真评估且不在场（变化帧、探针 reject、OCR 不匹配）→ 才允许清空候选；
+- **门控跳过 skipped**：因全局静止 / 锚点区域未变而**本轮没评估**，不等于消失，候选计数保持。
+
+monitor 每拍先从 `NestedPopupHandler.sustain_ids()` 取"已命中 ≥1 但尚未稳定、且不在处理栈"的候选，作为 `sustain_ids` 传入检测。静止/区域未变时对这些候选做廉价**在场维持**：
+
+- 候选含模板 gate 锚点：只跑探针+模板（`allow_ocr=False`），零 OCR；
+- 候选是纯 OCR 弹窗（无模板）：兜底再跑一次 OCR（正确性优先，候选数量少）；
+- 维持命中 → 计入 found（凑 stable_hits）；维持未命中 → 保守计入 skipped（不清零），交下一变化帧完整检测与动作前 fresh 复核裁决。
+
+非候选弹窗在静止帧照常整组跳过并计入 skipped。`detect_tracks(...) -> (found, skipped)`；旧 `detect(...) -> found` 包装它并丢弃 skipped，工作线程复核/扫描、fast 门禁、benchmark 签名不变。
+
 ## 5. PixelProbe（新增，vision.py）
 
 模板加载期从模板图自动派生，运行期不可变。
@@ -133,7 +149,9 @@ failing/circuit_open --该弹窗检测成功--> healthy（清零，事件 popup-
 | template_matches | 实际 matchTemplate 次 |
 | ocr_runs | 实际 OCR 调用次（验收：静止为 0、非弹窗场景大幅下降） |
 | circuit_skipped | 熔断跳过次 |
-| detected_total | 命中弹窗次 |
+| detected_total | 命中弹窗次（含静止帧维持命中；是"命中轮次"而非去重弹窗数） |
+
+检测入口分两级（见 §4.1）：`detect_tracks(..., sustain_ids=()) -> (found, skipped)` 供后台 monitor 使用，`skipped` 是本轮因门控未评估的弹窗 id（不新增 stats 计数，idle/region 跳过仍计入 idle_skips/region_skips）；`detect(...) -> found` 供工作线程/fast/复核，等价 `sustain_ids=()` 且丢弃 skipped。`idle_skips/region_skips` 统计的是"门控触发次数"，维持命中不抵消这两个计数。
 
 ## 9. ActionGate 结果（新增，popup_handler.py）
 
@@ -171,3 +189,5 @@ failing/circuit_open --该弹窗检测成功--> healthy（清零，事件 popup-
 | WorkflowExecutor + NestedPopupHandler | 工作线程 | capture/latest + drain/action_gate | 是（经现有授权链） |
 
 FrameDiffer 实例只被 monitor 线程使用（后台检测流水线）；action_gate 的快速检测在工作线程上使用独立 FrameDiffer 或对同一帧做一次性 diff（无状态调用），避免跨线程共享。
+
+候选维持的跨线程数据流（§4.1）：monitor 每拍调用 `NestedPopupHandler.sustain_ids()` 只读快照（handler 内部同一把锁保护 hits/episodes/stack），据此在本线程的 detect_tracks 内做维持评估，再把 `(found, skipped)` 回传 `observe(found, skipped)`（observe 在同一把锁内更新 hits）。monitor 全程**只检测、不操作设备**的铁律不变；sustain 只是读取候选 id 与回传统计，不触碰设备与处理栈。工作线程的 drain/action_gate 不传 differ、不传 sustain_ids（事件驱动检测必须出完整结果），其 observe 调用 skipped 默认为空，保持"未命中即清空"旧行为。
