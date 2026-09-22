@@ -2,9 +2,108 @@ import subprocess
 import shlex
 from unittest.mock import patch
 
+import cv2
 import numpy as np
+import pytest
 
-from shengshu_bot.device import AdbDevice, FakeDevice, validate_input_text
+from shengshu_bot.device import AdbDevice, DeviceError, FakeDevice, validate_input_text
+
+
+def _png_bytes():
+    ok, buf = cv2.imencode(".png", np.zeros((1280, 720, 3), dtype=np.uint8))
+    assert ok
+    return buf.tobytes()
+
+
+def test_binary_command_timeout_message_never_contains_image_bytes():
+    # 截图超时：TimeoutExpired.stdout 携带部分 PNG 字节，异常消息不得解码成乱码
+    png = _png_bytes()
+    cmd = ["adb", "-s", "emulator-5556", "exec-out", "screencap", "-p"]
+    timeout = subprocess.TimeoutExpired(cmd=cmd, timeout=15, output=png, stderr=b"")
+    device = AdbDevice("emulator-5556")
+    with patch("shengshu_bot.device.subprocess.run", side_effect=timeout):
+        with pytest.raises(DeviceError) as exc_info:
+            device.command("exec-out", "screencap", "-p", binary=True)
+    message = str(exc_info.value)
+    assert "\ufffd" not in message                    # 无 UTF-8 替换乱码
+    assert "emulator-5556" in message and "screencap" in message
+    assert "timed out" in message
+    assert len(message) < 600                         # 不再塞入数 KB 图像
+
+
+def test_text_command_keeps_readable_stderr():
+    cmd = ["adb", "-s", "d", "get-state"]
+    err = subprocess.CalledProcessError(1, cmd, output="", stderr="device not found")
+    device = AdbDevice("d")
+    with patch("shengshu_bot.device.subprocess.run", side_effect=err):
+        with pytest.raises(DeviceError) as exc_info:
+            device.command("get-state")
+    assert "device not found" in str(exc_info.value)
+
+
+def test_screenshot_retries_through_transient_timeouts():
+    device = AdbDevice("d", retry_backoff=0.0)
+    sleeps = []
+    device._sleep = sleeps.append
+    png = _png_bytes()
+    attempts = {"n": 0}
+
+    def fake_command(*args, **kwargs):
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            raise DeviceError("timed out after 15 seconds")
+        return subprocess.CompletedProcess([], 0, stdout=png, stderr=b"")
+
+    device.command = fake_command
+    image = device.screenshot()
+    assert image.shape == (1280, 720, 3)
+    assert attempts["n"] == 3
+    assert len(sleeps) == 2                           # 每次失败后退避
+
+
+def test_screenshot_retries_on_invalid_image_then_succeeds():
+    device = AdbDevice("d", retry_backoff=0.0)
+    device._sleep = lambda _: None
+    png = _png_bytes()
+    payloads = [b"not-a-png", png]
+
+    def fake_command(*args, **kwargs):
+        return subprocess.CompletedProcess([], 0, stdout=payloads.pop(0), stderr=b"")
+
+    device.command = fake_command
+    image = device.screenshot()
+    assert image.shape == (1280, 720, 3)
+
+
+def test_screenshot_exhausts_attempts_and_raises_clean_error():
+    device = AdbDevice("d", screenshot_max_attempts=3, retry_backoff=0.0)
+    device._sleep = lambda _: None
+    attempts = {"n": 0}
+
+    def fake_command(*args, **kwargs):
+        attempts["n"] += 1
+        raise DeviceError("timed out after 15 seconds")
+
+    device.command = fake_command
+    with pytest.raises(DeviceError) as exc_info:
+        device.screenshot()
+    assert attempts["n"] == 3
+    assert "\ufffd" not in str(exc_info.value)
+
+
+def test_tap_is_not_retried_on_failure():
+    # 写操作有副作用，失败必须立即抛出，禁止自动重试
+    device = AdbDevice("d")
+    calls = {"n": 0}
+
+    def fake_command(*args, **kwargs):
+        calls["n"] += 1
+        raise DeviceError("boom")
+
+    device.command = fake_command
+    with pytest.raises(DeviceError):
+        device.tap(1, 2)
+    assert calls["n"] == 1
 
 
 def test_adb_always_includes_serial():
