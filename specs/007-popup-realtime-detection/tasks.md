@@ -86,12 +86,13 @@ description: "Task list for spec 007 popup realtime detection (阶段一)"
 
 **Independent Test**: 连续相同帧 → is_idle 后 detect 返回 [] 且 template_matches=0、ocr_runs=0；局部弹窗帧仅相关 region 触发检测。
 
-- [ ] T023 [P] [US3] 写 `tests/test_frame_differ.py`：两静止帧 is_idle=True、首帧非静止、局部贴入弹窗后 region_changed 仅覆盖网格为 True、灰度噪声（±小值）不误触发、阈值边界用例
-- [ ] T024 [US3] 在 `src/shengshu_bot/frame.py` 实现 `FrameDiffer`（12×20 降采样灰度网格、changed_cells/changed_ratio/is_idle、region_changed(NormalizedRegion)，阈值具名常量）
-- [ ] T025 [P] [US3] 写 `tests/test_recognizer_pipeline.py` 黄金用例：静止帧 template_matches=0/ocr_runs=0；OCR 弹窗前置模板不中时 ocr_service 零调用；all/any 聚合、priority 排序与改造前一致（用既有弹窗合成图回归）
-- [ ] T026 [US3] 重写 `PopupRecognizer.detect`（full 模式）为分级流水线：differ.update → 全局静止返回 [] → 逐弹窗分区帧差跳过 → 探针 → 模板（缓存）→ OCR（仅同弹窗模板锚点全过）；DetectionStats 计数（idle/region/probe/template/ocr）
+- [x] T023 [P] [US3] 写 `tests/test_frame_differ.py`：两静止帧 is_idle=True、首帧非静止、局部贴入弹窗后 region_changed 仅覆盖网格为 True、灰度噪声（±小值）不误触发、阈值边界用例（8 用例全绿）
+- [x] T024 [US3] 在 `src/shengshu_bot/frame.py` 实现 `FrameDiffer`（12×20 降采样灰度网格、changed_cells/changed_ratio/is_idle、region_changed(NormalizedRegion)，阈值具名常量）
+- [x] T025 [P] [US3] 写 `tests/test_recognizer_pipeline.py` 黄金用例：静止帧 template_matches=0/ocr_runs=0；OCR 弹窗前置模板不中时 ocr_service 零调用；all/any 聚合、priority 排序与改造前一致（用既有弹窗合成图回归）
+- [x] T026 [US3] 重写 `PopupRecognizer.detect`（full 模式）为分级流水线：differ.update → 全局静止返回 [] → 逐弹窗分区帧差跳过 → 探针 → 模板（缓存）→ OCR（仅同弹窗模板锚点全过）；DetectionStats 计数（idle/region/probe/template/ocr）。另：锚点按"模板先、OCR 后"重排评估，与 yaml 书写顺序无关（工作台 UI 常把 OCR 排在前）
 - [ ] T027 [US3] 数据层 OCR 二级化：核对 6 弹窗（auction-notice、elf-equipment-full-notice、equipment-inventory-full-notice、inventory-full-notice、knowledge-answer、star-core-full-notice）现有 anchors/states/actions 素材，可复用图在 interrupt.yaml 的 OCR 锚点前加模板锚点（all 模式）；无图者在 quickstart §5 清单标注"待真机采集"，不得伪造素材
-- [ ] T028 [US3] 为每个改动的 OCR 弹窗补合成测试（模板不中→零 OCR；模板中+文字匹配→检出）；全量 pytest 全绿后提交（feat: frame-diff gating + OCR second stage）
+  - 【进度 2026-09-22】用户已通过工作台为 auction-notice、elf-equipment-full-notice、star-core-full-notice 补 gate 模板（all），并新建第 7 个 OCR 弹窗 smelt-low-equip（自带 gate+OCR+处理动作）；4 者已由 test_recognizer_pipeline 参数化真实素材用例 + test_nested_popups star-core 用例覆盖。**仍待真机采非文字 gate 图：equipment-inventory-full-notice、inventory-full-notice、knowledge-answer**（当前为纯 OCR，活动帧仍各跑 1 次 OCR）。注意：现有 gate 图截的是标题条（含文字、与 OCR 区重叠），已实现"无弹窗零 OCR"，但若欲同族共用底板，后续应改截不含文字的底板/关闭钮/图标。
+- [x] T028 [US3] 为每个改动的 OCR 弹窗补合成测试（模板不中→零 OCR；模板中+文字匹配→检出）；全量 pytest 全绿（485 passed，US2 基线 463 + US3 新增 22）；合成微基准：静止帧 detect≈4.55ms（OCR/模板增量 0）vs 活动帧≈1258ms，静止耗时降约 99.6%（真机数据待 T042）
 
 **Checkpoint**: US3 可独立验收——静止零模板/OCR、6 弹窗 OCR 二级化（缺图项有采集清单）。
 
