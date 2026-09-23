@@ -143,6 +143,6 @@ class VisionEngine:
 - `_handle` 返回 True **当且仅当**处理后 fresh 复核该 key 已消失。
 - 处理后该 key 消失但出现其他弹窗：本弹窗算成功，新弹窗由后续 `_drain` candidate/scan 处理（嵌套语义不变）。
 - 每次 invoke 都以"最近一次 confirm/复核确认在场"为前提，不对未确认在场的弹窗重复点击。
-- `stackable` 在 interrupt.yaml 显式声明（默认 false），只给"确认会同类堆叠"的弹窗置 true；加载器校验其为布尔值。
+- `stackable` 在 interrupt.yaml 显式声明（默认 false），只给"确认会同类堆叠"的弹窗置 true；加载器校验其为布尔值，也可在工作台弹窗设置面板直接勾选。
 - DRY_RUN 不进入 _handle（沿用 _drain 的 DRY_RUN 早退）。
 - 常量：`POST_HANDLE_MAX_ATTEMPTS=3`、`POST_HANDLE_SETTLE_SECONDS=0.3`、`STACKABLE_MAX_INSTANCES=50`（先具名常量，benchmark 后再决定是否进 config）。

@@ -43,6 +43,7 @@
 - `_handle` 复核循环按属性分流：stackable=true 持续处理到清空、上限 `STACKABLE_MAX_INSTANCES=50`；stackable=false 维持 3 次假成功上限；两者都受 popup/chain timeout 兜底。
 - 新增 2 个测试（6 实例全部清空 / 无限实例超 50 上限 fail-closed）。
 - normal-readpacket-draw 标记 `stackable: true`（提交 SHA：ba792ef，范围：该弹窗 interrupt.yaml）。
+- 工作台弹窗设置面板已支持直接勾选 stackable（提交 SHA：6d835a1，范围：`popup_documents.py`、`web/src/DocumentControls.tsx` 与其测试、`workbench/static/` 构建产物）；前端组件测试 6 项通过。
 
 ## 验证状态
 
