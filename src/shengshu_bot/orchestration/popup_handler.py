@@ -160,7 +160,15 @@ class NestedPopupHandler:
             limit=STACKABLE_MAX_INSTANCES if definition.stackable else POST_HANDLE_MAX_ATTEMPTS
             while not closed and attempts<limit:
                 now=self.clock()
-                if now-started>definition.timeout_seconds or (outer and now-chain_started>self.chain_timeout_seconds):
+                # 整批/弹窗链总时长兜底（stackable 与非 stackable 均适用）
+                if outer and now-self.chain_started>self.chain_timeout_seconds:
+                    break
+                if definition.stackable:
+                    # 同类堆叠：消一个露出下一个属正常。每个新实例是一次独立处理，单实例
+                    # timeout 必须按实例重新计时——否则积压 N 个、累计耗时必超 timeout 被误杀；
+                    # 整批规模由 chain_timeout 与 STACKABLE_MAX_INSTANCES 兜底。
+                    with self.lock:self.stack[-1]=(key,now)
+                elif now-started>definition.timeout_seconds:
                     break
                 invoke(definition);attempts+=1
                 closed=self._verify_closed(context,key,settle=True)

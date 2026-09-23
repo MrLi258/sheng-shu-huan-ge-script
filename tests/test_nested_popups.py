@@ -476,3 +476,22 @@ def test_stackable_popup_fail_closed_when_instances_never_end(tmp_path):
         handler._handle(context,'a',lambda d: invoked.append(d.id),handler.clock())
     assert len(invoked)==STACKABLE_MAX_INSTANCES
     assert context.automation_blocked
+
+def test_stackable_popup_per_instance_timeout_is_not_cumulative(tmp_path):
+    """积压红包逐个领取：单实例都很快（5s），但累计超过单实例 timeout（60s）不应被误杀；
+    整批只由 chain_timeout（180s）与实例上限（50）约束。"""
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.definitions['a']=replace(definitions['a'],stackable=True)  # timeout_seconds 默认 60
+    instances=20
+    handler.recognizer=_VerifyRecognizer(present_for=instances)
+    class Clock:
+        def __init__(self):self.value=0.0
+        def monotonic(self):return self.value
+    clock=Clock();handler.clock=clock.monotonic
+    invoked=[]
+    def invoke(_):
+        invoked.append('a')
+        clock.value+=5.0  # 每个实例处理 5s（< 单实例 timeout 60s），20 个累计 100s
+    assert handler._handle(context,'a',invoke,handler.clock()) is True
+    assert len(invoked)==instances  # 未在 60s 被误杀，20 个全部处理
+    assert not context.automation_blocked
