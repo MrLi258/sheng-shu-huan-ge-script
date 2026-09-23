@@ -415,3 +415,40 @@ def test_detect_propagates_frame_revision_to_template_matches(tmp_path):
     found=PopupRecognizer(Vision()).detect(image,definitions,('notice',),frame_revision=42)
     assert found and found[0][1].screen_revision==42
     assert PopupRecognizer(Vision()).detect(image,definitions,('notice',))[0][1].screen_revision==-1
+
+
+class _VerifyRecognizer:
+    """脚本化：前 present_for 次 detect 返回弹窗 a 在场，之后返回空（模拟处理后是否真关闭）。"""
+    def __init__(self,present_for):
+        self.present_for=present_for;self.calls=0
+    def detect(self,screen,definitions,enabled,**kwargs):
+        self.calls+=1
+        if 'a' in enabled and self.calls<=self.present_for:
+            return [(definitions['a'],None)]
+        return []
+
+def test_post_handle_verifies_popup_closed_after_success(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.recognizer=_VerifyRecognizer(present_for=1)  # confirm 在场，处理后首次 verify 即空
+    invoked=[]
+    assert handler._handle(context,'a',lambda d: invoked.append(d.id),handler.clock()) is True
+    assert invoked==['a']  # 首次处理即真关闭，无重试
+
+def test_post_handle_retries_invocation_until_verified_closed(tmp_path):
+    library,definitions,active,handler,context=setup(tmp_path)
+    # confirm(call1) + 前两次 verify(call2,3) 在场，第三次 verify(call4) 空
+    handler.recognizer=_VerifyRecognizer(present_for=3)
+    invoked=[]
+    assert handler._handle(context,'a',lambda d: invoked.append(d.id),handler.clock()) is True
+    assert invoked==['a','a','a']  # 首次 + 2 次同 episode 重试，不退回"下一拍重新全流程"
+
+def test_post_handle_fail_closed_when_popup_never_closes(tmp_path):
+    import pytest
+    from shengshu_bot.workflow.executor import WorkflowError
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.recognizer=_VerifyRecognizer(present_for=999)
+    invoked=[]
+    with pytest.raises(WorkflowError,match='仍在场|未关闭'):
+        handler._handle(context,'a',lambda d: invoked.append(d.id),handler.clock())
+    assert invoked==['a','a','a']  # 用尽次数即停止，不再无限空转
+    assert context.automation_blocked

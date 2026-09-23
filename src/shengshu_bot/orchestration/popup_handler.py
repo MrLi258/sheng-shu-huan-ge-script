@@ -17,6 +17,12 @@ from ..runtime import RunMode
 # 动作前门禁 fast 检测预算（P95 目标 30ms）；超预算只按 pending drain 结果放行并上报
 ACTION_GATE_FAST_BUDGET_SECONDS = 0.030
 
+# 处理后关闭验证（post-handle verification）：处理工作流"成功"只代表点击跑完，不代表弹窗真消失。
+# 处理后等待关闭动画再 fresh 复核；仍在场则同 episode 有限次重复处理，用尽即 fail-closed，
+# 避免对关不掉的弹窗无限"假成功"空转（真机 usable-items 曾被无效处理 431 次）。
+POST_HANDLE_MAX_ATTEMPTS = 3
+POST_HANDLE_SETTLE_SECONDS = 0.3
+
 @dataclass(frozen=True)
 class ActionGateResult:
     """动作前门禁结论。allowed=False 表示本轮处理过弹窗，调用方必须放弃旧坐标并重定位/重试。"""
@@ -110,6 +116,12 @@ class NestedPopupHandler:
         result=WorkflowExecutor().run(definition.handler or self.library.resolve(definition.task),context,definition.workflow,inputs=values if definition.workflow=='main' else None,function_inputs=values if definition.workflow!='main' else None)
         if result.status not in {TaskStatus.SUCCESS,TaskStatus.COMPLETED,TaskStatus.DRY_RUN}:raise WorkflowError(result.message or f'弹窗 {definition.id} 处理失败')
 
+    def _verify_closed(self,context,key,*,settle):
+        """处理后 fresh 复核该弹窗是否真消失（不传 differ，事件驱动完整检测）。"""
+        if settle:self.sleep(POST_HANDLE_SETTLE_SECONDS)  # 等关闭动画，避免动画未完成误判
+        found=self.recognizer.detect(context.screenshot(),self.definitions,(key,))
+        return not found
+
     def _handle(self,context,key,invoke,chain_started):
         definition=self.definitions[key]
         if len(self.stack)>=min([definition.max_depth,*[self.definitions[k].max_depth for k,_ in self.stack]]):raise WorkflowError('弹窗嵌套达到安全深度上限')
@@ -135,6 +147,18 @@ class NestedPopupHandler:
         success=False
         try:
             invoke(definition)
+            attempts=1
+            closed=self._verify_closed(context,key,settle=True)
+            # 处理后仍在场（点击未生效/需点空白/多实例堆叠）：同 episode 有限次重复处理，
+            # 不退回"下一拍重新 detect→stable→confirm"的昂贵路径；用尽仍在场则 fail-closed
+            while not closed and attempts<POST_HANDLE_MAX_ATTEMPTS:
+                now=self.clock()
+                if now-started>definition.timeout_seconds or (outer and now-chain_started>self.chain_timeout_seconds):
+                    break
+                invoke(definition);attempts+=1
+                closed=self._verify_closed(context,key,settle=True)
+            if not closed:
+                raise WorkflowError(f'弹窗 {key} 处理后仍在场，已尝试 {attempts} 次处理仍未关闭，停止以避免无效循环')
             success=True
             with self.lock:
                 self.cooldown[key]=self.clock()+definition.cooldown_seconds
