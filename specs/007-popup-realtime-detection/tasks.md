@@ -104,11 +104,11 @@ description: "Task list for spec 007 popup realtime detection (阶段一)"
 
 **Independent Test**: 注入 ocr_service 抛异常/坏模板路径，断言其余弹窗照常检出、detect 不外抛、健康状态迁移与事件正确、注入 clock 下 5 次失败熔断 30s、到期恢复。
 
-- [ ] T029 [P] [US4] 写 `tests/test_recognizer_isolation.py`：单弹窗 OCR 异常时其余弹窗 100% 检出；单弹窗模板异常不外抛；healthy→failing→circuit_open→（30s）→healthy 迁移（注入 clock）；popup-detect-error/popup-circuit-open/popup-recovered 事件载荷；熔断期 circuit_skipped 计数
-- [ ] T030 [US4] 在 `src/shengshu_bot/orchestration/interrupts.py` 实现 `PopupHealth`/注册表（data-model §7，阈值 5 次、冷却 30s 具名常量），detect 逐弹窗 try/except 接健康状态与事件，熔断期跳过；错误消息不得含凭据/图像数据
-- [ ] T031 [US4] 以白名单布尔求值器替换 `eval()`（仅 accepted/matched/and/or/not/括号），删除重复 `import re`；补条件表达式单测（合法式真值表、非法式在 load_interrupts 被拒）
-- [ ] T032 [US4] 改 `popup_monitor._run`：单轮异常不再 `return` 杀线程（区分设备级致命错误与识别级错误：设备连续失败按有限退避重试并上报，识别错误交给健康状态）；补 monitor 线程存活测试
-- [ ] T033 [US4] 全量 pytest 全绿后提交（fix: isolate per-popup recognition failures）
+- [x] T029 [P] [US4] 写 `tests/test_recognizer_isolation.py`：单弹窗 OCR 异常时其余弹窗 100% 检出；单弹窗模板异常不外抛；healthy→failing→circuit_open→（30s）→healthy 迁移（注入 clock）；popup-detect-error/popup-circuit-open/popup-recovered 事件载荷；熔断期 circuit_skipped 计数
+- [x] T030 [US4] 在 `src/shengshu_bot/orchestration/interrupts.py` 实现 `PopupHealth`/注册表（data-model §7，阈值 5 次、冷却 30s 具名常量），detect 逐弹窗 try/except 接健康状态与事件，熔断期跳过；错误消息不得含凭据/图像数据
+- [x] T031 [US4] 以白名单布尔求值器替换 `eval()`（仅 accepted/matched/and/or/not/括号），删除重复 `import re`；补条件表达式单测（合法式真值表、非法式在 load_interrupts 被拒）
+- [x] T032 [US4] 改 `popup_monitor._run`：单轮异常不再 `return` 杀线程（区分设备级致命错误与识别级错误：设备连续失败按有限退避重试并上报，识别错误交给健康状态）；补 monitor 线程存活测试
+- [x] T033 [US4] 全量 pytest 全绿后提交（fix: isolate per-popup recognition failures）
 
 **Checkpoint**: US4 可独立验收——任意单弹窗故障下监测线程存活、其余弹窗检出率 100%、可自恢复。
 
