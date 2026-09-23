@@ -125,3 +125,21 @@ class VisionEngine:
 - 以上全部接口必须可用 FakeDevice + 合成 ndarray（纯色底 + 模板贴入/抹除序列）在无 ADB 环境测试。
 - 时间相关行为（熔断 30s、帧龄、stable_hits）经注入 clock 控制，禁止真实 sleep。
 - SC-001 的 100 次注入试验以参数化测试表达：随机在动作节点前插入弹窗帧，断言 FakeDevice.actions 中无弹窗帧上的 tap/swipe。
+
+## C6. 处理后关闭验证（NestedPopupHandler._handle）
+
+弹窗处理工作流返回成功仅表示其节点（通常是点击关闭）执行完毕，**不代表弹窗已从画面消失**：坐标漂移、需点空白、关闭动画、多实例堆叠、点击节点 `on_error: skip-node` 都会造成"假成功"。真机曾出现 usable-items 被 started/finished(success) 431 次却始终在场，挤占全部检测节拍，使其他弹窗堆积漏检、主任务在弹窗未清时继续而 OCR 失败。
+
+**行为序列**
+1. 处理前 fresh confirm（沿用）；confirm 已消失则 popup-stale-discarded。
+2. invoke 处理工作流；等待 `POST_HANDLE_SETTLE_SECONDS`（关闭动画）后 fresh screenshot + `detect((key,))` 复核（不传 differ，事件驱动完整检测）。
+3. 复核仍在场：在**同一次 episode、同一 stack 帧**内重复 invoke → settle → 复核，invoke 总次数至多 `POST_HANDLE_MAX_ATTEMPTS`（含首次）；重试期间 key 始终在 stack，monitor `observe` 不会对其重复入队。
+4. 每次重试前检查单弹窗 `timeout_seconds` 与 `chain_timeout_seconds`，超限即停止。
+5. 用尽次数复核仍在场：抛 `WorkflowError`、置 `automation_blocked`（fail-closed），经 drain/handle_request 发 popup-blocked-stage；不再无限"假成功"空转，也不带未清弹窗继续主任务。
+
+**后置条件 / 不变量**
+- `_handle` 返回 True **当且仅当**处理后 fresh 复核该 key 已消失。
+- 处理后该 key 消失但出现其他弹窗：本弹窗算成功，新弹窗由后续 `_drain` candidate/scan 处理（嵌套语义不变）。
+- 每次 invoke 都以"最近一次 confirm/复核确认在场"为前提，不对未确认在场的弹窗重复点击。
+- DRY_RUN 不进入 _handle（沿用 _drain 的 DRY_RUN 早退）。
+- 常量：`POST_HANDLE_MAX_ATTEMPTS=3`、`POST_HANDLE_SETTLE_SECONDS=0.3`（先具名常量，benchmark 后再决定是否进 config）。
