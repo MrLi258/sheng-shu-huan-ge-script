@@ -11,6 +11,10 @@ from ..vision import VisionError
 from .arbiter import InterruptRequest, InterruptSource, RuntimeArbiter
 from .interrupts import PopupDefinition, PopupRecognizer
 
+# US4：监测线程异常韧性（T032）
+MONITOR_MAX_DEVICE_FAILURES = 6      # 设备/帧源连续失败多少次后 fail-closed 停止
+MONITOR_ERROR_BACKOFF_CAP = 0.5      # 异常退避上限（秒）
+
 
 class PopupMonitor:
     """Only screenshots and submits evidence; this thread has no action API."""
@@ -40,6 +44,7 @@ class PopupMonitor:
         # 检测超过周期则等待 0 立即进入下一轮（背压），保证动作密集时仍按最快节拍采样。
         period = min((item.poll_interval_seconds for item in self.definitions.values()), default=.5)
         deadline = time.monotonic()
+        device_failures = 0
         while not self._stop.is_set():
             deadline += period
             try:
@@ -56,8 +61,19 @@ class PopupMonitor:
                     for definition,match in stable:
                         request=InterruptRequest(definition.id, InterruptSource.POPUP, definition.priority, datetime.now().astimezone(), evidence=match)
                         self.arbiter.submit(request,preempt=False)
-            except Exception as exc:
+                device_failures=0
+            except DeviceError as exc:
+                # 设备/帧源级故障：有限退避重试并上报；连续超限才 fail-closed 停止（等人工/重启）
+                device_failures+=1
                 if self.on_error:self.on_error(str(exc))
                 elif self.arbiter:self.arbiter.token.request('popup-monitor-failed: '+str(exc),1000000)
-                return
+                if device_failures>=MONITOR_MAX_DEVICE_FAILURES:
+                    return
+                self._stop.wait(min(0.2*device_failures,MONITOR_ERROR_BACKOFF_CAP))
+                continue
+            except Exception as exc:
+                # 识别级/未预期错误：识别已在 recognizer 内逐弹窗隔离，这里属意外，不杀线程
+                if self.on_error:self.on_error(str(exc))
+                self._stop.wait(MONITOR_ERROR_BACKOFF_CAP)
+                continue
             self._stop.wait(max(0.0, deadline - time.monotonic()))

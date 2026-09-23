@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-import re
+import ast
 import math
+import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import yaml
-import re
 
 from ..geometry import NormalizedRegion, PixelRegion, Point
 from ..vision import MatchResult, TemplateSpec, VisionEngine, load_pixel_probe
@@ -127,11 +128,135 @@ class DetectionStats:
     detected_total: int = 0
 
 
+# --- US4：单弹窗识别健康状态（data-model §7）---
+HEALTH_FAILURE_THRESHOLD = 5      # 连续失败多少次后熔断
+HEALTH_COOLDOWN_SECONDS = 30.0    # 熔断后冷却多久进入 half-open 试探
+HEALTH_MAX_ERROR_LEN = 300        # last_error 最大长度，防止异常消息灌入
+
+
+@dataclass
+class PopupHealth:
+    """单个弹窗的识别健康状态。state 取 healthy / failing / circuit_open。"""
+    state: str = "healthy"
+    consecutive_failures: int = 0
+    total_failures: int = 0
+    last_error: str | None = None
+    last_failed_at: float | None = None
+    circuit_opened_at: float | None = None
+
+    def should_attempt(self, now: float) -> bool:
+        if self.state != "circuit_open":
+            return True
+        # 冷却到期则放行一次（隐式 half-open）
+        return self.circuit_opened_at is not None and now - self.circuit_opened_at >= HEALTH_COOLDOWN_SECONDS
+
+    def record_failure(self, now: float, error: str):
+        events = []
+        self.consecutive_failures += 1
+        self.total_failures += 1
+        self.last_error, self.last_failed_at = error, now
+        if self.state == "circuit_open":
+            # half-open 试探再次失败：重新计冷却，不重复发 popup-circuit-open
+            self.circuit_opened_at = now
+            return events
+        if self.consecutive_failures >= HEALTH_FAILURE_THRESHOLD:
+            self.state = "circuit_open"
+            self.circuit_opened_at = now
+            events.append("popup-circuit-open")
+        else:
+            self.state = "failing"
+            events.append("popup-detect-error")
+        return events
+
+    def record_success(self):
+        if self.state == "healthy":
+            self.consecutive_failures = 0
+            return None
+        self.state = "healthy"
+        self.consecutive_failures = 0
+        self.circuit_opened_at = None
+        return "popup-recovered"
+
+
+# --- US4：OCR 锚点条件白名单布尔求值（替换 eval，T031）---
+_CONDITION_NAMES = {"accepted", "matched"}
+_CONDITION_ALLOWED = (ast.Expression, ast.BoolOp, ast.UnaryOp, ast.Name, ast.Load,
+                      ast.And, ast.Or, ast.Not)
+
+
+def validate_anchor_condition(condition: str) -> bool:
+    """加载期校验：只允许 accepted/matched 与 and/or/not/括号。"""
+    try:
+        tree = ast.parse(condition, mode="eval")
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if not isinstance(node, _CONDITION_ALLOWED):
+            return False
+        if isinstance(node, ast.Name) and node.id not in _CONDITION_NAMES:
+            return False
+    return True
+
+
+def evaluate_anchor_condition(condition: str, values: dict) -> bool:
+    tree = ast.parse(condition, mode="eval")
+
+    def _eval(node):
+        if isinstance(node, ast.BoolOp):
+            results = [_eval(v) for v in node.values]
+            return all(results) if isinstance(node.op, ast.And) else any(results)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            return not _eval(node.operand)
+        if isinstance(node, ast.Name) and node.id in _CONDITION_NAMES:
+            return bool(values.get(node.id, False))
+        raise ValueError("OCR 锚点条件只允许 accepted/matched 与 and/or/not/括号")
+
+    return bool(_eval(tree.body))
+
+
 class PopupRecognizer:
-    def __init__(self, vision: VisionEngine):
+    def __init__(self, vision: VisionEngine, *, clock=time.monotonic, event_sink=None):
         self.vision = vision
         self.ocr_service = None
         self.stats = DetectionStats()
+        self.clock = clock
+        self.event_sink = event_sink
+        self.health: dict[str, PopupHealth] = {}
+
+    def _health_for(self, popup_id: str) -> PopupHealth:
+        health = self.health.get(popup_id)
+        if health is None:
+            health = PopupHealth()
+            self.health[popup_id] = health
+        return health
+
+    def _emit(self, name: str, **payload) -> None:
+        if self.event_sink is not None:
+            self.event_sink.publish(name, **payload)
+
+    @staticmethod
+    def _safe_error(exc: Exception) -> str:
+        # 只保留可打印文本并截断，绝不把图像字节 / 凭据写进 last_error
+        text = "".join(c if c.isprintable() else "?" for c in str(exc))[:HEALTH_MAX_ERROR_LEN]
+        return text or exc.__class__.__name__
+
+    def _guarded_evaluate(self, screen, definition, *, allow_ocr, frame_revision, now):
+        """评估单个弹窗并接健康状态：识别抛错只记该弹窗故障、不外抛；本轮无异常则记健康。"""
+        try:
+            match = self._evaluate_popup(
+                screen, definition, allow_ocr=allow_ocr, frame_revision=frame_revision)
+        except Exception as exc:
+            health = self._health_for(definition.id)
+            for event in health.record_failure(now, self._safe_error(exc)):
+                self._emit(event, popup_id=definition.id, error=health.last_error,
+                           consecutive_failures=health.consecutive_failures,
+                           total_failures=health.total_failures)
+            return None
+        health = self._health_for(definition.id)
+        event = health.record_success()
+        if event is not None:
+            self._emit(event, popup_id=definition.id)
+        return match
 
     @property
     def probe_rejects(self) -> int:
@@ -166,43 +291,70 @@ class PopupRecognizer:
         found: list[tuple[PopupDefinition, MatchResult]] = []
         skipped: list[str] = []
         frame_diff = None
+
+        def sustain_allow_ocr(definition) -> bool:
+            # 有模板 gate 则只跑模板（零 OCR）；纯 OCR 弹窗才兜底 OCR
+            anchors = definition.anchors or (definition.detection,)
+            return not any(not isinstance(anchor, tuple) for anchor in anchors)
+
         if mode == "full" and differ is not None:
             frame_diff = differ.update(screen)
+            now = self.clock()
             if frame_diff.is_idle:
                 self.stats.idle_skips += 1
-                # 全局静止：不寻找新弹窗；仅对候选做在场维持，其余整组跳过
+                # 全局静止：不寻找新弹窗；候选做在场维持；曾故障且 half-open 到期者给一次试探
                 for popup_id in enabled:
                     definition = definitions.get(popup_id)
                     if definition is None:
                         continue
                     if popup_id in sustain:
-                        match = self._sustain_match(screen, definition, frame_revision)
+                        match = self._guarded_evaluate(
+                            screen, definition, allow_ocr=sustain_allow_ocr(definition),
+                            frame_revision=frame_revision, now=now)
                         if match is not None:
                             found.append((definition, match))
-                            continue
+                        continue
+                    health = self._health_for(popup_id)
+                    if health.state != "healthy" and health.should_attempt(now):
+                        match = self._guarded_evaluate(
+                            screen, definition, allow_ocr=sustain_allow_ocr(definition),
+                            frame_revision=frame_revision, now=now)
+                        if match is not None:
+                            found.append((definition, match))
+                        continue
                     skipped.append(popup_id)
                 return self._finalize(found), skipped
         for popup_id in enabled:
             definition = definitions.get(popup_id)
+            now = self.clock()
             # fast 通道（动作前门禁）：只跑模板锚点，整体跳过 OCR 弹窗且绝不触达 ocr_service
             if definition and mode == "fast" and definition.uses_ocr:
                 continue
             if not definition:
                 continue
-            # 分区帧差（仅后台门控）：该弹窗所有锚点区域都未变化则整组跳过，零模板/零 OCR；
-            # 但对候选做在场维持，避免静态停留弹窗的 stable_hits 计数被静止帧清零
+            # 熔断只作用于后台 full 轮询；fast 门禁无条件看画面（不被熔断致盲，硬契约）
+            if mode == "full":
+                health = self._health_for(popup_id)
+                if not health.should_attempt(now):
+                    self.stats.circuit_skipped += 1
+                    skipped.append(popup_id)
+                    continue
+            # 分区帧差（仅后台门控）：锚点区域都未变化则整组跳过；候选做在场维持
             if frame_diff is not None and definition.anchor_regions:
                 if not any(frame_diff.region_changed(region) for region in definition.anchor_regions):
                     if popup_id in sustain:
-                        match = self._sustain_match(screen, definition, frame_revision)
+                        match = self._guarded_evaluate(
+                            screen, definition, allow_ocr=sustain_allow_ocr(definition),
+                            frame_revision=frame_revision, now=now)
                         if match is not None:
                             found.append((definition, match))
-                            continue
+                        continue
                     self.stats.region_skips += 1
                     skipped.append(popup_id)
                     continue
-            match = self._evaluate_popup(
-                screen, definition, allow_ocr=(mode == "full"), frame_revision=frame_revision)
+            match = self._guarded_evaluate(
+                screen, definition, allow_ocr=(mode == "full"),
+                frame_revision=frame_revision, now=now)
             if match is not None:
                 found.append((definition, match))
         return self._finalize(found), skipped
@@ -210,13 +362,6 @@ class PopupRecognizer:
     def _finalize(self, found):
         self.stats.detected_total += len(found)
         return sorted(found, key=lambda item: -item[0].priority)
-
-    def _sustain_match(self, screen: np.ndarray, definition: PopupDefinition, frame_revision: int):
-        """静止帧对候选的在场维持：有模板 gate 只跑模板（零 OCR）；纯 OCR 弹窗兜底完整 OCR。"""
-        anchors = definition.anchors or (definition.detection,)
-        has_template = any(not isinstance(anchor, tuple) for anchor in anchors)
-        return self._evaluate_popup(
-            screen, definition, allow_ocr=not has_template, frame_revision=frame_revision)
 
     def _evaluate_popup(self, screen: np.ndarray, definition: PopupDefinition, *, allow_ocr: bool, frame_revision: int):
         """评估单个弹窗；allow_ocr=False 时只评估模板锚点（fast 门禁 / 静止维持）。"""
@@ -237,7 +382,7 @@ class PopupRecognizer:
                     self.stats.ocr_runs += 1
                     result = self.ocr_service.recognize(screen, ocr.data['region'], ocr.data.get('preprocess') or {})
                     values = {'accepted': result.confidence >= float(ocr.data.get('minimum_confidence', .8)), 'matched': bool(re.search(str(regex.data.get('pattern', '')), result.text))}
-                    if not eval(condition, {'__builtins__': {}}, values):
+                    if not evaluate_anchor_condition(condition, values):
                         continue
                     region = ocr.data['region']
                     bounds = (region.x, region.y, region.x + region.width, region.y + region.height)
