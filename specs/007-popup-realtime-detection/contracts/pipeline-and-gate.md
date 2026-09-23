@@ -133,13 +133,16 @@ class VisionEngine:
 **行为序列**
 1. 处理前 fresh confirm（沿用）；confirm 已消失则 popup-stale-discarded。
 2. invoke 处理工作流；等待 `POST_HANDLE_SETTLE_SECONDS`（关闭动画）后 fresh screenshot + `detect((key,))` 复核（不传 differ，事件驱动完整检测）。
-3. 复核仍在场：在**同一次 episode、同一 stack 帧**内重复 invoke → settle → 复核，invoke 总次数至多 `POST_HANDLE_MAX_ATTEMPTS`（含首次）；重试期间 key 始终在 stack，monitor `observe` 不会对其重复入队。
-4. 每次重试前检查单弹窗 `timeout_seconds` 与 `chain_timeout_seconds`，超限即停止。
-5. 用尽次数复核仍在场：抛 `WorkflowError`、置 `automation_blocked`（fail-closed），经 drain/handle_request 发 popup-blocked-stage；不再无限"假成功"空转，也不带未清弹窗继续主任务。
+3. 复核仍在场，按弹窗属性分两种（均在同一次 episode、同一 stack 帧内重复 invoke → settle → 复核，key 始终在 stack，monitor `observe` 不会对其重复入队）：
+   - **stackable=true（同类堆叠，如积压红包）**：一次工作流消一个、露出下一个同类弹窗属正常，持续处理直到该 id 清空，invoke 次数上限 `STACKABLE_MAX_INSTANCES=50`。
+   - **stackable=false（默认，点击未生效/需点空白的假成功）**：invoke 总次数至多 `POST_HANDLE_MAX_ATTEMPTS=3`（含首次）。
+4. 每次重复前检查单弹窗 `timeout_seconds` 与 `chain_timeout_seconds`，超限即停止。
+5. 达到对应上限或超时、复核仍在场：抛 `WorkflowError`、置 `automation_blocked`（fail-closed），经 drain/handle_request 发 popup-blocked-stage；既不让假成功无限空转，也不让异常无限堆叠失控，且不带未清弹窗继续主任务。
 
 **后置条件 / 不变量**
 - `_handle` 返回 True **当且仅当**处理后 fresh 复核该 key 已消失。
 - 处理后该 key 消失但出现其他弹窗：本弹窗算成功，新弹窗由后续 `_drain` candidate/scan 处理（嵌套语义不变）。
 - 每次 invoke 都以"最近一次 confirm/复核确认在场"为前提，不对未确认在场的弹窗重复点击。
+- `stackable` 在 interrupt.yaml 显式声明（默认 false），只给"确认会同类堆叠"的弹窗置 true；加载器校验其为布尔值。
 - DRY_RUN 不进入 _handle（沿用 _drain 的 DRY_RUN 早退）。
-- 常量：`POST_HANDLE_MAX_ATTEMPTS=3`、`POST_HANDLE_SETTLE_SECONDS=0.3`（先具名常量，benchmark 后再决定是否进 config）。
+- 常量：`POST_HANDLE_MAX_ATTEMPTS=3`、`POST_HANDLE_SETTLE_SECONDS=0.3`、`STACKABLE_MAX_INSTANCES=50`（先具名常量，benchmark 后再决定是否进 config）。

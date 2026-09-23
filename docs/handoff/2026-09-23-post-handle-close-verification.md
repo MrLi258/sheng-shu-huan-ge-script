@@ -35,19 +35,29 @@
 - 新增 3 个测试：首次即关闭 / 重试至关闭 / 始终不关闭 fail-closed。
 - 契约新增 C6（随本次 docs 提交）：`specs/007-popup-realtime-detection/contracts/pipeline-and-gate.md`。
 
+### 追加：区分假成功与同类堆叠（stackable）
+
+首轮修复后真机再报错：红包领取（normal-readpacket-draw）在账号初登时会**同类堆叠多个**，一次工作流只领一个、点 X 关掉后下一个红包立刻弹出（同 id），这是正常的，却被"3 次上限"误判 fail-closed，导致 input-login 等任务失败（日志 43674 `已尝试 3 次仍未关闭`）。
+
+- `PopupDefinition` 新增 `stackable: bool=False`，load_interrupts 解析并校验（提交 SHA：528bcd8，范围：`interrupts.py`、`popup_handler.py`、`tests/test_nested_popups.py`）。
+- `_handle` 复核循环按属性分流：stackable=true 持续处理到清空、上限 `STACKABLE_MAX_INSTANCES=50`；stackable=false 维持 3 次假成功上限；两者都受 popup/chain timeout 兜底。
+- 新增 2 个测试（6 实例全部清空 / 无限实例超 50 上限 fail-closed）。
+- normal-readpacket-draw 标记 `stackable: true`（提交 SHA：ba792ef，范围：该弹窗 interrupt.yaml）。
+
 ## 验证状态
 
-- 后端 pytest：**500 passed**（基线 497 + 新增 3），全绿；命令 `uv run pytest -p no:cacheprovider -p no:warnings -q`。
+- 后端 pytest：**502 passed**（基线 497 + 关闭验证 3 + stackable 2），全绿；命令 `uv run pytest -p no:cacheprovider -p no:warnings -q`。
 - 前端 build / vitest：本次未碰前端，无需构建。
 - 真机验证：**未验证**。需重点回归：①处理工作流"假成功"时能否在 3 次内 fail-closed、不再对同一弹窗空转；②多弹窗堆叠下检测节拍不再被单个弹窗占满。
 - 未验证项不得声称通过。
 
 ## 未完成与下一步（按优先级）
 
-1. 真机回归本闭环（execute，需用户在场、ADB 串行）。
-2. usable-items 处理工作流为何 431 次都关不掉（outside-close 坐标/阈值失效、是否需点空白、是否大量堆叠）——属素材/工作流，用户自管；框架现在保证"假成功可被发现并 fail-closed"。
-3. "跨国奇盒"全屏弹窗、"角色信息面板"是否注册为可自动处理 interrupt（当前恢复流程不认）——需用户补素材/注册，本次未代做。
-4. 后续 US4（PopupHealth/熔断、monitor 异常不自杀、逐弹窗 OCR 隔离、删死代码）→ US5（StreamFrameSource 常驻帧流）→ US6（指标面板）。
+1. 真机回归本闭环（execute，需用户在场、ADB 串行），重点验证红包堆叠能逐个领完、假成功能 fail-closed。
+2. 其他会同类堆叠的红包/奖励弹窗（luckystar-redpacket、wedding-rp、rank-rush 等）需在各自 interrupt.yaml 加 `stackable: true`；luckystar-redpacket/interrupt.yaml 当前是用户在制品，未代改。
+3. usable-items 处理工作流为何 431 次都关不掉（outside-close 坐标/阈值失效、是否需点空白、是否大量堆叠）——属素材/工作流，用户自管；框架现在保证"假成功可被发现并 fail-closed"。
+4. "跨国奇盒"全屏弹窗、"角色信息面板"是否注册为可自动处理 interrupt（当前恢复流程不认）——需用户补素材/注册，本次未代做。
+5. 后续 US4（PopupHealth/熔断、monitor 异常不自杀、逐弹窗 OCR 隔离、删死代码）→ US5（StreamFrameSource 常驻帧流）→ US6（指标面板）。
 
 ## 决策记录
 
@@ -55,6 +65,7 @@
 - 重试放在同一 stack 帧而非"清状态等下一拍重检"：避免每轮重复完整 detect/stable/confirm 的高成本，且 stack 天然阻止 monitor 重复入队。
 - settle 放在 invoke 之后、verify 之前：每次 invoke 都以"最近一次确认在场"为前提，避免对已自行关闭的弹窗误点。
 - 常量先具名（3 次 / 0.3s），benchmark 后再决定是否进 config。
+- 堆叠用显式 `stackable` 字段而非靠帧差猜"是否同一实例"：固定锚点刻意选稳定特征、无法可靠反映"消一个、出下一个"，显式声明最可靠可测；再用实例硬上限（50）+ chain_timeout 兜底，防异常无限堆叠失控。
 
 ## 给下一个 agent 的注意事项
 
