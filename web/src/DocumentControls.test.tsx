@@ -75,6 +75,7 @@ test('Popup OCR Anchor 可启用并写入默认条件',async()=>{
   const raw={id:'notice',name:'通知',workflow:'main',anchors:[]};
   const api=vi.fn(async(path:string,init?:RequestInit)=>{if(path.endsWith('/assets'))return {items:[],ocr_recipes:[{id:'notice-text'}]};if(init?.method==='POST')return {raw:JSON.parse(String(init.body)).raw,revision:'v1',preview_token:'p'};return {raw,revision:'v1'};});
   render(<PopupSettings api={api as any} id="notice" workflows={['main']} onDirty={()=>{}} onSaved={()=>{}} saveRef={{current:undefined}}/>);
-  const checkbox=await screen.findByRole('checkbox'); fireEvent.click(checkbox);
+  // 面板新增"同类堆叠"勾选框后存在多个 checkbox；按名称定位 OCR 锚点（notice-text）的勾选框
+  const checkbox=await screen.findByRole('checkbox',{name:/notice-text/}); fireEvent.click(checkbox);
   expect(api).toHaveBeenCalled();
 });
