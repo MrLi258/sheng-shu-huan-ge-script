@@ -452,3 +452,27 @@ def test_post_handle_fail_closed_when_popup_never_closes(tmp_path):
         handler._handle(context,'a',lambda d: invoked.append(d.id),handler.clock())
     assert invoked==['a','a','a']  # 用尽次数即停止，不再无限空转
     assert context.automation_blocked
+
+def test_stackable_popup_drains_every_instance_before_success(tmp_path):
+    """同类堆叠（积压红包）：每次 invoke 消一个、露出下一个，持续处理到清空，不受 3 次上限误判。"""
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.definitions['a']=replace(definitions['a'],stackable=True)
+    handler.recognizer=_VerifyRecognizer(present_for=6)  # confirm + 5 个后续实例
+    invoked=[]
+    assert handler._handle(context,'a',lambda d: invoked.append(d.id),handler.clock()) is True
+    assert invoked==['a']*6  # 6 个实例全部处理
+    assert not context.automation_blocked
+
+def test_stackable_popup_fail_closed_when_instances_never_end(tmp_path):
+    """stackable 也有硬上限：实例数异常无限增加、超过上限仍 fail-closed。"""
+    import pytest
+    from shengshu_bot.workflow.executor import WorkflowError
+    from shengshu_bot.orchestration.popup_handler import STACKABLE_MAX_INSTANCES
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.definitions['a']=replace(definitions['a'],stackable=True)
+    handler.recognizer=_VerifyRecognizer(present_for=9999)
+    invoked=[]
+    with pytest.raises(WorkflowError,match='堆叠|实例|上限'):
+        handler._handle(context,'a',lambda d: invoked.append(d.id),handler.clock())
+    assert len(invoked)==STACKABLE_MAX_INSTANCES
+    assert context.automation_blocked

@@ -22,6 +22,9 @@ ACTION_GATE_FAST_BUDGET_SECONDS = 0.030
 # 避免对关不掉的弹窗无限"假成功"空转（真机 usable-items 曾被无效处理 431 次）。
 POST_HANDLE_MAX_ATTEMPTS = 3
 POST_HANDLE_SETTLE_SECONDS = 0.3
+# stackable 弹窗（同类堆叠，如积压红包）单次 episode 最多消除的实例数硬上限，
+# 防止"无限弹出新实例"造成失控；正常堆叠远小于此，且 chain_timeout 同时兜底
+STACKABLE_MAX_INSTANCES = 50
 
 @dataclass(frozen=True)
 class ActionGateResult:
@@ -149,15 +152,21 @@ class NestedPopupHandler:
             invoke(definition)
             attempts=1
             closed=self._verify_closed(context,key,settle=True)
-            # 处理后仍在场（点击未生效/需点空白/多实例堆叠）：同 episode 有限次重复处理，
-            # 不退回"下一拍重新 detect→stable→confirm"的昂贵路径；用尽仍在场则 fail-closed
-            while not closed and attempts<POST_HANDLE_MAX_ATTEMPTS:
+            # 处理后仍在场分两种：
+            #  - stackable（同类堆叠，如积压红包）：消一个露出下一个属正常，持续处理到清空，
+            #    上限取 STACKABLE_MAX_INSTANCES；
+            #  - 非 stackable（点击未生效/需点空白）：同 episode 有限次重复处理，上限 3 次。
+            # 均不退回"下一拍重新 detect→stable→confirm"的昂贵路径；用尽/超时仍在场则 fail-closed。
+            limit=STACKABLE_MAX_INSTANCES if definition.stackable else POST_HANDLE_MAX_ATTEMPTS
+            while not closed and attempts<limit:
                 now=self.clock()
                 if now-started>definition.timeout_seconds or (outer and now-chain_started>self.chain_timeout_seconds):
                     break
                 invoke(definition);attempts+=1
                 closed=self._verify_closed(context,key,settle=True)
             if not closed:
+                if definition.stackable:
+                    raise WorkflowError(f'弹窗 {key} 同类堆叠，已消除 {attempts} 个后仍有新实例（实例上限 {limit}）或超时，停止以避免无效循环')
                 raise WorkflowError(f'弹窗 {key} 处理后仍在场，已尝试 {attempts} 次处理仍未关闭，停止以避免无效循环')
             success=True
             with self.lock:

@@ -39,6 +39,9 @@ class PopupDefinition:
     template_probes: tuple[object, ...] = ()
     # 加载期派生：与 anchors 一一对应的归一化区域（模板锚点取 spec.region，OCR 锚点取配方 region）
     anchor_regions: tuple[NormalizedRegion, ...] = ()
+    # 该弹窗可能同类堆叠多个（如积压红包）：一次处理工作流只消一个、露出下一个属正常，
+    # 处理后同 id 仍在场应继续处理而非判"假成功"；安全由实例上限 + chain_timeout 兜底
+    stackable: bool = False
 
 
 def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
@@ -95,12 +98,14 @@ def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
         if workflow not in handler.workflows:raise InterruptValidationError(f'弹窗处理工作流不存在: {workflow}')
         stable=raw.get('stable_hits',2);depth=raw.get('max_depth',8)
         if type(stable) is not int or not 1<=stable<=100 or type(depth) is not int or not 1<=depth<=16:raise InterruptValidationError('弹窗稳定次数/嵌套深度无效')
+        stackable=raw.get('stackable',False)
+        if type(stackable) is not bool:raise InterruptValidationError('弹窗 stackable 必须为布尔值')
         limits=[raw.get('cooldown_seconds',1),raw.get('timeout_seconds',60),raw.get('chain_timeout_seconds',180)]
         if any(type(v) not in (float,int) or not math.isfinite(v) or v<0 for v in limits) or limits[1]<=0 or limits[2]<=0:raise InterruptValidationError('弹窗时间上限无效')
         spec=anchors[0]
         uses_ocr=any(isinstance(anchor,tuple) for anchor in anchors)
         output[popup_id] = PopupDefinition(
-            popup_id,int(raw.get('priority',1000)),handler.id,str(workflow),spec,float(raw.get('poll_interval_seconds',.5)),stable,*limits[:2],depth,limits[2],tuple(anchors),mode,handler,uses_ocr,tuple(template_probes),tuple(anchor_regions),
+            popup_id,int(raw.get('priority',1000)),handler.id,str(workflow),spec,float(raw.get('poll_interval_seconds',.5)),stable,*limits[:2],depth,limits[2],tuple(anchors),mode,handler,uses_ocr,tuple(template_probes),tuple(anchor_regions),stackable,
         )
     return output
 
