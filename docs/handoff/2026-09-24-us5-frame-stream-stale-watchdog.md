@@ -80,3 +80,35 @@
   2. `frame.py`：帧解码加 `len(jpeg)<=4` 空帧检查 + `try/except cv2.error`，均计入 bad_frames；
   3. 新增 3 单测（device 空 raw 抛 DeviceError、device cv2.error 重试恢复、stream 空/坏帧计数且正常帧仍接收）；
   4. 全量后端 **537 passed**（113.98s）。
+
+---
+
+## 2026-09-24 收尾：spec007 US6 代码收尾 + 三份 HTML 指南复制适配（已提交，MR !1 更新）
+
+### D. spec007 US6 纯代码收尾
+- **T037/T038 周期聚合事件**：`popup_monitor.py` `__init__` 加 `event_sink/stats_interval/clock`（stats 计时用可注入 clock，节拍 deadline 保持真实 monotonic）；`_run` 周期（`MONITOR_STATS_INTERVAL=30s`）发 `popup-monitor-stats`，载荷 `detection=recognizer.stats`、`frame_source=frame_source.stats()` 或 None；删除 arbiter submit 死分支、清理 import。新增 `tests/test_popup_metrics.py`（2 测试：到点持续发、未到点不发）。
+- **T040 删死代码**：`popup_handler.py` 旧 `PopupHandler` 类及仅它使用的 import（TaskContext/TaskResult/TaskDefinitionLoader/PopupDefinition/PopupRecognizer/Path）；`popup_monitor.py` arbiter submit 死分支。
+- **T043 文档**：新建 `docs/popup-detection.md`（弹窗机制手册 9 节）；`AGENTS.md` 架构地图加 `frame.py`、popup_monitor/handler 描述补门禁/周期 stats、specs 范围 001–006→001–007、文档索引加 popup-detection.md。
+- **装配接线**：daemon.py / runs.py 共 5 处 PopupMonitor 全部接 `event_sink`，并用 `getattr(context,'event_sink',None)` 兼容简化 context。
+
+### E. 三份 HTML 用户指南复制到 spec07 并适配
+- 从 spec06 复制 workbench-user-guide / workflow-constraints-guide / yaml-configuration-guide。
+- 策略：通用正文与 spec06 多账号/生命周期专题**全部保留**（仍有效功能），通过**新增 Spec07 专题段**承载帧源/门禁/探针/帧差/熔断/超时/指标；顺带修复原文件游离在 `</main>`/`</html>` 外章节无挂载脚本的问题（统一 DOMContentLoaded append 回 main）。
+  - workflow-constraints-guide：新增 `popup-realtime-constraints`（7 类机制约束表），与保留的 multi-account/lifecycle 段合并挂载。
+  - workbench-user-guide：新增 `popup-realtime-workbench`（帧源选择 / 门禁观察 / 静止省流 / 熔断指标）。
+  - yaml-configuration-guide：新增 `popup-realtime-yaml`（`device.frame_source` 配置 + 弹窗行为事件核对），说明门禁/探针/熔断/超时**不新增 yaml 字段**。
+
+### F.【已修复】action_gate 30ms 墙钟预算导致的随机 fail-open 漏拦（测试 flaky）
+- 现象：全量 pytest 中 `test_sc001_no_task_tap_while_popup_alive` 随机若干 case 失败，失败 case 随运行/负载变化（单跑 [13]、全量 [42/56/99]）；弹窗已注入却仍点到任务目标。
+- 根因：`action_gate` 用墙钟判定 fast 检测是否超 `ACTION_GATE_FAST_BUDGET_SECONDS=30ms`，超预算即 **fail-open 放行**（US1 时效契约）。进程被调度抖动/GC/CPU 抢占挂起几十 ms 时，即使 detect 本身很快也会踩中 → 弹窗在场却 allowed=True，monitor 未启动/未扫描的窗口期漏拦。
+- 修复（测试侧，逻辑与性能解耦）：加 autouse fixture 把预算放宽到 10s（同步 patch popup_handler 模块与测试模块 from-import 副本），100 case 确定性验证门禁逻辑；fail-open 契约专用测试（slow_clock 按 2×预算构造）仍照常通过。生产 30ms 常量与时效契约不变。
+- **【治本建议，暂不处理】**：fail-open 前加一道廉价安全网——超预算时先用像素探针 / 上一帧"已知在场且未确认关闭"状态复核，确认在场则拦截，仅在无法确定时放行，消除"进程短暂挂起即漏拦"窗口；触及 US1 契约，需补测试与真机。
+
+### 验证
+- 后端 pytest：**542 passed**（136.37s），连跑两次稳定、flaky 消除，全绿。
+- 前端：本次未改前端源码，无需 build。
+
+### 仍未完成（如实标注）
+- T022/T042 真机 benchmark（--contention/--detect）回填、quickstart §4 五项逐项验收；T027 为三类纯 OCR 弹窗采非文字 gate 图——均依赖真机/机会性。
+- broadcast-popup 是否误检未最终证实（16×17 单锚点特征过少）。
+- 阶段三 minitouch 不在范围。

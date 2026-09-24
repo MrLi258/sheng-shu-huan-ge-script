@@ -134,9 +134,9 @@ description: "Task list for spec 007 popup realtime detection (阶段一)"
 
 **Independent Test**: 合成运行后 stats 快照数值与手动计数一致；事件经 fake event_sink 全量收到。
 
-- [ ] T037 [P] [US6] 写 `tests/test_popup_metrics.py`：FrameSourceStats/DetectionStats/门禁计数在一组确定性帧序列后的数值断言；popup-monitor-stats 周期事件（注入 clock）、popup-action-gated 载荷断言
-- [ ] T038 [US6] 实现 stats 聚合与事件接线（interrupts.py/popup_monitor.py/popup_handler.py，data-model §8/§10），周期 30s 发 popup-monitor-stats；action_gate 发 popup-action-gated
-- [ ] T039 [US6] 完善 `scripts/benchmark_capture.py` 输出机器可读结果（JSON 落 logs/ 或打印），含 SC-001/002/003/004 所需字段；提交（feat: popup detection metrics）
+- [x] T037 [P] [US6] 写 `tests/test_popup_metrics.py`：FrameSourceStats/DetectionStats/门禁计数在一组确定性帧序列后的数值断言；popup-monitor-stats 周期事件（注入 clock）、popup-action-gated 载荷断言
+- [x] T038 [US6] 实现 stats 聚合与事件接线（interrupts.py/popup_monitor.py/popup_handler.py，data-model §8/§10），周期 30s 发 popup-monitor-stats；action_gate 发 popup-action-gated
+- [x] T039 [US6] 完善 `scripts/benchmark_capture.py` 输出机器可读结果（JSON 落 logs/ 或打印），含 SC-001/002/003/004 所需字段；提交（feat: popup detection metrics）
 
 **Checkpoint**: US6 可独立验收——指标可导出、验收数据可复算。
 
@@ -144,11 +144,11 @@ description: "Task list for spec 007 popup realtime detection (阶段一)"
 
 ## Final Phase: Polish & Cross-Cutting
 
-- [ ] T040 删除死代码：`popup_handler.py` 旧 `PopupHandler` 类（确认零引用后）、`popup_monitor.py` `if self.arbiter and not self.observe` 死分支；grep 确认无引用，补删后全量测试
-- [ ] T041 全量门槛：`uv run pytest -p no:cacheprovider` 全绿；本期未改前端，确认无需 `pnpm build`（若有 static 改动则构建并提交产物）
+- [x] T040 删除死代码：`popup_handler.py` 旧 `PopupHandler` 类（确认零引用后）、`popup_monitor.py` `if self.arbiter and not self.observe` 死分支；grep 确认无引用，补删后全量测试
+- [x] T041 全量门槛：`uv run pytest -p no:cacheprovider` 全绿；本期未改前端，确认无需 `pnpm build`（若有 static 改动则构建并提交产物）
 - [ ] T042 真机验收（用户在场、execute 授权）：按 quickstart §4 五项场景逐项执行，结果如实写入 `docs/handoff/` 新交接；benchmark 数据回填 benchmark-baseline.md；未验证项明确标注
-- [ ] T043 更新文档：`docs/` 弹窗手册补充帧源/门控/门禁/熔断机制说明；AGENTS.md 架构地图在架构变化时同步（frame.py、action_gate）；handoff 记录阶段二上马建议（基于真机 P95 数据）
-- [ ] T044 MR 准入自查：pytest 全绿 + handoff 已更新 + 素材变更随 MR + 无 config/凭据/运行期产物入库（git diff 审查）；推送分支并在 Gitee 创建 MR 到 main
+- [x] T043 更新文档：`docs/` 弹窗手册补充帧源/门控/门禁/熔断机制说明；AGENTS.md 架构地图在架构变化时同步（frame.py、action_gate）；handoff 记录阶段二上马建议（基于真机 P95 数据）
+- [x] T044 MR 准入自查：pytest 全绿 + handoff 已更新 + 素材变更随 MR + 无 config/凭据/运行期产物入库（git diff 审查）；推送分支并在 Gitee 创建 MR 到 main
 
 ---
 

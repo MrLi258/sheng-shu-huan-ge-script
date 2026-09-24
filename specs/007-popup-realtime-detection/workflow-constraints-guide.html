@@ -1,0 +1,484 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流约束与设计指南</title><style>*{box-sizing:border-box}body{margin:0;background:#101826;color:#e2eaf4;font:15px/1.8 system-ui,"Microsoft YaHei",sans-serif}aside{position:fixed;inset:0 auto 0 0;width:240px;padding:24px;background:#172335;overflow:auto;border-right:1px solid #33465a}main{max-width:1140px;margin-left:240px;padding:40px}a{color:#91d7e5}aside a{display:block;padding:5px 7px;font-size:13px}.nav-group{margin:7px 0;border-bottom:1px solid #293b50}.nav-group summary{padding:7px 4px;cursor:pointer;color:#91d7e5;font-weight:700;list-style:none}.nav-group summary:before{content:"▸";display:inline-block;width:16px}.nav-group[open] summary:before{content:"▾"}.nav-group .nav-sub{padding-left:23px;color:#b8c9db;font-size:12px}.nav-group a:hover,.nav-group a:focus-visible{background:#203146;border-radius:5px}h1{font-size:30px}h2{font-size:23px;color:#91d7e5}h3{font-size:18px}section{padding:16px 0 32px;border-bottom:1px solid #33465a;scroll-margin-top:20px}input{width:100%;padding:10px;background:#101826;color:inherit;border:1px solid #51657b;border-radius:7px}pre,code{font-family:Consolas,monospace}pre{padding:18px;background:#192638;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:10px;border:1px solid #33465a;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#203146}.badge{font-size:12px;color:#d8bd7a}.note{padding:15px;border-left:3px solid #91d7e5;background:#192638}img{width:100%;border:1px solid #33465a;border-radius:8px}figure{margin:20px 0}figcaption{color:#9db0c3;font-size:13px}[hidden]{display:none!important}@media(max-width:850px){aside{position:static;width:auto}main{margin:0;padding:20px}}</style></head><body><aside><h2>工作流约束</h2><input id="search" aria-label="搜索约束" placeholder="搜索变量、返回、Scene…"><nav aria-label="工作流约束多级目录"><details class="nav-group" open><summary>基础设计规则</summary><a href="#contract">函数契约与确认生效</a><a href="#scope">变量作用域</a><a href="#paths">分支、循环与返回</a><a href="#yaml">文档、标识与保存</a><a href="#expressions">表达式与类型</a><a href="#vision">素材、视觉与动作</a><a href="#scene">Scene 与弹窗</a><a href="#runtime">调试、参数与调度</a></details><details class="nav-group" open><summary>全部约束案例</summary><a href="#design-cases">案例总览</a><a class="nav-sub" href="#cases-document">文档、标识与结构</a><a class="nav-sub" href="#cases-variables">变量、作用域与类型</a><a class="nav-sub" href="#cases-expressions">表达式 DSL</a><a class="nav-sub" href="#cases-control">控制流、调用与返回</a><a class="nav-sub" href="#cases-vision">视觉与设备动作</a><a class="nav-sub" href="#cases-runtime">Scene、Popup 与调度</a></details><details class="nav-group"><summary>各节点正反例</summary><a href="#node-cases">节点案例总览</a><a class="nav-sub" href="#node-set">set · 变量赋值</a><a class="nav-sub" href="#node-ocr">ocr · OCR识别</a><a class="nav-sub" href="#node-regex">regex · 正则提取</a><a class="nav-sub" href="#node-match">match · 模板查找</a><a class="nav-sub" href="#node-click">click · 点击</a><a class="nav-sub" href="#node-input-text">input-text · 文本输入</a><a class="nav-sub" href="#node-swipe">swipe · 滑动</a><a class="nav-sub" href="#node-sleep">sleep · 延时</a><a class="nav-sub" href="#node-assert">assert · 断言</a><a class="nav-sub" href="#node-wait-until">wait-until · 等待条件</a><a class="nav-sub" href="#node-if">if · 条件分支</a><a class="nav-sub" href="#node-while">while · 条件循环</a><a class="nav-sub" href="#node-break">break · 退出循环</a><a class="nav-sub" href="#node-continue">continue · 继续循环</a><a class="nav-sub" href="#node-call-workflow">call-workflow · 调用工作流</a><a class="nav-sub" href="#node-call">call · 视觉扩展</a><a class="nav-sub" href="#node-return">return · 返回</a><a class="nav-sub" href="#node-fail">fail · 失败</a><a class="nav-sub" href="#node-noop">noop · 空操作</a></details><details class="nav-group"><summary>排错与字段目录</summary><a href="#repair">常见错误与检查顺序</a><a href="#nodes">节点字段约束目录</a></details><hr><a href="workbench-user-guide.html">工作台使用手册</a><a href="yaml-configuration-guide.html">YAML 配置指南</a></nav></aside><main><h1>工作流约束与设计指南</h1><p class="note">适用：函数契约与独立作用域版本。规则来源为加载器、执行器、节点目录及工作台保存入口。静态校验不代替设备上的视觉与惯性验证。</p><section id="contract"><span class="badge">保存时校验</span><h2>函数契约与确认生效</h2><p>每个命名工作流是独立函数。没有输入、局部变量或输出都合法；输出声明不是同名变量声明。输入与输出使用 string、integer、float、boolean，局部变量还可以使用 point、rectangle、match、match-list。</p><ol><li>选择工作流，在接口面板添加声明、类型和默认值。</li><li>查看生效预览，然后点击“确认生效”。这只改变编辑草稿，不是磁盘保存。</li><li>在返回节点填写每个输出的表达式；字段名称由接口决定。</li><li>校验并保存；跨文档调用不兼容时先修复调用关系。</li></ol><p><b>正确：</b>输出 purchase_result: boolean，返回表达式填局部变量 purchase_ok。<b>错误：</b>声明 purchase_result，却返回名为 purchase_ok 的字段。它们按字段名匹配，不按顺序匹配。</p><p>新增输出不会猜测业务值；空表达式会报错。删除所有输出后保留空返回。撤销一次可恢复接口及返回节点的同步变更。接口待确认时先确认或放弃，再切换工作流、编辑其他内容或保存。</p><figure><img src="user-guide-images/16-function-contract.png" alt="仿真工作台：左侧接口声明、中央返回节点、右侧固定返回字段"><figcaption>函数契约编辑界面，使用临时任务验收，不涉及真实设备。</figcaption></figure></section><section id="scope"><span class="badge">保存与运行时校验</span><h2>作用域：哪些变量可以访问</h2><table><tr><th>位置</th><th>归属与规则</th></tr><tr><td>顶层 variables</td><td>仅当前文档 main 可访问。</td></tr><tr><td>顶层 static 标量</td><td>访问范围仍限当前 Task main，但值在同一次方案运行的多轮执行间共享。</td></tr><tr><td>interface.inputs</td><td>当前调用的输入；无默认的必填参数必须由调用方提供。</td></tr><tr><td>interface.locals</td><td>当前调用的局部存储，每次调用重新初始化。</td></tr><tr><td>interface.outputs</td><td>约定返回字段及类型，不创建存储变量。</td></tr></table><p>同一作用域不能重复声明；不同工作流可以使用同名变量，但不共享值。main 的公开业务参数覆盖 main 变量，不要求另设同名函数输入。static 不扩大词法作用域，且不能公开为用户参数；无 default 的 static 变量在首次 set 前不可读取。函数参数由调用者传递，用户参数由启动表单填写，两者不是同一种设置。</p><pre>调用方：inputs: {level: purchase_exp_up_level}
+被调用方：inputs 声明 level: integer
+返回节点：outputs: {result: level + 1}
+调用方接收：outputs: {result: answer}</pre><p><b>错误：</b>子函数直接读取 main 的 purchase_exp_up_level。<b>修复：</b>声明 level 输入并传入。OCR/Regex、配方和手工创建变量均归当前工作流；返回结果必须接收到当前作用域的兼容变量。</p><p>旧变量没有创建位置记录。使用“作用域检查与整理”查看可靠归属建议；仅使用明确读写字段与表达式分析，不根据名字猜测。无法判断的变量选择所有者后还须修复其他作用域引用。整理在草稿中进行，不会静默覆盖磁盘。配置错误的文档可打开修复，但不可执行。</p><figure><img src="user-guide-images/17-function-scope.png" alt="子工作流中创建 OCR 和 Regex，变量登记为局部，接口卡片可折叠"><figcaption>子工作流局部变量与紧凑声明列表；所有操作在仿真环境验证。</figcaption></figure></section><section id="paths"><span class="badge">保存时校验</span><h2>分支、循环与返回完整性</h2><p>有输出的工作流必须有可达返回，而且每条正常完成路径都返回完整输出。拥有一个 return 并不代表所有分支都合法。</p><pre>IF condition
+  成立：RETURN {result: true}
+  不成立：继续
+RETURN {result: false}</pre><p>上例合法；删掉最后的 return 就有遗漏路径。while 可能零次执行，因此只在循环体内返回不够。break 退出最近循环，continue 开始最近循环下一轮，二者不能放在循环外。fail 是异常终止，不会虚构成功输出；放在 fail 后不可达的返回不能补足契约。</p><p>while 必须同时指定正数 max_iterations 和 max_duration_seconds；达到上限属于失败，不是条件不成立的正常出口。结构嵌套最多 16 层；调用栈上限也是 16 层，但属于不同限制。禁止递归及循环调用依赖。</p><p>子函数 return 只结束本次调用；根工作流 return 的 status 决定任务结果。success / completed 为成功类；waiting 带重试等待含义，skipped / failed 各有不同调度结果。子函数不接受 waiting 等状态作为普通成功结果继续调用。</p></section><section id="yaml"><span class="badge">加载与保存时校验</span><h2>文档、标识与保存</h2><p>执行文档使用 schema_version: 2，坐标基准固定 720×1280，必须存在 main。普通任务存 task.yaml，Scene 返回流程存相邻 workflows.yaml，统一画布不改变目录归属。</p><p>YAML 重复键非法，不能借覆盖同名键隐藏错误。任务、工作流、节点 ID 使用小写字母、数字和连字符；变量名使用字母或下划线开头，后续为字母、数字、下划线。节点 ID 在同一文档内唯一。模板路径不能越出所属目录。</p><p><b>错误：</b>同一映射定义两个 main，或两个节点同名。工作流名称中的下划线同样非法；编辑器会在创建或重命名时立即拒绝。非 main 工作流可在标签区重命名或删除；重命名同步当前文档的本地调用，仍被引用的工作流不能删除，main 始终受保护。</p><p>预览—确认保存进行完整校验、版本检查、备份和回滚。过期预览不能覆盖新版本。自动保存与手动保存串行执行，手动预览使用自动提交后的最新版本，并在确认或取消前暂停新的自动保存。折叠、颜色、视口等属于布局数据，不改变 YAML 执行语义。接口确认和磁盘保存是两个步骤；未确认接口不能被自动保存。</p></section><section id="expressions"><span class="badge">保存与运行时校验</span><h2>表达式与类型</h2><p>DSL 不是任意 Python：支持 +、-、*、/、比较、and/or/not、一元正负和白名单函数。不能访问属性、下标、导入模块或执行任意代码。函数包括 int、float、string、boolean、min、max、abs、len、matches、count、contains。</p><pre>int(remaining_text) > 0
+matches("challenge-button")
+scene_is("scene.home")
+"success"</pre><p>最后一行是字符串表达式；裸写 success 会被当作变量。integer 与字符串 "2" 不同；函数 float 输入允许整数提升为浮点数。输入、返回和接收变量校验类型。默认值为有类型的值，不是 DSL：字符串默认值填文本，布尔值使用复选框。</p><p>matches/count 引用模板；contains 引用 Scene，两者不可混淆。字符串业务值和模板同名不代表引用它。除零、无法转换数字等问题仍可能在运行时失败；静态类型检查不承诺提前求解所有业务表达式。</p></section><section id="vision"><span class="badge">保存及运行时保护</span><h2>素材、视觉结果与动作</h2><p>被调用工作流使用自己文档的素材；相同模板 ID 在不同文档中相互独立。point、match 等视觉对象携带画面关联信息，过期坐标不能当作当前截图结果继续点击。设备动作后允许继续执行或直接返回；页面变化不确定或动作结果影响后续逻辑时，建议主动通过 OCR、match、wait-until 或 Scene 判断验证结果。</p><p>OCR 输出原文、置信度、阈值状态；Regex 使用命名捕获组，输出字符串。提取数字后用 int 转换。匹配失败未配置默认值可能导致流程失败。视觉扩展只能调用已注册的只读函数，不能输入任意模块名执行。</p><p>素材管理的通用删除、改名和覆盖仍受引用保护。模板识别页的专用差异预览允许保持素材 ID 与路径原地更新 Template/Anchor 图片、搜索区域或 OCR 区域；共享 PNG 换图会影响全部共享模板 ID，阈值和搜索区域只更新当前目标。OCR 关联节点的自定义值默认保留，只有逐节点明确覆盖才同步。活动运行占用、预览过期、区域越界、搜索区域不包含模板或任一写盘失败时不得提交任何部分。</p><p>滑动素材填入节点后保存为坐标和时长参数，来源关联属于编辑期。滑动后的终点点击/按住与拖至安全位置释放互斥；都仍属于同一个 swipe 节点。测试不能保证消除惯性，额外接触也可能误触；应在目标设备自行确认。</p></section><section id="scene"><span class="badge">运行前完整性及运行时校验</span><h2>Scene 与弹窗流程</h2><p>Scene 是识别当前位置和恢复主页的业务模型。Scene 可以保存缺少锚点或路线的草稿，但正式运行前必须完整。Scene 与 Popup 的多个 Anchor 都支持 ALL/ANY，默认 ALL；判断必须使用同一帧，不能跨帧拼接命中。采集的新素材不会自动绑定。</p><p>非主页 Scene 配置父 Scene 和返回父场景的工作流；禁止父关系成环。scene.home 不配置父节点或返回流程。名字与 ID 不同，不能凭名称中的层级自动修复父关系。</p><p>弹窗处理由独有入口素材触发，按白名单、稳定次数、冷却和时限约束进入处理流程。方案启动与任务主页恢复前先清空当前允许的 Popup；每处理完一个 Popup 都重新全量扫描，直到没有 Anchor 才恢复外层流程。处理 A 时遇 B，可以嵌套并恢复 A；关闭 A 后才露出的 B 也必须先处理。不允许无限重入。默认最大深度 8、允许配置 1～16，单处理默认 60 秒、处理链默认 180 秒。无参数映射的处理入口不能调用缺少默认值的必填输入。</p><p>方案与任务只从折叠复选框选择可运行 Popup；缺少锚点、处理工作流或校验失败的草稿保持可见但禁用。任务默认继承方案白名单，自定义列表只能收窄。</p><p><b>修复入口：</b>编辑器 Scene 设置、素材管理引用列表、调度中心弹窗配置。不要通过关闭安全限制让不完整草稿参加正式自动化。</p></section><section id="runtime"><span class="badge">启动与运行时校验</span><h2>调试、用户参数与调度</h2><p>公开参数必须绑定 main 非 static 标量变量，同一变量不能重复绑定。允许选项是 JSON 数组，非空时值必须属于其中；数值范围仅用于数值类型，最小值不得大于最大值。默认值同样接受这些约束。</p><p>执行方案只接受 <code>schema_version: 2</code>。任务按 priority 数值降序执行，相同值按任务 ID 升序；order 字段非法。<code>complete_when</code> 只能引用该任务的 static 标量并返回 boolean：变量未初始化时继续执行，条件成立后在本次方案运行中静默。</p><p>static 值在成功赋值后立即写回方案状态，安全暂停恢复同一方案时保留；停止、换方案、新运行或程序重启后重新初始化。调度中心可从 static 标量生成 complete_when 模板，最终仍以可编辑表达式为准。监控屏分别展示条件求值结果和完成来源；<code>completed</code> 表示工作流主动完成，条件为 true 表示状态判断完成，二者都属于业务完成，<code>success</code> 只表示本轮成功。</p><p>同一设备只允许一个执行作业，断点暂停仍占用设备。选择 execute 不会自动启动，但启动后会真实操作。请求暂停在下一节点边界生效，不承诺立即中断当前动作。</p><p>工作台内部切换模块保留调试会话。运行使用启动时版本；暂停时重新加载模板只允许模板配置变更，不能中途替换工作流。真正断连、设备掉线等仍遵循安全停止。滑动素材测试不能绕过执行互斥。</p></section><section id="design-cases"><span class="badge">保存、启动及运行时校验</span><h2>全部工作流设计约束：正确与错误示例</h2><p class="note">每一行都是会影响工作流设计的硬约束。“正确”表示满足该条规则，“错误”说明对应失败方式；仍须同时满足同一节点的其他字段规则。</p>
+<h3 id="cases-document">文档、标识与结构</h3><table><tr><th>约束</th><th>正确示例</th><th>错误示例与后果</th></tr>
+<tr class="constraint-case"><td>仅支持 schema_version 2，必须有 main，屏幕固定 720×1280。</td><td class="good"><pre>schema_version: 2
+screen: {width: 720, height: 1280}
+workflows: {main: {steps: []}}</pre></td><td class="bad"><pre>schema_version: 1
+screen: {width: 1080, height: 1920}</pre>加载失败。</td></tr>
+<tr class="constraint-case"><td>Task/工作流/节点/模板 ID 使用 kebab-case；变量名以字母或下划线开头。</td><td class="good"><pre>id: purchase-times
+variable: remain_text</pre></td><td class="bad"><pre>id: Purchase_Times
+variable: 2-remain</pre>标识非法。</td></tr>
+<tr class="constraint-case"><td>节点 ID 在整份文档内唯一；YAML 键不可重复。</td><td class="good"><pre>- {id: buy-once, type: noop}
+- {id: buy-again, type: noop}</pre></td><td class="bad"><pre>- {id: buy, type: noop}
+- {id: buy, type: noop}</pre>加载器拒绝，不按分支分别计名。</td></tr>
+<tr class="constraint-case"><td>steps/then/else/body 必须是列表，结构嵌套最多 16 层。</td><td class="good"><pre>then:
+  - {id: ok, type: noop}</pre></td><td class="bad"><pre>then: {id: bad, type: noop}</pre>结构错误。</td></tr>
+<tr class="constraint-case"><td>节点只接受目录声明的字段；必填字段、数值范围和枚举必须满足节点目录。</td><td class="good"><pre>type: sleep
+seconds: 1</pre></td><td class="bad"><pre>type: sleep
+second: -1</pre>未知字段且缺必填/范围非法。</td></tr>
+<tr class="constraint-case"><td>模板文件必须存在于所属目录内，路径不可越界，threshold 为 0..1。</td><td class="good"><pre>file: actions/buy.png
+threshold: 0.9</pre></td><td class="bad"><pre>file: ../../buy.png
+threshold: 1.2</pre>素材校验失败。</td></tr></table>
+<h3 id="cases-variables">变量、作用域与类型</h3><table><tr><th>约束</th><th>正确示例</th><th>错误示例与后果</th></tr>
+<tr class="constraint-case"><td>变量必须在当前词法作用域声明；main 顶层变量不会自动进入子工作流。</td><td class="good"><pre>interface:
+  inputs: {remain: {type: string}}
+# 调用方显式传 remain</pre></td><td class="bad"><pre># 子工作流直接读 main 的 remain
+condition: int(remain) &gt; 0</pre>未声明变量。</td></tr>
+<tr class="constraint-case"><td>同一作用域不能重复声明；不同工作流/调用帧的同名变量互不共享。</td><td class="good"><pre>inputs: {remain: {type: string}}
+locals: {count: {type: integer}}</pre></td><td class="bad"><pre>inputs: {remain: {type: string}}
+locals: {remain: {type: string}}</pre>重复声明。</td></tr>
+<tr class="constraint-case"><td>set 结果必须与目标变量类型一致，不隐式转换。</td><td class="good"><pre># remain 是 string
+value: string(int(remain) - 1)</pre></td><td class="bad"><pre># remain 是 string
+value: int(remain) - 1</pre>integer 不能写入 string。</td></tr>
+<tr class="constraint-case"><td>integer/float/string/boolean 严格区分；只有需要 float 时允许 integer 提升。</td><td class="good"><pre>ratio: {type: float, default: 1.0}</pre></td><td class="bad"><pre>ratio: {type: float, default: "1.0"}</pre>默认值类型错误。</td></tr>
+<tr class="constraint-case"><td>无 default 的变量在首次 set 前不可读取；未初始化不等于 0/null。</td><td class="good"><pre>- {id: init, type: set, variable: count, value: 0}
+- {id: use, type: assert, condition: count &gt;= 0}</pre></td><td class="bad"><pre>- {id: use, type: assert, condition: count &gt;= 0}</pre>运行时报变量未初始化。</td></tr>
+<tr class="constraint-case"><td>interface.outputs 是返回契约，不创建同名存储。</td><td class="good"><pre>outputs: {result: {type: boolean}}
+# return outputs.result: local_ok</pre></td><td class="bad"><pre># 只声明 output 后
+variable: result
+value: true</pre>result 仍不是可写变量。</td></tr>
+<tr class="constraint-case"><td>static 仅允许 Task main 顶层标量；不能用于 Scene/Popup、local 或公开参数。</td><td class="good"><pre>variables:
+  finished: {type: boolean, static: true}</pre></td><td class="bad"><pre>locals:
+  finished: {type: boolean, static: true}</pre>保存失败。</td></tr>
+<tr class="constraint-case"><td>static 只跨同一方案运行的轮次保留，不扩大作用域，也不跨停止/换方案/重启。</td><td class="good"><pre>complete_when: finished
+# finished 是当前 Task main static</pre></td><td class="bad"><pre># 子工作流直接读取 finished</pre>作用域错误。</td></tr></table>
+<h3 id="cases-expressions">表达式 DSL</h3><table><tr><th>约束</th><th>正确示例</th><th>错误示例与后果</th></tr>
+<tr class="constraint-case"><td>只支持常量、变量、+ - * /、比较、and/or/not、一元正负和白名单函数。</td><td class="good"><pre>int(remain) &gt; 0 and accepted</pre></td><td class="bad"><pre>items[0]
+value.attr
+__import__("os")</pre>下标、属性和任意调用禁止。</td></tr>
+<tr class="constraint-case"><td>转换函数是 int/float/string/boolean；string 对应 Python str。</td><td class="good"><pre>string(int(remain) - 1)</pre></td><td class="bad"><pre>str(int(remain) - 1)</pre>str 不在白名单。</td></tr>
+<tr class="constraint-case"><td>字符串常量必须加引号；布尔/null 保留字为小写 true/false/null。</td><td class="good"><pre>status == "success"
+accepted == true</pre></td><td class="bad"><pre>status == success
+accepted == True</pre>会被当作未声明变量。</td></tr>
+<tr class="constraint-case"><td>matches/count 接收模板 ID；contains 接收 Scene ID；视觉函数只接收一个参数。</td><td class="good"><pre>matches("buy-btn")
+scene_is("scene.home")</pre></td><td class="bad"><pre>scene_is("buy-btn", 1)</pre>参数数目或引用种类错误。</td></tr>
+<tr class="constraint-case"><td>静态校验不执行表达式；转换失败和除零仍可能在运行时报错。</td><td class="good"><pre># Regex 已确认数字
+value: int(remain)</pre></td><td class="bad"><pre>value: int("未知")
+value: 1 / 0</pre>运行时 ExpressionError。</td></tr>
+<tr class="constraint-case"><td>if/while/assert/wait-until 应写明确 boolean，不依赖字符串真值。</td><td class="good"><pre>condition: int(remain) &gt; 0</pre></td><td class="bad"><pre>condition: remain</pre>字符串 "0" 仍为真，业务错误。</td></tr></table>
+<h3 id="cases-control">控制流、调用与返回</h3><table><tr><th>约束</th><th>正确示例</th><th>错误示例与后果</th></tr>
+<tr class="constraint-case"><td>while 必须同时配置正数 max_iterations 和 max_duration_seconds；达到上限是失败。</td><td class="good"><pre>condition: int(remain) &gt; 0
+max_iterations: 3
+max_duration_seconds: 120</pre></td><td class="bad"><pre>max_iterations: 0
+# 缺时长上限</pre>保存失败。</td></tr>
+<tr class="constraint-case"><td>break/continue 只能位于 while 内，作用于最近一层循环。</td><td class="good"><pre>body:
+  - {id: stop, type: break}</pre></td><td class="bad"><pre>steps:
+  - {id: stop, type: break}</pre>保存失败。</td></tr>
+<tr class="constraint-case"><td>while 可零次执行；有输出契约时不能只在循环体内 return。</td><td class="good"><pre>- while: ...
+- return: {outputs: {result: false}}</pre></td><td class="bad"><pre># 唯一 return 在 while.body</pre>存在未返回的正常路径。</td></tr>
+<tr class="constraint-case"><td>每条正常路径都要 return 完整、同名、同类型 outputs；fail 后的不可达 return 不算。</td><td class="good"><pre>outputs: {result: purchase_ok}</pre></td><td class="bad"><pre># 声明 result，却返回 purchase_ok 字段</pre>契约不一致。</td></tr>
+<tr class="constraint-case"><td>call-workflow 输入不能缺失/多传且类型匹配；输出字段存在并绑定同类型变量。</td><td class="good"><pre>inputs: {level: int(level_text)}
+outputs: {answer: local_answer}</pre></td><td class="bad"><pre>inputs: {unknown: level_text}
+outputs: {missing: text}</pre>调用关系校验失败。</td></tr>
+<tr class="constraint-case"><td>禁止直接/间接递归；调用链最多 16 层。</td><td class="good"><pre>main -&gt; calculate -&gt; normalize</pre></td><td class="bad"><pre>a -&gt; b -&gt; a</pre>保存或启动失败。</td></tr>
+<tr class="constraint-case"><td>子工作流只有 success/completed 可正常返回；根 return 才决定任务调度状态。</td><td class="good"><pre># 子工作流
+status: success</pre></td><td class="bad"><pre># 子工作流
+status: waiting</pre>调用方不会当普通结果继续。</td></tr></table>
+<h3 id="cases-vision">视觉与设备动作（重点）</h3><table><tr><th>约束</th><th>正确示例</th><th>错误示例与后果</th></tr>
+<tr class="constraint-case"><td>sleep/set/Regex/noop 不会观察画面；等待时间或修改变量本身不能证明动作成功。</td><td class="good"><pre>- click
+- wait-until:
+    condition: matches("success")</pre></td><td class="bad"><pre>- click
+- sleep: 2
+- click</pre>该写法允许执行，但无法确认第一次点击是否成功。</td></tr>
+<tr class="constraint-case"><td>循环中点击后应 OCR/Regex 读取真实状态，不要仅手工减一推测点击成功。</td><td class="good"><pre>while.body: [click, ocr, regex]</pre></td><td class="bad"><pre>while.body: [click, set-decrement]</pre>可能与真实界面脱节。</td></tr>
+<tr class="constraint-case"><td>point/match 绑定截图版本；画面变化后旧坐标不可直接复用。</td><td class="good"><pre>- match: target
+- click: {variable: target}</pre></td><td class="bad"><pre>- match: target
+- 其他设备动作
+- click: {variable: target}</pre>坐标过期。</td></tr>
+<tr class="constraint-case"><td>click target 必须且只能是 template 或 point variable；selection.index 必须存在。</td><td class="good"><pre>target: {template: buy-btn}</pre></td><td class="bad"><pre>target: {template: buy-btn, variable: point}
+selection: {index: 99}</pre>双目标或索引越界。</td></tr>
+<tr class="constraint-case"><td>点击点、滑动主轨迹和释放轨迹都不能进入 forbidden_regions。</td><td class="good"><pre># 起终点和轨迹均绕开禁区</pre></td><td class="bad"><pre># 滑动轨迹穿过禁区</pre>动作前拒绝执行。</td></tr>
+<tr class="constraint-case"><td>OCR 三个输出依次要求 string/float/boolean；低置信度仍保留原文。</td><td class="good"><pre>output: raw
+confidence_output: confidence
+accepted_output: accepted</pre></td><td class="bad"><pre>confidence_output: raw</pre>变量类型不兼容。</td></tr>
+<tr class="constraint-case"><td>Regex groups 必须对应命名组；无匹配且无 default 会失败。</td><td class="good"><pre>pattern: '(?P&lt;n&gt;\d+)'
+groups: {n: {output: n_text, default: "0"}}</pre></td><td class="bad"><pre>pattern: '(\d+)'
+groups: {n: {output: n_text}}</pre>缺命名组/默认值。</td></tr>
+<tr class="constraint-case"><td>wait-until 超时即失败；只读取普通变量不会重新观察画面。</td><td class="good"><pre>condition: matches("finished")
+timeout_seconds: 10</pre></td><td class="bad"><pre>condition: local_flag</pre>条件可以成立，但它不会反映页面变化。</td></tr>
+<tr class="constraint-case"><td>input-text 必须得到可打印 ASCII string（最长 1024），并由前置动作聚焦输入框。</td><td class="good"><pre>click 输入框 → input-text "abc" → OCR 验证</pre></td><td class="bad"><pre>input-text: 123 → 下一设备动作</pre>类型错误，且未聚焦时可能输入到错误位置。</td></tr>
+<tr class="constraint-case"><td>swipe 的 tap_at_end/end_hold_ms 与 release_point 互斥；真实设备惯性仍需验证。</td><td class="good"><pre>tap_at_end: true
+end_hold_ms: 100</pre></td><td class="bad"><pre>tap_at_end: true
+release_point: {x: 10, y: 10}</pre>互斥字段非法。</td></tr></table>
+<h3 id="cases-runtime">Scene、Popup、调试与调度</h3><table><tr><th>约束</th><th>正确示例</th><th>错误示例与后果</th></tr>
+<tr class="constraint-case"><td>Scene 草稿可不完整保存，但运行前必须有有效锚点；非主页还要 parent 与返回工作流。</td><td class="good"><pre>id: scene.home.shop
+parent: scene.home
+return_workflow: back-home
+anchors: [...]</pre></td><td class="bad"><pre>id: scene.home.shop
+anchors: []</pre>可保存草稿但不可运行。</td></tr>
+<tr class="constraint-case"><td>Scene 父关系不得成环；scene.home 不设置 parent/return_workflow。</td><td class="good"><pre>scene.home.shop -&gt; scene.home</pre></td><td class="bad"><pre>scene.a -&gt; scene.b -&gt; scene.a</pre>完整性失败。</td></tr>
+<tr class="constraint-case"><td>ALL/ANY 多锚点必须在同一帧判断，不能跨截图累计。</td><td class="good"><pre>同一截图同时命中 title + button</pre></td><td class="bad"><pre>第一帧 title + 第二帧 button = ALL</pre>不会成立。</td></tr>
+<tr class="constraint-case"><td>Popup 要有入口素材和可运行处理流；任务白名单只能收窄方案白名单。</td><td class="good"><pre>profile: [network, reward]
+task: [network]</pre></td><td class="bad"><pre>profile: [network]
+task: [reward]</pre>不能扩大范围。</td></tr>
+<tr class="constraint-case"><td>Popup 嵌套深度 1..16，并受单次/整链时限；入口不能缺必填输入。</td><td class="good"><pre>max_depth: 8
+timeout_seconds: 60
+chain_timeout_seconds: 180</pre></td><td class="bad"><pre>max_depth: 17</pre>配置失败。</td></tr>
+<tr class="constraint-case"><td>公开参数只能绑定 main 非 static 标量，同一变量只绑定一次。</td><td class="good"><pre>level: {type: integer}
+user option → level</pre></td><td class="bad"><pre>user option → static/point
+两个 option → 同一 level</pre>保存失败。</td></tr>
+<tr class="constraint-case"><td>complete_when 只能读当前 Task static 标量、不能用视觉函数，结果必须 boolean。</td><td class="good"><pre>complete_when: int(remain_text) &lt; 1</pre></td><td class="bad"><pre>complete_when: matches("done")
+complete_when: remain_text</pre>方案校验失败。</td></tr>
+<tr class="constraint-case"><td>completed 表示业务完成；success 只表示本轮成功。</td><td class="good"><pre># 真正结束
+status: completed</pre></td><td class="bad"><pre># 仍需下轮却返回 completed</pre>任务被提前视为完成。</td></tr>
+<tr class="constraint-case"><td>同一设备一个执行作业；断点暂停仍占用；暂停在节点边界生效。</td><td class="good"><pre>安全暂停调度 → 启动交互调试</pre></td><td class="bad"><pre>调度运行中同时 execute 调试</pre>设备租约拒绝。</td></tr>
+<tr class="constraint-case"><td>运行使用启动时文档快照；编辑草稿不会改变当前运行。</td><td class="good"><pre>停止 → 保存 → 启动新运行</pre></td><td class="bad"><pre>暂停后改 while，期待当前运行采用</pre>当前运行仍用旧版本。</td></tr></table></section>
+<section id="runtime-defaults"><span class="badge">方案与任务运行参数</span><h2>默认值、设置入口与固定执行策略</h2><p class="note">运行行为只要可由用户调整，就必须有设置入口；固定安全策略不伪装成可调参数，统一在本节说明。默认值不是隐藏配置：界面会显示当前生效值。</p><h3 id="profile-defaults">方案级默认值</h3><table><tr><th>参数</th><th>默认值</th><th>设置入口与作用</th></tr><tr><td><code>mode</code></td><td>continuous</td><td>调度中心 → 方案执行模式。once 执行一轮；continuous 在未完成任务之间持续轮转。</td></tr><tr><td><code>default_retry_seconds</code></td><td>30 秒</td><td>调度中心 → 轮次冷却秒数。持续模式下 success，以及 waiting / failed / skipped 后，到该任务下一次允许执行前的等待时间；任务 return 的 <code>retry_after_seconds</code> 优先覆盖它。</td></tr><tr><td>任务启用状态</td><td>true</td><td>调度中心 → 任务复选框。</td></tr><tr><td>任务优先级</td><td>0</td><td>调度中心 → 任务卡片的优先级。</td></tr><tr><td>任务参数 / 弹窗白名单 / 完成条件</td><td>空 / 继承方案 / 未设置</td><td>调度中心 → 任务“业务参数、完成条件与弹窗”。</td></tr></table><h3 id="workflow-defaults">工作流与弹窗默认值</h3><p>节点字段的默认值和编辑入口见“节点字段约束目录”：例如 OCR 最低置信度 0.8、wait-until 超时 10 秒/轮询 0.5 秒、while 双安全上限、swipe 500 毫秒、return 默认 success。这些默认值都可在对应节点右侧字段面板改写。</p><p>Popup 的轮询间隔 1 秒、稳定命中 2 次、冷却 1 秒、单次处理超时 60 秒、处理链超时 180 秒、最大嵌套深度 8、优先级 1000，均在 Popup 编辑器的属性入口可修改。</p><h3 id="fixed-runtime-policies">固定内部策略（无设置入口）</h3><table><tr><th>策略</th><th>固定值</th><th>原因与影响</th></tr><tr><td>任务前后主页闭环</td><td>默认开启</td><td>调度中心可分别配置执行前、正常结束后、抢占后或超时后的 Scene 恢复；恢复开启但失败时停止调度。</td></tr><tr><td>主页恢复</td><td>目标 <code>scene.home</code>；最多 16 次；总时限 180 秒</td><td>这是 Scene 路由安全上限，不是业务重试参数；应通过补齐 Scene 锚点和返回路线修复，而不是延长等待掩盖识别错误。</td></tr><tr><td>调度器空闲检查</td><td>最多每 1 秒检查一次</td><td>只决定界面与调度器何时重新查看“是否到达下一次允许时间”；不改变轮次冷却秒数，也不触发额外任务执行。</td></tr><tr><td>调用栈与结构深度</td><td>最多 16 层</td><td>防止递归或过深流程耗尽运行资源。</td></tr></table><p>“无入口”仅限这些安全和实现边界；它们的值和原因在此公开，便于排错。</p></section>
+<script>document.querySelector('aside nav').insertAdjacentHTML('beforeend','<details class="nav-group" open><summary>运行默认值与策略</summary><a href="#runtime-defaults">默认值总览</a><a class="nav-sub" href="#profile-defaults">方案级默认值</a><a class="nav-sub" href="#workflow-defaults">工作流与弹窗默认值</a><a class="nav-sub" href="#fixed-runtime-policies">固定内部策略</a></details>')</script>
+<section id="node-flows"><span class="badge">执行器真实语义</span><h2>各节点具体实现流程</h2><p class="note">下列顺序来自当前执行器。每个节点开始前都会先检查取消、抢占、调度执行窗口和断点；“节点失败”会停止当前调用并向上返回失败，不会自动跳过。</p>
+<p class="note">属性面板中的 click 目标先选择互斥的 Template、OCR 或坐标变量。已有资源引用使用可输入组合框：可以展开候选或键入完整 ID；未知引用只允许暂留草稿，正式保存必须拒绝。</p>
+<p><a href="#flow-set">set</a> · <a href="#flow-ocr">ocr</a> · <a href="#flow-regex">regex</a> · <a href="#flow-match">match</a> · <a href="#flow-click">click</a> · <a href="#flow-input-text">input-text</a> · <a href="#flow-swipe">swipe</a> · <a href="#flow-sleep">sleep</a> · <a href="#flow-assert">assert</a> · <a href="#flow-wait-until">wait-until</a> · <a href="#flow-if">if</a> · <a href="#flow-while">while</a> · <a href="#flow-break">break</a> · <a href="#flow-continue">continue</a> · <a href="#flow-call-workflow">call-workflow</a> · <a href="#flow-call">call</a> · <a href="#flow-return">return</a> · <a href="#flow-fail">fail</a> · <a href="#flow-noop">noop</a></p>
+<article id="flow-set"><h3>set · 变量赋值</h3><pre>进入 set
+→ 计算 value 表达式
+→ 校验结果与目标变量类型一致
+→ 写入当前调用帧变量
+→ 节点成功</pre><p>表达式计算或类型校验失败时，变量不会被本节点成功写入。</p></article>
+<article id="flow-ocr"><h3>ocr · OCR 识别</h3><pre>进入 ocr
+→ 获取并校验一张新截图
+→ 按 region 与 preprocess 执行 OCR
+→ 写入原文 output
+→ 写入 confidence_output
+→ 比较 minimum_confidence，写入 accepted_output
+→ 节点成功</pre><p>低于置信度阈值不会自动失败；accepted_output 为 false，由后续节点决定。</p></article>
+<article id="flow-regex"><h3>regex · 正则提取</h3><pre>进入 regex
+→ 计算 input 表达式并转为字符串
+→ 执行一次正则搜索
+→ 写入 matched_output
+→ 逐个读取命名捕获组
+→ 有捕获则写入字符串；无捕获则使用 default
+→ 节点成功</pre><p>任一捕获组无值且没有 default，节点立即失败。</p></article>
+<article id="flow-match"><h3>match · 模板查找</h3><pre>进入 match
+→ 获取并校验一张新截图
+→ 在配置区域查找模板
+→ 按 selection.order 排序
+→ 根据目标变量类型写入单个 match、空值或完整 match-list
+→ 节点成功</pre><p>单结果索引越界会失败；默认索引 0 且没有结果时，match 变量写入空值。</p></article>
+<article id="flow-click"><h3>click · 点击</h3><pre>进入 click
+→ 用新截图匹配模板，或读取 point 变量
+→ 排序并选择目标，检查索引与禁区
+→ confirm 模式询问确认并重新定位；dry-run 不真实点击
+→ execute/已确认后发送点击
+→ 使旧截图和视觉坐标失效
+→ 节点成功</pre><p>click 成功只代表点击命令已发送，不代表页面已经切换；需要确认结果时应在后面主动添加视觉节点。</p></article>
+<article id="flow-input-text"><h3>input-text · 文本输入</h3><pre>进入 input-text
+→ 计算并校验字符串、长度和 submit
+→ dry-run 不真实输入；confirm 模式等待确认
+→ 可选清空当前输入框
+→ 输入文本并可选发送 Enter/Tab
+→ 使旧截图和视觉坐标失效
+→ 节点成功</pre><p>节点不会自动寻找或聚焦输入框，通常应先执行 click。</p></article>
+<article id="flow-swipe"><h3>swipe · 滑动</h3><pre>进入 swipe
+→ 校验起点、终点及轨迹禁区
+→ 校验可选释放轨迹
+→ dry-run 不真实滑动；confirm 模式等待确认
+→ 执行主滑动并使旧视觉状态失效
+→ 可选点击/按住终点，或拖至 release_point，并再次使旧视觉状态失效
+→ 节点成功</pre><p>滑动完成不等于页面稳定；sleep 只等待，并不能证明页面已经到达预期状态。</p></article>
+<article id="flow-sleep"><h3>sleep · 延时</h3><pre>进入 sleep
+→ 按小段可中断地等待 seconds
+→ 每段之间检查取消、抢占和调度窗口
+→ 时间到达
+→ 节点成功</pre><p>seconds 为 0 时立即成功；sleep 不截图、不判断页面。</p></article>
+<article id="flow-assert"><h3>assert · 断言</h3><pre>进入 assert
+→ 计算一次 condition
+→ 条件为真：节点成功
+→ 条件为假：使用 message 或默认消息使工作流失败</pre><p>条件中使用 matches/count/contains 时会取得当前截图。</p></article>
+<article id="flow-wait-until"><h3>wait-until · 等待条件</h3><pre>进入 wait-until
+→ 从此刻开始计算 timeout_seconds
+→ 先等待 poll_interval_seconds（首次不立即检测）
+→ 检查是否已经超时
+→ 未超时：获取当前值/截图并检测 condition
+→ 条件成立：节点成功
+→ 条件不成立：再次等待一个轮询间隔
+→ 循环，直到成立或超时失败</pre><p>暂停和弹窗处理占用的中断时间不计入本节点超时预算。若轮询间隔大于剩余超时时间，等待结束后直接超时，不再检测。</p></article>
+<article id="flow-if"><h3>if · 条件分支</h3><pre>进入 if
+→ 计算一次 condition
+→ 条件为真：标记 else 子节点跳过，顺序执行 then
+→ 条件为假：标记 then 子节点跳过，顺序执行 else
+→ 所选分支正常结束后，if 成功</pre><p>只执行一个分支；分支内 return/fail/break/continue 会按各自语义提前传播。</p></article>
+<article id="flow-while"><h3>while · 条件循环</h3><pre>进入 while
+→ 启动迭代数与持续时间双重计数
+→ 每轮先检查持续时间上限
+→ 有 condition 时计算一次；为假则正常结束循环
+→ 顺序执行 body
+→ continue：直接开始下一轮
+→ break：正常结束最近一层循环
+→ 迭代耗尽仍未退出：节点失败</pre><p>持续时间在一轮开始前达到上限会退出迭代，随后仍按“达到安全上限”失败；while 不是无限等待节点。</p></article>
+<article id="flow-break"><h3>break · 退出循环</h3><pre>进入 break
+→ 立即停止当前循环体剩余节点
+→ 退出最近一层 while
+→ 从 while 后面的节点继续</pre><p>只能放在 while 内；不会退出外层工作流。</p></article>
+<article id="flow-continue"><h3>continue · 继续循环</h3><pre>进入 continue
+→ 立即跳过当前循环体剩余节点
+→ 开始最近一层 while 的下一轮检查</pre><p>只能放在 while 内；下一轮仍受条件、迭代数和持续时间上限约束。</p></article>
+<article id="flow-call-workflow"><h3>call-workflow · 调用工作流</h3><pre>进入 call-workflow
+→ 解析当前任务或指定 task 中的目标工作流
+→ 在调用方作用域计算 inputs
+→ 创建独立调用帧并按接口绑定输入、初始化局部变量
+→ 顺序执行目标工作流
+→ 校验返回状态、输出字段和输出类型
+→ 恢复调用方变量作用域
+→ 将 outputs 写入调用方目标变量
+→ 节点成功</pre><p>调用深度最多 16；子工作流非 success/completed 或输出不完整都会失败。</p></article>
+<article id="flow-call"><h3>call · 视觉扩展</h3><pre>进入 call
+→ 获取并校验一张新截图
+→ 查找当前任务已注册的只读视觉函数
+→ 在当前作用域计算 inputs
+→ 传入截图、变量快照和失败目录并调用函数
+→ 校验 success、返回字段和类型
+→ 写入 outputs；point 结果登记视觉生产者
+→ 节点成功</pre><p>扩展返回 success=false 或缺少声明输出时立即失败。</p></article>
+<article id="flow-return"><h3>return · 返回</h3><pre>进入 return
+→ 读取 status 与 message
+→ 可选计算 retry_after_seconds
+→ 计算全部 outputs 表达式
+→ 立即结束当前工作流调用
+→ 子工作流由调用方校验；main 转换为任务状态</pre><p>return 后的同层节点不会执行；根 main 省略 return 时正常走到底默认 success。</p></article>
+<article id="flow-fail"><h3>fail · 主动失败</h3><pre>进入 fail
+→ 读取 message 或生成默认消息
+→ 立即抛出工作流错误
+→ 当前调用和根任务失败
+→ 保存失败现场（若截图可用）</pre><p>fail 后面的节点不会执行，也不会自动运行普通成功返回。</p></article>
+<article id="flow-noop"><h3>noop · 空操作</h3><pre>进入 noop
+→ 不读变量、不截图、不等待、不操作设备
+→ 立即成功</pre><p>noop 不产生任何运行效果。</p></article>
+</section>
+<section id="sequence-random"><span class="badge">调度与弹窗安全</span><h2>显式序列与 Popup 全链约束</h2><p>普通任务严格按 <code>round_sequence</code> 展开，组合 repeat 为 1～100，不允许嵌套；定时和随机任务保留数字优先级。一个 Task 在同一方案中只能属于普通、定时、随机三类之一。随机任务仅在安全边界检测，一旦启动就加入本轮 <code>random_seen</code>，无论结果如何本轮不再触发；完整普通轮次结束后清空，业务已完成任务仍静默。</p><p>三类任务的 <code>post_delay_seconds</code> 默认为 0 且必须为有限非负数。延时按绝对结束时间计算，Popup 和定时任务的处理耗时计入等待；定时任务延时不超过自己的 deadline。</p><p>Popup 处理工作流成功结束后不单独要求当前定义的 Anchor 立即消失，而是直接重新扫描全部允许定义。同一位置叠加的同类 Popup 可以按各自的 <code>stable_hits</code> 连续多次触发同一个处理工作流；正在执行的同一实例仍禁止递归嵌套。只有全量扫描无 Anchor 才恢复原任务，持续无法清空时由单类处理超时、整链超时和最大深度安全停止。</p></section>
+<section id="node-cases"><span class="badge">节点级速查</span><h2>各节点正确示例与错误示例</h2><p>字段完整类型、默认值和范围见下一节；这里保证当前每一种节点都有可直接对照的正反例。</p><table><tr><th>节点</th><th>正确示例</th><th>错误示例与后果</th></tr>
+<tr class="constraint-case"><td>set</td><td class="good"><pre>string(int(remain) - 1) → string 变量</pre></td><td class="bad"><pre>int(remain) - 1 → string 变量</pre>类型不符。</td></tr>
+<tr class="constraint-case"><td>ocr</td><td class="good"><pre>raw:string / confidence:float / accepted:boolean</pre></td><td class="bad"><pre>confidence_output: raw</pre>类型不符。</td></tr>
+<tr class="constraint-case"><td>regex</td><td class="good"><pre>(?P&lt;n&gt;\d+) → groups.n</pre></td><td class="bad"><pre>(\d+) → groups.n</pre>缺命名组。</td></tr>
+<tr class="constraint-case"><td>match</td><td class="good"><pre>target: {template: buy-btn}
+output: match_result</pre></td><td class="bad"><pre>target: {variable: point}</pre>match 必须使用模板。</td></tr>
+<tr class="constraint-case"><td>click</td><td class="good"><pre>target: {template: buy-btn}</pre></td><td class="bad"><pre>target: {template: buy-btn, variable: point}</pre>只能二选一。</td></tr>
+<tr class="constraint-case"><td>input-text</td><td class="good"><pre>value: string(account)
+submit: enter</pre></td><td class="bad"><pre>value: 123
+submit: click</pre>非 string/枚举非法。</td></tr>
+<tr class="constraint-case"><td>swipe</td><td class="good"><pre>start/end 在屏内
+duration_ms: 500</pre></td><td class="bad"><pre>duration_ms: 0
+tap_at_end + release_point</pre>范围/互斥错误。</td></tr>
+<tr class="constraint-case"><td>sleep</td><td class="good"><pre>seconds: 0.5</pre></td><td class="bad"><pre>seconds: -1</pre>范围错误；sleep 不算视觉验证。</td></tr>
+<tr class="constraint-case"><td>assert</td><td class="good"><pre>condition: accepted == true</pre></td><td class="bad"><pre>condition: remain</pre>字符串真值可能误判。</td></tr>
+<tr class="constraint-case"><td>wait-until</td><td class="good"><pre>matches("done"), timeout 10, interval .5</pre></td><td class="bad"><pre>timeout: 0 / 普通变量条件</pre>范围错误或未视觉验证。</td></tr>
+<tr class="constraint-case"><td>if</td><td class="good"><pre>condition: int(remain) &gt; 0</pre></td><td class="bad"><pre>condition: missing</pre>未声明变量。</td></tr>
+<tr class="constraint-case"><td>while</td><td class="good"><pre>boolean 条件 + 两个正数上限</pre></td><td class="bad"><pre>仅 max_iterations</pre>缺双上限。</td></tr>
+<tr class="constraint-case"><td>break</td><td class="good"><pre>位于 while.body</pre></td><td class="bad"><pre>位于普通 steps</pre>保存失败。</td></tr>
+<tr class="constraint-case"><td>continue</td><td class="good"><pre>位于 while.body</pre></td><td class="bad"><pre>位于非循环 if</pre>保存失败。</td></tr>
+<tr class="constraint-case"><td>call-workflow</td><td class="good"><pre>目标存在；inputs/outputs 与接口同名同类型</pre></td><td class="bad"><pre>缺输入/多输入/递归/输出类型错</pre>调用关系失败。</td></tr>
+<tr class="constraint-case"><td>call</td><td class="good"><pre>function: locate-target（已注册只读函数）</pre></td><td class="bad"><pre>function: package.module.fn</pre>任意模块不可调用。</td></tr>
+<tr class="constraint-case"><td>return</td><td class="good"><pre>完整同名 outputs；动作后可直接返回</pre></td><td class="bad"><pre>漏输出或类型不符</pre>返回契约校验失败。</td></tr>
+<tr class="constraint-case"><td>fail</td><td class="good"><pre>message: 购买次数识别失败</pre></td><td class="bad"><pre>用 fail 后的 return 补正常路径</pre>return 不可达。</td></tr>
+<tr class="constraint-case"><td>noop</td><td class="good"><pre>{id: placeholder, type: noop}</pre></td><td class="bad"><pre>noop + seconds: 1</pre>未知字段；noop 不算验证。</td></tr></table></section><section id="repair"><span class="badge">用户操作</span><h2>常见错误与检查顺序</h2><ol><li>先看文档是否有重复 YAML 键或非法 ID。</li><li>查看“作用域检查与整理”，定位未声明、跨作用域或冲突变量。</li><li>确认接口生效，再逐个填写返回字段表达式。</li><li>检查每条正常分支与循环零次路径是否有返回。</li><li>检查调用方输入、输出接收变量和类型。</li><li>检查素材、Scene、调度参数及设备占用。</li><li>校验保存后以 FakeDevice 或 dry-run 验证结构；真实视觉效果另做受控确认。</li></ol><p>错误节点可通过编辑器搜索定位，展开祖先结构后查看。删除声明不会自动修复依赖它的业务表达式；不要仅为通过校验而填虚假的返回值。</p></section><section id="nodes"><h2>节点字段约束目录</h2><p>以下按当前节点目录导出；还需同时遵守前述跨字段、作用域和运行安全规则。</p><article id="node-set"><h3>变量赋值 · set</h3><p>计算表达式并写入变量；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>变量<br><code>variable</code></td><td>variable</td><td>接收表达式结果的已声明变量，赋值必须与变量类型一致。；必填</td></tr><tr><td>表达式<br><code>value</code></td><td>expression</td><td>set 使用 DSL 表达式；return 使用结构化任务结果。；必填</td></tr></table></article><article id="node-ocr"><h3>OCR识别 · ocr</h3><p>输出原文、置信度和阈值状态；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>识别区域<br><code>region</code></td><td>region</td><td>省略为全图；可选；默认 null<details><summary>嵌套字段规则</summary><pre>{
+  &quot;x&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 719,
+    &quot;description&quot;: &quot;横坐标（像素）&quot;
+  },
+  &quot;y&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 1279,
+    &quot;description&quot;: &quot;纵坐标（像素）&quot;
+  },
+  &quot;width&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 1,
+    &quot;maximum&quot;: 720,
+    &quot;description&quot;: &quot;搜索宽度（像素）&quot;
+  },
+  &quot;height&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 1,
+    &quot;maximum&quot;: 1280,
+    &quot;description&quot;: &quot;搜索高度（像素），整体不能越界&quot;
+  }
+}</pre></details></td></tr><tr><td>文字输出<br><code>output</code></td><td>variable</td><td>输出变量必须预声明，类型需与当前节点输出一致。；必填</td></tr><tr><td>置信度输出<br><code>confidence_output</code></td><td>variable</td><td>保存 OCR 最低置信度，float 类型。；必填</td></tr><tr><td>阈值状态<br><code>accepted_output</code></td><td>variable</td><td>保存 OCR 是否达到 minimum_confidence，boolean 类型。；必填</td></tr><tr><td>最低置信度<br><code>minimum_confidence</code></td><td>float</td><td>0 到 1；低于阈值仍保留 OCR 原文，由后续 if 决策。；可选；默认 0.8；最小 0；最大 1</td></tr><tr><td>预处理<br><code>preprocess</code></td><td>ocr-preprocess</td><td>图像预处理，不改变原截图坐标；省略时灰度、2倍缩放、无二值化、不反色；颜色过滤默认关闭。；可选；默认 {}<details><summary>嵌套字段规则</summary><pre>{
+  &quot;grayscale&quot;: {
+    &quot;type&quot;: &quot;boolean&quot;,
+    &quot;default&quot;: true,
+    &quot;description&quot;: &quot;转灰度&quot;
+  },
+  &quot;scale&quot;: {
+    &quot;type&quot;: &quot;float&quot;,
+    &quot;default&quot;: 2,
+    &quot;minimum&quot;: 0.01,
+    &quot;maximum&quot;: 16,
+    &quot;description&quot;: &quot;缩放倍率&quot;
+  },
+  &quot;threshold&quot;: {
+    &quot;type&quot;: &quot;ocr-threshold&quot;,
+    &quot;default&quot;: null,
+    &quot;description&quot;: &quot;留空/none、otsu 或0至255整数&quot;
+  },
+  &quot;invert&quot;: {
+    &quot;type&quot;: &quot;boolean&quot;,
+    &quot;default&quot;: false,
+    &quot;description&quot;: &quot;反色&quot;
+  }
+}</pre></details></td></tr></table></article><article id="node-regex"><h3>正则提取 · regex</h3><p>提取命名捕获组；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>输入表达式<br><code>input</code></td><td>expression</td><td>返回字符串的安全 DSL 表达式，例如 raw_text。；必填</td></tr><tr><td>Python正则<br><code>pattern</code></td><td>regex</td><td>Python re 正则，使用 (?P&lt;name&gt;...) 声明命名组。；必填</td></tr><tr><td>匹配状态<br><code>matched_output</code></td><td>variable</td><td>保存整个正则是否匹配成功，boolean 类型。；必填</td></tr><tr><td>命名组映射<br><code>groups</code></td><td>regex-groups</td><td>捕获组名映射至 string 变量；default 是未匹配时的字符串，未提供且无匹配则失败。；可选；默认 {}<details><summary>嵌套字段规则</summary><pre>{
+  &quot;&lt;group&gt;.output&quot;: {
+    &quot;required&quot;: true,
+    &quot;type&quot;: &quot;string-variable&quot;
+  },
+  &quot;&lt;group&gt;.default&quot;: {
+    &quot;required&quot;: false,
+    &quot;type&quot;: &quot;string&quot;
+  }
+}</pre></details></td></tr></table></article><article id="node-match"><h3>模板查找 · match</h3><p>查找一个或多个模板结果；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>目标<br><code>target</code></td><td>target</td><td>Template、OCR 配方、point 或 Match 变量；所有嵌套参数见 schema；必填<details><summary>嵌套字段规则</summary><pre>{
+  &quot;template&quot;: {
+    &quot;type&quot;: &quot;template&quot;,
+    &quot;required&quot;: true,
+    &quot;description&quot;: &quot;任务 templates 中的模板 ID&quot;
+  },
+  &quot;selection.order&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;default&quot;: &quot;confidence-desc&quot;,
+    &quot;choices&quot;: [
+      &quot;confidence-desc&quot;,
+      &quot;top-to-bottom&quot;,
+      &quot;bottom-to-top&quot;,
+      &quot;left-to-right&quot;,
+      &quot;right-to-left&quot;
+    ],
+    &quot;description&quot;: &quot;多结果排序；match-list 返回全部排序结果&quot;
+  },
+  &quot;selection.index&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;default&quot;: 0,
+    &quot;minimum&quot;: 0,
+    &quot;description&quot;: &quot;从0开始的点击索引；match-list 不截取&quot;
+  }
+}</pre></details></td></tr><tr><td>结果变量<br><code>output</code></td><td>variable</td><td>输出变量必须预声明，类型需与当前节点输出一致。；必填</td></tr></table></article><article id="node-click"><h3>点击 · click</h3><p>定位模板或 point 变量并点击；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>目标<br><code>target</code></td><td>target</td><td>Template、OCR 配方、point 或 Match 变量；所有嵌套参数见 schema；必填<details><summary>嵌套字段规则</summary><pre>{
+  &quot;template&quot;: {
+    &quot;type&quot;: &quot;template&quot;,
+    &quot;required&quot;: false,
+    &quot;description&quot;: &quot;任务 templates 中的模板 ID&quot;
+  },
+  &quot;selection.order&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;default&quot;: &quot;confidence-desc&quot;,
+    &quot;choices&quot;: [
+      &quot;confidence-desc&quot;,
+      &quot;top-to-bottom&quot;,
+      &quot;bottom-to-top&quot;,
+      &quot;left-to-right&quot;,
+      &quot;right-to-left&quot;
+    ],
+    &quot;description&quot;: &quot;多结果排序；match-list 返回全部排序结果&quot;
+  },
+  &quot;selection.index&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;default&quot;: 0,
+    &quot;minimum&quot;: 0,
+    &quot;description&quot;: &quot;从0开始的点击索引；match-list 不截取&quot;
+  },
+  &quot;variable&quot;: {
+    &quot;type&quot;: &quot;variable&quot;,
+    &quot;variable_types&quot;: [
+      &quot;point&quot;
+    ],
+    &quot;description&quot;: &quot;point 或 Match 变量，与 template、ocr 三选一；Match 按 candidate_validation 处理；screen_revision 变化本身不单独拒绝使用；OCR 目标使用 condition（默认 accepted and matched）并点击固定 region 中心&quot;
+  }
+}</pre></details></td></tr><tr><td>点击前重新 OCR<br><code>recheck_ocr</code></td><td>boolean</td><td>仅 OCR 目标使用；默认 true。false 时不截图、不重新识别，condition 必须引用所选配方真实输出变量。</td></tr><tr><td>OCR 点击条件<br><code>condition</code></td><td>expression</td><td>重检开启时只使用临时 accepted/matched；关闭时使用当前作用域的配方输出变量，并且 Click 前方必须存在所需 OCR/Regex 生产节点。</td></tr></table><p>关闭重检后，变量默认值不能证明配方执行过。前序循环或条件分支中的生产节点允许通过 Loader；运行时仍会核对本次工作流调用是否实际成功写出所需输出。Click 后方或完全不存在的生产节点会被拒绝。后续页面变化不会让信息变量自动过期，但调用其他工作流或开始新运行不会继承执行记录。</p></article><article id="node-input-text"><h3>文本输入 · input-text</h3><p>向当前已聚焦输入框写入文本；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>文本表达式<br><code>value</code></td><td>expression</td><td>必填；静态和运行时结果必须为 string；可打印 ASCII，最长 1024 字符。</td></tr><tr><td>输入前清空<br><code>clear_existing</code></td><td>boolean</td><td>可选；默认 true。</td></tr><tr><td>输入后提交<br><code>submit</code></td><td>string</td><td>可选；none / enter / tab，默认 none。</td></tr></table><p>必须先用 click 聚焦；动作后如需确认结果，建议主动加入 OCR、match、wait-until 或 Scene 验证。账号密码当前为普通明文，不具备秘密存储或日志脱敏。</p></article><article id="node-swipe"><h3>滑动 · swipe</h3><p>执行固定像素滑动；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>起点<br><code>start</code></td><td>point</td><td>屏幕像素起点，必须在 720×1280 内。；必填<details><summary>嵌套字段规则</summary><pre>{
+  &quot;x&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 719,
+    &quot;description&quot;: &quot;横坐标（像素）&quot;
+  },
+  &quot;y&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 1279,
+    &quot;description&quot;: &quot;纵坐标（像素）&quot;
+  }
+}</pre></details></td></tr><tr><td>终点<br><code>end</code></td><td>point</td><td>屏幕像素终点，必须在 720×1280 内。；必填<details><summary>嵌套字段规则</summary><pre>{
+  &quot;x&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 719,
+    &quot;description&quot;: &quot;横坐标（像素）&quot;
+  },
+  &quot;y&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 1279,
+    &quot;description&quot;: &quot;纵坐标（像素）&quot;
+  }
+}</pre></details></td></tr><tr><td>持续毫秒<br><code>duration_ms</code></td><td>integer</td><td>滑动持续时间，正整数毫秒。；可选；默认 500；最小 1</td></tr><tr><td>滑动后点击终点<br><code>tap_at_end</code></td><td>boolean</td><td>默认关闭。开启后滑动结束立即追加一次终点点击，尝试打断惯性；可能误触按钮，不能保证无延迟或完全消除惯性。；可选；默认 false</td></tr><tr><td>终点按住时长（毫秒）<br><code>end_hold_ms</code></td><td>integer</td><td>仅在滑动后点击终点开启时生效。0 为普通点击；正数为重新按住终点再松开，可能触发游戏长按。；可选；默认 0；最小 0；最大 10000</td></tr><tr><td>安全释放点<br><code>release_point</code></td><td>point</td><td>第二段从主滑动终点拖至此处释放，与终点点击互斥。；可选<details><summary>嵌套字段规则</summary><pre>{
+  &quot;x&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 719,
+    &quot;description&quot;: &quot;横坐标（像素）&quot;
+  },
+  &quot;y&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;required&quot;: true,
+    &quot;minimum&quot;: 0,
+    &quot;maximum&quot;: 1279,
+    &quot;description&quot;: &quot;纵坐标（像素）&quot;
+  }
+}</pre></details></td></tr><tr><td>释放拖动时长（毫秒）<br><code>release_duration_ms</code></td><td>integer</td><td>释放拖动时长（毫秒）；可选；默认 500；最小 1；最大 10000</td></tr></table></article><article id="node-sleep"><h3>延时 · sleep</h3><p>可中断延时；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>秒数<br><code>seconds</code></td><td>float</td><td>可中断等待秒数，允许0。；可选；默认 0；最小 0</td></tr></table></article><article id="node-assert"><h3>断言 · assert</h3><p>条件不成立时失败；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>条件<br><code>condition</code></td><td>expression</td><td>安全表达式 DSL；必填</td></tr><tr><td>失败消息<br><code>message</code></td><td>string</td><td>省略为包含节点 ID 的默认消息；可选；默认 &quot;断言失败: {node_id}&quot;</td></tr></table></article><article id="node-wait-until"><h3>等待条件 · wait-until</h3><p>周期性观察直到成立；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>条件<br><code>condition</code></td><td>expression</td><td>安全表达式 DSL；必填</td></tr><tr><td>超时秒数<br><code>timeout_seconds</code></td><td>float</td><td>等待条件的最大秒数；超时失败，不继续后续动作。；可选；默认 10；最小 0.01</td></tr><tr><td>轮询间隔<br><code>poll_interval_seconds</code></td><td>float</td><td>重新截图检查的间隔秒数。；可选；默认 0.5；最小 0.01</td></tr></table></article><article id="node-if"><h3>条件分支 · if</h3><p>执行 then 或 else；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>条件<br><code>condition</code></td><td>expression</td><td>安全表达式 DSL；必填</td></tr></table></article><article id="node-while"><h3>条件循环 · while</h3><p>具有迭代和时长双上限；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>条件<br><code>condition</code></td><td>expression</td><td>省略等价于 true；可选；默认 &quot;true&quot;</td></tr><tr><td>最大迭代<br><code>max_iterations</code></td><td>integer</td><td>循环最大迭代数，达到上限且未退出则失败。；必填；最小 1</td></tr><tr><td>最长秒数<br><code>max_duration_seconds</code></td><td>float</td><td>循环最大持续秒数，必须与 max_iterations 同时配置。；必填；最小 0.01</td></tr></table></article><article id="node-break"><h3>退出循环 · break</h3><p>退出最近的 while 或 for-each-match；所属：loop。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr></table></article><article id="node-continue"><h3>继续循环 · continue</h3><p>继续最近的 while 或 for-each-match；所属：loop。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr></table></article><article id="node-call-workflow"><h3>调用工作流 · call-workflow</h3><p>调用本地或跨任务工作流；每次调用使用独立变量作用域；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>目标任务<br><code>task</code></td><td>string</td><td>省略为当前任务；可选</td></tr><tr><td>工作流<br><code>workflow</code></td><td>workflow</td><td>当前任务内命名工作流，不允许递归调用。；必填</td></tr><tr><td>输入映射<br><code>inputs</code></td><td>expression-map</td><td>函数输入名对应 DSL 表达式。；可选；默认 {}</td></tr><tr><td>输出映射<br><code>outputs</code></td><td>variable-map</td><td>函数输出名对应当前作用域内已声明且类型兼容的变量。；可选；默认 {}</td></tr></table></article><article id="node-call"><h3>视觉扩展 · call</h3><p>调用注册的只读视觉函数；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>函数<br><code>function</code></td><td>vision-function</td><td>当前任务已注册的只读视觉函数 ID，不接受模块路径或代码。；必填</td></tr><tr><td>输入映射<br><code>inputs</code></td><td>expression-map</td><td>函数输入名对应 DSL 表达式。；可选；默认 {}</td></tr><tr><td>输出映射<br><code>outputs</code></td><td>variable-map</td><td>函数输出名对应当前作用域内已声明且类型兼容的变量。；可选；默认 {}</td></tr></table></article><article id="node-return"><h3>返回 · return</h3><p>退出当前函数；根工作流返回任务状态；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>返回值<br><code>value</code></td><td>return-value</td><td>set 使用 DSL 表达式；return 使用结构化任务结果。；可选；默认 {&quot;status&quot;: &quot;success&quot;}<details><summary>嵌套字段规则</summary><pre>{
+  &quot;outputs&quot;: {
+    &quot;type&quot;: &quot;expression-map&quot;,
+    &quot;description&quot;: &quot;函数返回字段的表达式映射&quot;
+  },
+  &quot;status&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;default&quot;: &quot;success&quot;,
+    &quot;choices&quot;: [
+      &quot;success&quot;,
+      &quot;completed&quot;,
+      &quot;waiting&quot;,
+      &quot;skipped&quot;,
+      &quot;failed&quot;
+    ],
+    &quot;description&quot;: &quot;completed 标记完成；waiting 重新排队&quot;
+  },
+  &quot;retry_after_seconds&quot;: {
+    &quot;type&quot;: &quot;expression&quot;,
+    &quot;description&quot;: &quot;waiting 重试秒数的 DSL 表达式，可省略&quot;
+  },
+  &quot;message&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;default&quot;: &quot;&quot;,
+    &quot;description&quot;: &quot;结果说明&quot;
+  }
+}</pre></details></td></tr></table></article><article id="node-fail"><h3>失败 · fail</h3><p>主动终止任务；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr><tr><td>失败消息<br><code>message</code></td><td>string</td><td>省略为包含节点 ID 的默认消息；可选；默认 &quot;节点 {node_id} 主动失败&quot;</td></tr></table></article><article id="node-noop"><h3>空操作 · noop</h3><p>不执行任何操作；所属：workflow。</p><table><tr><th>字段</th><th>类型</th><th>约束</th></tr></table></article></section><footer><p>实现依据：<a href="../../src/shengshu_bot/workflow/loader.py">文档校验</a>、<a href="../../src/shengshu_bot/workflow/contracts.py">返回路径</a>、<a href="../../src/shengshu_bot/workflow/parameters.py">作用域与参数</a>、<a href="../../src/shengshu_bot/workflow/executor.py">执行语义</a>。仿真截图不代表真实设备执行。</p></footer><section id="capture-match-constraints"><h2>素材采集即时 Match 复验</h2><p>模板和锚点框选完成后会使用与运行时相同的 TM_SQDIFF_NORMED 匹配、置信度计算和 IoU 去重。ADB 来源会重新抓取一帧，上传图片使用同图复验。只有达到当前阈值的候选绘制结果框；未命中时保留搜索范围并显示最高实际置信度。复验只读，不修改素材或清单。</p></section><section id="ocr-color-constraints"><h2>OCR 颜色过滤约束</h2><p>颜色过滤配置使用 RGB 数字和 0–255 容差；启用时必须提供 r、g、b。统一容差可由可选的 tolerance_r、tolerance_g、tolerance_b 覆盖。处理顺序是颜色掩码、灰度、缩放、二值化、反色。旧配方省略 color_filter 时保持原行为。</p><p>取色器只在 OCR 采集和模板识别页面提供，默认对点击位置的 3×3 邻域取中位数。它只保留接近目标文字颜色的像素，不支持多颜色或排除模式。</p></section>
+<section id="current-runtime-constraints"><h2>运行时行为对齐</h2><p>click 支持 Template、OCR 配方、point 变量和候选 Match 四种互斥目标。OCR 点击固定 region 中心；recheck_ocr 默认 true 时条件使用临时 accepted/matched，false 时使用同一调用中已执行的配方输出变量。matched 在 Regex 未配置时为 false。</p><p>设备动作后可以连续执行、返回或结束工作流；旧截图、坐标和视觉变量仍会失效。视觉识别是推荐的可靠性措施，不再是动作之间的硬性门槛。Popup 处理完成后直接重新进行允许范围内的全量扫描。</p></section><section id="match-candidate-constraints"><h2>多候选 Match 约束</h2><p><code>match-list</code> 是冻结的 MatchResult 序列，只能由 match 输出。空匹配写入空序列；没有执行 match 的未初始化变量不能当成空列表。<code>len()</code>、整数下标和负下标可读取列表；越界、切片、属性访问及列表修改都会拒绝。</p><article id="flow-for-each-match"><h3>for-each-match · 遍历候选流程</h3><pre>读取 match-list
+→ 空列表：成功，跳过 body
+→ 按冻结顺序写入 item 与 index
+→ 执行当前画布 body
+→ break：退出；continue：下一候选；return：退出工作流
+→ 候选未处理完而达到次数或时长上限：失败</pre><p>设备动作后按候选验证策略处理候选坐标。执行器以源 Template、原搜索区域和上次中心重新匹配，在配置半径内一对一绑定；未找到按 on_missing 失败或跳过。新出现的候选不加入本轮。</p></article><article id="node-for-each-match"><h3>遍历候选 · for-each-match</h3><p>所属：workflow；子画布：body。items 必须是 match-list，item 必须是 match，index 必须是 integer；max_iterations 与 max_duration_seconds 必填且为正数。</p><table><tr><th>字段</th><th>说明</th></tr><tr><td>items / item / index</td><td>候选列表、当前候选和从 0 开始的索引变量。</td></tr><tr><td>on_missing</td><td>fail 或 skip，默认 fail。</td></tr><tr><td>relocalize_radius_pixels</td><td>0–200，默认 24。</td></tr><tr><td>max_iterations / max_duration_seconds</td><td>双安全上限，达到仍有候选时失败。</td></tr></table></article></section>
+<section id="candidate-validation-policy" aria-labelledby="candidate-validation-title"><nav aria-label="策略导航"><a href="#candidate-validation-policy">候选验证</a> · <a href="#node-error-policy">节点失败处理</a> · <a href="#error-boundaries">恢复与事件</a></nav><h2 id="candidate-validation-title">候选验证规则</h2><p>Click、候选 OCR 与候选内二次 Match 可配置 <code>candidate_validation</code>：<code>recheck</code>（默认）在原矩形用来源 Template 和阈值复验，当前缓存截图有效时复用证明；<code>relocalize</code> 在原中心附近重新查找并按距离、置信度、坐标稳定排序；<code>none</code> 直接使用当前候选坐标或矩形。<code>candidate_relocalize_radius_pixels</code> 范围 0–200，默认 24。<code>screen_revision</code> 只决定是否能复用证明与调试诊断，不单独使候选过期。</p><p><code>none</code> 不额外截图：Click 直接点击保存坐标，OCR / Match 仍获取各自执行所需画面；禁区、OCR 阈值、Template 阈值和确认模式不被绕过。复验失败是节点业务错误，交由本节点或容器的 <code>on_error</code> 处理。for-each-match 仍冻结顺序、按邻域一对一绑定，并保留 <code>on_missing: fail|skip</code>；子节点策略只控制绑定后的使用。</p></section>
+<section id="node-error-policy" aria-labelledby="node-error-policy-title"><h2 id="node-error-policy-title">统一节点失败策略</h2><p>所有节点支持 <code>on_error</code>，省略等价于 <code>on_error: fail</code>。<code>fail</code> 将业务错误向上传播；<code>skip-node</code> 普通节点跳过自身，if 终止分支，while / for-each-match 结束循环，call-workflow 结束本次调用；<code>skip-task</code> 穿透全部帧并返回 <code>TaskStatus.SKIPPED</code>。最近的非默认策略优先，子节点已处理的错误不再由父容器重复记录。</p><p>范围只包括匹配未命中、候选复验、OCR / Regex / 表达式、等待超时、断言和 <code>fail</code>。取消、调试停止、抢占、执行窗口超时、ADB / Popup 基础故障、<code>automation_blocked</code>、未预期程序错误和 Loader/schema 校验错误始终绕过策略；<code>return</code>、<code>break</code>、<code>continue</code> 是正常控制信号，<code>return.status: failed</code> 仍为显式结果。</p></section>
+<section id="error-boundaries" aria-labelledby="error-boundaries-title"><h2 id="error-boundaries-title">错误边界、调试与调度</h2><p>调试保留原始失败节点，并新增 <code>node-error-handled</code>，记录原始节点、处理边界、策略和错误文本；处理后显示“失败已跳过”，不把每层父容器记成独立失败。<code>skip-node</code> 不回滚设备动作或变量，未初始化输出后续读取仍明确失败。</p><p><code>skip-task</code> 只跳过本次执行，<code>SKIPPED</code> 不参与 <code>complete_when</code> 完成判定。TaskRunner 仍恢复主页；恢复成功后 Scheduler 继续下一任务，后续轮次或 <code>round_sequence</code> 可再次执行同一任务。主页恢复失败转为安全失败并停止方案；Popup 处理和 Scene 恢复中的 <code>skip-task</code> 按恢复失败处理，不能在未知页面继续。</p><p>运行结果标签：已跳过本次。</p></section>
+
+<section id="candidate-constraint-index"><h2>候选 Match：当前约束索引</h2><nav aria-label="候选 Match 节点导航"><a href="#flow-for-each-match">遍历候选流程</a> · <a href="#node-for-each-match">for-each-match 字段</a> · <a href="#node-match">Match</a> · <a href="#node-ocr">OCR</a> · <a href="#node-click">Click</a></nav><p>Click 的 <code>target</code> 必须恰好选择 Template、OCR 配方、<code>point</code> 变量或 <code>match</code> 变量之一。OCR Click 才允许 <code>condition</code>；OCR 配方必须有固定 region，点击该区域中心。Match 只接受 <code>target.template</code>，可选 <code>target.within.match</code>；OCR 区域可为固定矩形或唯一的 <code>region.match</code>。</p><p><code>match-list</code> 只能由 Match 输出；其候选和截图版本在遍历开始时冻结。<code>len()</code>、正/负整数下标或 <code>integer</code> 变量下标可读取列表；越界失败，切片、属性访问、构造或修改列表、任意调用均被 DSL 拒绝。设备动作后按 candidate_validation 决定是否复验或重新定位旧视觉值；遍历容器可用 0–200 像素、默认 24 的 <code>relocalize_radius_pixels</code> 重新定位，每个原候选最多绑定一个新结果，找不到按 <code>on_missing: fail|skip</code> 处理，新候选忽略。</p><p><code>break</code> 和 <code>continue</code> 只允许在最近循环（<code>while</code> 或 <code>for-each-match</code>）内；<code>return</code> 直接结束当前命名工作流。动作后可继续执行或返回，视觉观察是可靠性建议而非每步强制门槛。</p></section>
+<p>调试事件 <code>candidate-progress</code>、<code>candidate-relocalized</code> 和 <code>candidate-skipped</code> 只报告当前冻结队列；OCR 使用 <code>region.match</code>，二次 Match 使用 <code>target.within.match</code>。</p>
+<section id="document-delete-constraints"><h2>文档删除与恢复约束</h2><p>Task、Scene、Popup 删除采用预览令牌和整目录回收，不修改 schema v2。外部 call-workflow、执行方案、Popup 白名单或 Scene 父关系仍存在时拒绝删除；批量集合内部引用可随集合一起删除。scene.home 为受保护文档。</p><p>预览后文档、引用或回收内容发生变化时令牌失效。批量移动失败必须回滚；恢复不得覆盖同 ID 文档。无效文档允许回收，但恢复后仍保持原错误状态。永久清理仅操作回收目录且不可恢复。</p></section></main><script>document.querySelector('#search').addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('main section').forEach(s=>s.hidden=!s.textContent.toLowerCase().includes(q))});document.querySelectorAll('aside a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{document.querySelector('#search').value='';document.querySelectorAll('main section').forEach(s=>s.hidden=false)}));</script></body></html>
+<section id="multi-account-constraints" style="max-width:1140px;margin:0 auto;padding:24px;background:#192638;color:#e2eaf4"><h2>Spec 06：单设备多账号与自由生命周期图约束</h2><p>外层调度位于单账号 Scheduler 之上，复用命名工作流、SceneRecognizer、TaskRunner 和 DeviceLease，严格单设备串行运行。v2 图只固定执行原语，不固定登录、选服或身份业务角色；v1 的 bootstrap/login/server/identity/logout 仅兼容读取。</p><p><b>凭据：</b>密码独立加密保存，仅通过当前节点实际需要的输入映射注入；不进入 YAML、事件、日志、错误或监控快照。</p><p><b>图路由：</b>workflow 执行任意命名 Workflow；identity-gate 只能选择 interface 声明的 boolean 输出，true 才能到 plan；plan 成功后必须经 safe-exit 才能到 done。字符串/数字输出必须配置匹配值和默认去向，工作流失败直接安全停止。</p><p><b>调试：</b>单节点测试只执行当前绑定 Workflow；全链路演练执行生命周期图但跳过业务方案。dry-run 不发送设备动作，confirm/execute 可能真实操作；页面必须展示状态、轨迹、确认请求和停止控制。</p><p><b>轮次：</b>首轮直到所有 complete_when 满足；无条件任务不阻塞。之后每账号执行 fixed_rounds，默认 1。运行期间修改配置不会改变已加载快照。</p></section>
+<section id="lifecycle-v2-constraints"><h2>自由生命周期图约束</h2><p>Task + Workflow 联合定位真实接口；identity-gate 只接受 boolean 输出。输入映射只能使用 <code>account_field</code> 或 <code>literal</code>，其中 <code>0</code> 和 <code>false</code> 均为合法值。每条到达 plan 的路径必须已经经过 identity-gate true，每条到达 done 的路径必须先经过 plan 以及其后的 safe-exit。</p><p class="note"><b>暂停语义：</b>节点调试可请求暂停、单步、继续或停止；多账号 daemon 当前只支持启动与安全停止，旧 <code>/pause</code> 不应被文档描述为可恢复暂停。</p></section>
+<section id="popup-realtime-constraints" style="max-width:1140px;margin:0 auto;padding:24px;background:#192638;color:#e2eaf4"><h2>Spec 07：弹窗近实时检测与动作前门禁约束</h2><p>在既有工作流引擎与节点目录之上新增"常驻监测 + 动作前门禁"，不改 schema v2；监测线程与工作线程经统一帧源共享画面。</p><table><tr><th>机制</th><th>约束</th></tr><tr><td>帧源 FrameSource</td><td>工作线程统一 <code>context.screenshot()→capture()</code>，监测经 <code>latest(max_age=周期)</code>；on-demand 为按需 screencap 兼作降级兜底，stream 为 minicap 常驻 JPEG 帧流（独立 adb、帧龄看门狗、断线自动降级重连）；<code>build_frame_source</code> 是唯一构造点。</td></tr><tr><td>检测分级流水线</td><td>帧差 → 全局静止返回 → 逐弹窗分区帧差 → 探针 → 模板（缓存）→ OCR（仅同弹窗模板锚点通过）；静止画面模板/OCR 调用为 0。</td></tr><tr><td>像素探针</td><td>只取 3×3 邻域成簇稳定色、剔除孤立杂色，代表色命中比例 ≥0.6 即放行；背景整体不在场仍拒绝。</td></tr><tr><td>动作前门禁</td><td>tap/input/swipe 发出前：guard → drain → capture 快检 → 命中即 drain；<code>allowed=false</code> 放弃已定位坐标并重试，禁止补发旧坐标；fast 通道跳过 OCR、30ms 预算/50ms 上限，超预算放行；发 <code>popup-action-gated</code>。</td></tr><tr><td>健康熔断</td><td>单弹窗异常隔离；连续 5 次失败熔断 30s、到期 half-open 自动恢复；设备/帧源级故障有限退避、连续 6 次 fail-closed；事件 popup-detect-error / popup-circuit-open / popup-recovered。</td></tr><tr><td>超时语义</td><td>单弹窗 timeout 计有效处理时间（锁等待/截图挂起 pause 不计入），chain timeout 保持墙钟总时长作最终安全闸。</td></tr><tr><td>指标</td><td>周期 30s 发 <code>popup-monitor-stats</code>（DetectionStats + FrameSourceStats）；帧源连接/重连/降级发 frame-source-event。</td></tr></table><p class="note">监测线程铁律不变：只检测、不动作；任何点击前必须 fresh screenshot 复核。</p></section>
+<script>document.addEventListener('DOMContentLoaded',()=>{const main=document.querySelector('main');const nav=document.querySelector('nav');[['multi-account-constraints','Spec 06：多账号外层约束'],['lifecycle-v2-constraints','Spec 06：生命周期图约束'],['popup-realtime-constraints','Spec 07：弹窗实时检测约束']].forEach(function(d){const s=document.getElementById(d[0]);if(s&&main)main.append(s);if(nav&&!nav.querySelector('a[href="#'+d[0]+'"]')){const a=document.createElement('a');a.href='#'+d[0];a.textContent=d[1];nav.append(a);}});});</script>
+

@@ -22,6 +22,15 @@ from shengshu_bot.runtime import RunMode, TaskContext, TaskStatus
 from shengshu_bot.vision import TemplateSpec, VisionEngine
 from shengshu_bot.workflow import WorkflowExecutor
 from shengshu_bot.workflow.library import WorkflowLibrary
+@pytest.fixture(autouse=True)
+def _relax_fast_budget(request, monkeypatch):
+    """单测验证门禁逻辑，不应依赖 30ms 墙钟预算：调度抖动/GC 会偶发使 fast 检测超预算而 fail-open，
+    让本应拦截的用例随机放行。测试中放宽预算以确定性验证逻辑；真实时效预算由代码常量与基准守护。"""
+    from shengshu_bot.orchestration import popup_handler as _ph
+    monkeypatch.setattr(_ph, "ACTION_GATE_FAST_BUDGET_SECONDS", 10.0)
+    # 测试模块以 from-import 持有同名常量副本（fail-open 用例 slow_clock 依赖），需同步放宽
+    monkeypatch.setattr(request.module, "ACTION_GATE_FAST_BUDGET_SECONDS", 10.0, raising=False)
+
 
 W, H = 720, 1280
 
