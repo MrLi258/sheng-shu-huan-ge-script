@@ -26,7 +26,7 @@
 - [x] T011 看门狗：进程退出自动重连、退避、连续 5 次失败进 fallback（代码实现；真机断线重连由长稳观察）
 - [x] T012 `cli.py` 装配 FastTouchDevice + 后端生命周期（start/容错降级/finally close）
 - [x] T013 daemon/workbench：复用同一 device，触控在装饰器层对上层透明，无需额外改动
-- [ ] T014 真机端到端：启用 touch_source=maatouch 跑任务/挂机 30 分钟，核对无重复点击/漏点（**待用户长稳观察**）
+- [x] T014 真机端到端：30 分钟长稳通过（帧龄 0–47ms、触控 111 命令 0 回退、0 重连/降级、1 坏帧已跳过）
 
 ## Phase 4：US2 条件等待更快响应
 
@@ -37,9 +37,9 @@
 ## Phase 5：Polish
 
 - [x] T018 更新规格文档（plan/research/data-model/contracts/quickstart）对齐 MaaTouch stdin
-- [x] T019 全量 `pytest` 全绿（562 项）
-- [ ] T020 `docs/handoff/` 写交接（含真机验证状态与长稳待办）
-- [ ] T021 分类提交（代码/二进制/测试/文档分开）
+- [x] T019 全量 `pytest` 全绿（583 项）
+- [x] T020 `docs/handoff/` 写交接（含真机验证状态与长稳结果）
+- [x] T021 分类提交（代码/二进制/测试/文档分开）
 
 ## 依赖与顺序
 

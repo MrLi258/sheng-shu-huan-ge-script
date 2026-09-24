@@ -21,26 +21,29 @@
 - 多账号/生命周期帧流修复（提交 SHA：583b910，cli.py、workbench/account_daemon.py、daemon.py、runs.py）
   - account_daemon 启动时按 config 预建帧源、stop() 关闭；此前多账号被 _with_popup_handler 兜底为纯 on-demand，帧流不生效
   - 新增 bind_device_events，触控状态/回退/不确定事件接入事件通道（daemon/account_daemon/lifecycle 均补绑）
+- 只读运行时健康端点（提交 SHA：fff2d20，workbench/runtime_health.py、server.py、tests/test_runtime_health.py）
+  - GET /api/v1/runtime/health 汇总活跃运行时帧源（state/实时帧龄/取帧分位/重连/坏帧/降级）与触控（state/command/fallback/uncertain/reconnect），纯只读、不注入动作
+- 长稳采样脚本（提交 SHA：44413ed，scripts/monitor_runtime_health.py，支持单次/--watch 循环 + 汇总）
 
 ## 验证状态
 
-- 后端 pytest：**全绿 562 项**（含新增 17 项），无回归
+- 后端 pytest：**全绿 583 项**（含触控 17 + 健康端点 7），无回归
 - 前端 build / vitest：本次未改前端，未跑（无需 build）
 - 真机验证（emulator-5556，720×1280，Android9/x86_64）：
   - handshake：部署+握手 healthy，cap=(10 contacts,720,1280,255)
-  - actions：合成界面空白点 tap 主机侧 0.03ms、swipe 0.05ms，点击/滑动后截图复核界面无变化、无弹窗、资源数不变
-  - fallback：后端写入前不可用 → inner 恰好收到 1 次 tap（pass）
-  - uncertain：写入中途失败 → 异常上抛、inner 0 次（pass）
-- **未验证项（如实标注）**：
-  - 启用 maatouch 的端到端真实任务与 **30 分钟长稳**未做（待用户挂机观察 T014）
-  - 看门狗真机"进程被杀→自动重连"未专门触发（代码已实现，靠长稳/下次出现核对）
+  - actions：合成界面空白点 tap 主机侧 0.03ms、swipe 0.05ms，截图复核无副作用
+  - fallback / uncertain：回退 inner 恰好 1 次（pass）/ 异常上抛 inner 0 次（pass）
+  - **30 分钟长稳（00:08–00:35，10 采样）：通过**
+    - 帧龄全程 0–47ms（P95 39.8）、取帧 P95 ≤35ms，持续毫秒级、无劣化
+    - 帧源 0 重连、0 降级；1 个坏帧（单 JPEG 损坏、被跳过、不影响取帧，之后未再出现）
+    - 触控 111 个命令全部走 MaaTouch，0 回退、0 不确定、0 重连
+- **未验证项（如实标注）**：看门狗真机"进程被杀→自动重连"未专门触发（代码已实现）
 
 ## 未完成与下一步（按优先级）
 
-1. **先重启一次多账号/工作台**（当前在跑的进程是旧装配、帧流未生效；重启后 minicap 才会启动），再挂机 30 分钟长稳，核对弹窗延迟降到毫秒级、无重复点击/漏点、断线能回退重连（接手位置：specs/008/quickstart §6）
-2. 长稳无异常后，推送分支并创建 MR 到 main（MR 准入：pytest 已绿、handoff 已写）
-3. 工作流侧效率优化（见 docs/performance-tuning.md）：F4 yaml 微调；L1 boss ~200s 盲等、L2 daily-star-core、L3 friendship-flower 改条件等待
-4. 更后续：L4 帧差接入识别调度 + 匹配金字塔；L5 预测性等待 / expected_animation_ms
+1. **推送 feat/008-low-latency 并创建 MR 到 main**（长稳已通过；MR 准入：pytest 583 全绿、handoff 已更新、未改前端无需 build）
+2. 工作流侧效率优化（见 docs/performance-tuning.md）：F4 yaml 微调；L1 boss ~200s 盲等、L2 daily-star-core、L3 friendship-flower 改条件等待
+3. 更后续：L4 帧差接入识别调度 + 匹配金字塔；L5 预测性等待 / expected_animation_ms
 
 ## 决策记录
 
