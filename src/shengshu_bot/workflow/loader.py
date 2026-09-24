@@ -370,6 +370,71 @@ class TaskDefinitionLoader:
 
         for definition in workflows.values():check_cached_ocr(definition.steps,set())
         variables=task_variables
+
+        # expected_popups：任务作用域局域弹窗（仅模板锚点；passive 不主动抢占，弹窗链终检排空）
+        expected_definitions: dict[str, Any] = {}
+        expected_raw = raw.get("expected_popups")
+        if expected_raw is not None:
+            from ..geometry import NormalizedRegion
+            from ..vision import TemplateSpec, load_pixel_probe
+            from ..orchestration.interrupts import PopupDefinition
+            expected_map = mapping(expected_raw, "expected_popups")
+            for popup_key, popup_value in expected_map.items():
+                popup_key = str(popup_key); here = f"expected_popups.{popup_key}"; popup_errors: list[str] = []
+                if not _ID.fullmatch(popup_key): popup_errors.append(f"{here}: id 必须为 kebab-case")
+                if popup_key in expected_definitions: popup_errors.append(f"{here}: 局域弹窗 id 重复")
+                item = mapping(popup_value, here)
+                anchors=[]; template_probes=[]; anchor_regions=[]
+                for index, anchor_item in enumerate(item.get("anchors") or []):
+                    anchor_item = mapping(anchor_item, f"{here}.anchors[{index}]"); ah = f"{here}.anchors[{index}]"
+                    if anchor_item.get("ocr"):
+                        popup_errors.append(f"{ah}: 局域弹窗暂不支持 OCR 锚点"); continue
+                    relative = Path(str(anchor_item.get("file", ""))); resolved = (root / relative).resolve()
+                    if relative.is_absolute() or not relative.name:
+                        popup_errors.append(f"{ah}.file 无效")
+                    else:
+                        try: resolved.relative_to(root)
+                        except ValueError: popup_errors.append(f"{ah}.file 越出任务目录")
+                        if not resolved.is_file() and resolved not in pending_files:
+                            popup_errors.append(f"{ah}.file 不存在: {relative}")
+                    try: threshold = float(anchor_item.get("threshold", .9))
+                    except (TypeError, ValueError): threshold = -1.0
+                    if not 0 < threshold <= 1: popup_errors.append(f"{ah}.threshold 必须在 0..1")
+                    anchor_region = NormalizedRegion(0, 0, 1, 1)
+                    if anchor_item.get("region"):
+                        pixel = region(anchor_item.get("region"), f"{ah}.region")
+                        if pixel is not None:
+                            anchor_region = NormalizedRegion(pixel.x/720, pixel.y/1280, (pixel.x+pixel.width)/720, (pixel.y+pixel.height)/1280)
+                    anchors.append(TemplateSpec(f"{popup_key}:{index}", resolved, popup_key, anchor_region, threshold))
+                    try: template_probes.append(load_pixel_probe(resolved))
+                    except Exception: template_probes.append(None)
+                    anchor_regions.append(anchor_region)
+                if not anchors: popup_errors.append(f"{here}: anchors 不能为空")
+                anchor_mode = str(item.get("anchor_mode", "all")).lower()
+                if anchor_mode not in {"all", "any"}: popup_errors.append(f"{here}.anchor_mode 必须为 all 或 any")
+                dismiss_workflow = str(item.get("dismiss_workflow", ""))
+                if not dismiss_workflow: popup_errors.append(f"{here}.dismiss_workflow 必填")
+                elif not _ID.fullmatch(dismiss_workflow) or dismiss_workflow not in workflows:
+                    popup_errors.append(f"{here}.dismiss_workflow 必须引用本任务已声明的工作流")
+                stable = item.get("stable_hits", 1)
+                if type(stable) is not int or not 1 <= stable <= 100: popup_errors.append(f"{here}.stable_hits 必须为 1..100 的整数")
+                priority = item.get("priority", 100)
+                if type(priority) is not int: popup_errors.append(f"{here}.priority 必须为整数")
+                cooldown = item.get("cooldown_seconds", 1)
+                if type(cooldown) not in (int, float) or not math.isfinite(cooldown) or cooldown < 0:
+                    popup_errors.append(f"{here}.cooldown_seconds 必须为 >=0 的数字")
+                timeout = item.get("timeout_seconds", 30)
+                if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
+                    popup_errors.append(f"{here}.timeout_seconds 必须为 >0 的数字")
+                if popup_errors:
+                    errors.extend(popup_errors); continue
+                expected_definitions[popup_key] = PopupDefinition(
+                    popup_key, int(priority), task_id, dismiss_workflow, anchors[0],
+                    0.5, int(stable), float(cooldown), float(timeout), 8, 180.0,
+                    tuple(anchors), anchor_mode, None, False, tuple(template_probes), tuple(anchor_regions), False,
+                    scope='task', passive=True,
+                )
+
         if "main" not in workflows: errors.append("workflows.main 必填")
         for source, targets in call_edges.items():
             for target in targets:
@@ -413,7 +478,7 @@ class TaskDefinitionLoader:
             completion_metric={'variable':metric_variable,'label':metric_label.strip() if isinstance(metric_label,str) else '',
                                'cast':metric_cast,'operator':metric_operator}
         if errors:raise TaskValidationError(errors)
-        task=TaskDefinition(task_id, name, width, height, variables, templates, workflows, forbidden, root,user_parameters,completion_metric)
+        task=TaskDefinition(task_id, name, width, height, variables, templates, workflows, forbidden, root,user_parameters,completion_metric,expected_definitions)
         try: user_values(task,validate_only=True)
         except (ValueError,TypeError) as exc: raise TaskValidationError([str(exc)]) from exc
         return task

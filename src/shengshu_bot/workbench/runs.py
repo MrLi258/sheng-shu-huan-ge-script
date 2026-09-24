@@ -7,7 +7,7 @@ from ..workflow import TaskDefinitionLoader, WorkflowExecutor
 from .debug import DebugController, RuntimeEventSink
 from .security import DeviceLease
 
-def _with_popup_handler(context,library,definitions,enabled,run,inputs=None,active=None,chain_timeout_seconds=180.0):
+def _with_popup_handler(context,library,definitions,enabled,run,inputs=None,active=None,chain_timeout_seconds=180.0,scoped=None):
     enabled=tuple(enabled or ())
     unknown=set(enabled)-set(definitions)
     if unknown:raise ValueError('未知弹窗白名单: '+', '.join(sorted(unknown)))
@@ -29,18 +29,24 @@ def _with_popup_handler(context,library,definitions,enabled,run,inputs=None,acti
     previous_gate=getattr(context,'interrupt_action_gate',None);context.interrupt_action_gate=nested.action_gate
     previous_drain=getattr(context,'interrupt_drain',None);previous_arbiter=getattr(context,'interrupt_arbiter',None)
     context.interrupt_drain=lambda:nested.drain(context);context.interrupt_arbiter=arbiter
-    monitor=PopupMonitor(context.device,recognizer,selected,allowed,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids,event_sink=getattr(context,'event_sink',None))
+    previous_push=getattr(context,'interrupt_push_scoped',None);previous_pop=getattr(context,'interrupt_pop_scoped',None)
+    context.interrupt_push_scoped=nested.push_scoped;context.interrupt_pop_scoped=nested.pop_scoped
+    monitor=PopupMonitor(context.device,recognizer,selected,nested.active_enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids,event_sink=getattr(context,'event_sink',None))
+    nested.on_definitions_applied=lambda value:setattr(monitor,'definitions',value)
+    scoped_ids=list(scoped or ())
     try:
         monitor.start()
+        if scoped:nested.push_scoped(scoped)
         nested.drain(context)
         result=run()
         if not getattr(context,'automation_blocked',False):nested.drain(context)
         return result
     finally:
-        monitor.stop();context.interrupt_checkpoint=previous;context.interrupt_drain=previous_drain;context.interrupt_arbiter=previous_arbiter;context.interrupt_action_gate=previous_gate
+        if scoped_ids:nested.pop_scoped(scoped_ids)
+        monitor.stop();context.interrupt_checkpoint=previous;context.interrupt_drain=previous_drain;context.interrupt_arbiter=previous_arbiter;context.interrupt_action_gate=previous_gate;context.interrupt_push_scoped=previous_push;context.interrupt_pop_scoped=previous_pop
 
 def _run_lifecycle_workflow(context,library,task,workflow,inputs,definitions,enabled):
-    return _with_popup_handler(context,library,definitions,enabled,lambda:WorkflowExecutor().run(task,context,workflow,function_inputs=inputs))
+    return _with_popup_handler(context,library,definitions,enabled,lambda:WorkflowExecutor().run(task,context,workflow,function_inputs=inputs),scoped=getattr(task,'expected_popups',None) or None)
 
 def _run_account_plan(context,library,popup_definitions,plan,rounds,on_progress=None,runtime_state=None,daily_store=None,account_id=None):
     """Run a frozen account plan for a finite number of rounds."""
@@ -312,7 +318,9 @@ class RunManager:
                     context.interrupt_checkpoint=nested.checkpoint
                     context.interrupt_action_gate=nested.action_gate
                     context.interrupt_arbiter=arbiter;context.interrupt_drain=lambda:nested.drain(context)
-                    monitor=PopupMonitor(context.device,recognizer,selected,lambda:enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids,event_sink=getattr(context,'event_sink',None));monitor.start()
+                    context.interrupt_push_scoped=nested.push_scoped;context.interrupt_pop_scoped=nested.pop_scoped
+                    monitor=PopupMonitor(context.device,recognizer,selected,nested.active_enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids,event_sink=getattr(context,'event_sink',None));monitor.start()
+                    nested.on_definitions_applied=lambda value:setattr(monitor,'definitions',value)
                     context.frame['popup_stage']='before-task';nested.drain(context)
                 from ..orchestration import TaskRunner
                 if scene:

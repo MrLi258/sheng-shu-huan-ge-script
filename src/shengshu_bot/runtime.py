@@ -110,6 +110,9 @@ class TaskContext:
     interrupt_arbiter: Any | None = None
     # 动作前门禁（spec 007 US1）：NestedPopupHandler.action_gate；None 时回退旧行为
     interrupt_action_gate: Any | None = None
+    # 任务作用域局域弹窗（expected_popups）：任务开始 push、结束 pop（由装配层绑定到 handler）
+    interrupt_push_scoped: Callable[[dict[str, Any]], None] | None = None
+    interrupt_pop_scoped: Callable[[list[str]], None] | None = None
     popup_active: bool = False
     frame: dict[str, Any] = field(default_factory=dict)
     interrupt_seconds: float = 0.0
