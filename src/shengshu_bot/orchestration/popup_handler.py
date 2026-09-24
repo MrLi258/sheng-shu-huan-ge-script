@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 import time
 from threading import RLock
@@ -12,6 +13,64 @@ from .interrupts import PopupDefinition
 from .interrupts import PopupRecognizer
 from ..workflow.executor import WorkflowError
 from ..runtime import RunMode
+
+# 动作前门禁 fast 检测预算（P95 目标 30ms）；超预算只按 pending drain 结果放行并上报
+ACTION_GATE_FAST_BUDGET_SECONDS = 0.030
+
+# 处理后关闭验证（post-handle verification）：处理工作流"成功"只代表点击跑完，不代表弹窗真消失。
+# 处理后等待关闭动画再 fresh 复核；仍在场则同 episode 有限次重复处理，用尽即 fail-closed，
+# 避免对关不掉的弹窗无限"假成功"空转（真机 usable-items 曾被无效处理 431 次）。
+POST_HANDLE_MAX_ATTEMPTS = 3
+POST_HANDLE_SETTLE_SECONDS = 0.3
+# stackable 弹窗（同类堆叠，如积压红包）单次 episode 最多消除的实例数硬上限，
+# 防止"无限弹出新实例"造成失控；正常堆叠远小于此，且 chain_timeout 同时兜底
+STACKABLE_MAX_INSTANCES = 50
+
+
+class _ProcessingTimer:
+    """单弹窗"有效处理时间"计时器（spec 007 M3）。
+
+    timeout 约束的是为该弹窗主动处理的时间：处理 inner 嵌套弹窗期间本弹窗被挂起，
+    这段时间 pause() 不计入；inner 处理完 resume() 继续累计。chain timeout 仍用
+    墙钟总时长（最终安全闸），不走本计时器。
+    """
+
+    __slots__ = ("_clock", "_active", "_segment", "started_at")
+
+    def __init__(self, clock, now: float):
+        self._clock = clock
+        self._active = 0.0
+        self._segment = now
+        self.started_at = now
+
+    def pause(self, now: float) -> None:
+        if self._segment is not None:
+            self._active += now - self._segment
+            self._segment = None
+
+    def resume(self, now: float) -> None:
+        if self._segment is None:
+            self._segment = now
+
+    def reset(self, now: float) -> None:
+        """stackable 弹窗消除一个实例、露出下一个时，按新实例重新计时。"""
+        self._active = 0.0
+        self._segment = now
+
+    def active_seconds(self, now: float) -> float:
+        total = self._active
+        if self._segment is not None:
+            total += now - self._segment
+        return max(0.0, total)
+
+@dataclass(frozen=True)
+class ActionGateResult:
+    """动作前门禁结论。allowed=False 表示本轮处理过弹窗，调用方必须放弃旧坐标并重定位/重试。"""
+    allowed: bool
+    drained: tuple[str, ...] = ()
+    instant_detected: tuple[str, ...] = ()
+    budget_exceeded: bool = False
+    reason: str = ""
 
 class NestedPopupHandler:
     """The monitor supplies evidence; only the workflow thread invokes handlers."""
@@ -36,13 +95,20 @@ class NestedPopupHandler:
         if self.arbiter:
             self.arbiter.submit(InterruptRequest('__popup-monitor-error',InterruptSource.POPUP,1000000,datetime.now().astimezone()),preempt=False)
 
-    def observe(self,found):
+    def sustain_ids(self):
+        """已命中但尚未凑齐 stable_hits、且未在处理栈中的弹窗（静止帧需对其做在场维持）。"""
+        with self.lock:
+            stacked={k for k,_ in self.stack}
+            return tuple(k for k in self.hits if k not in self.episodes and k not in stacked)
+
+    def observe(self,found,skipped=()):
         now=self.clock()
         ready=[]
         with self.lock:
-            self.batch+=1;seen={d.id for d,_ in found}
+            self.batch+=1;seen={d.id for d,_ in found};skip_set=set(skipped)
             for key in tuple(self.hits):
-                if key not in seen:
+                # 门控跳过（静态画面未评估）的候选保持计数不清零；只有"真评估了却没命中"才清除
+                if key not in seen and key not in skip_set:
                     self.hits.pop(key,None);self.episodes.pop(key,None);self.pending.pop(key,None);self.pending_detected_at.pop(key,None)
                     if self.arbiter:self.arbiter.complete_id(InterruptSource.POPUP,key)
             for definition,match in found:
@@ -74,7 +140,7 @@ class NestedPopupHandler:
             raise WorkflowError('弹窗检测失败，停止自动化: '+self.error)
         if self.stack:
             if now-self.chain_started>self.chain_timeout_seconds:raise WorkflowError('弹窗链达到安全时长上限')
-            if any(now-start>self.definitions[k].timeout_seconds for k,start in self.stack):raise WorkflowError('弹窗处理超时')
+            if any(timer.active_seconds(now)>self.definitions[k].timeout_seconds for k,timer in self.stack):raise WorkflowError('弹窗处理超时')
 
     def _candidate(self):
         with self.lock:
@@ -89,6 +155,12 @@ class NestedPopupHandler:
         values=self.inputs(definition.id) or {}
         result=WorkflowExecutor().run(definition.handler or self.library.resolve(definition.task),context,definition.workflow,inputs=values if definition.workflow=='main' else None,function_inputs=values if definition.workflow!='main' else None)
         if result.status not in {TaskStatus.SUCCESS,TaskStatus.COMPLETED,TaskStatus.DRY_RUN}:raise WorkflowError(result.message or f'弹窗 {definition.id} 处理失败')
+
+    def _verify_closed(self,context,key,*,settle):
+        """处理后 fresh 复核该弹窗是否真消失（不传 differ，事件驱动完整检测）。"""
+        if settle:self.sleep(POST_HANDLE_SETTLE_SECONDS)  # 等关闭动画，避免动画未完成误判
+        found=self.recognizer.detect(context.screenshot(),self.definitions,(key,))
+        return not found
 
     def _handle(self,context,key,invoke,chain_started):
         definition=self.definitions[key]
@@ -106,7 +178,13 @@ class NestedPopupHandler:
             return False
         outer=not self.stack;started=self.clock()
         if outer:self.chain_started=chain_started
-        self.stack.append((key,started));self.stack_batches.append(self.batch)
+        with self.lock:
+            # inner 入栈：挂起栈中外层弹窗的有效计时（inner 耗时不计入外层 timeout）
+            for _outer_key,outer_timer in self.stack:
+                outer_timer.pause(started)
+            timer=_ProcessingTimer(self.clock,started)
+            self.stack.append((key,timer))
+        self.stack_batches.append(self.batch)
         context.popup_active=True
         latency=max(0,self.clock()-self.pending_detected_at.get(key,started))*1000
         if context.event_sink:
@@ -115,6 +193,32 @@ class NestedPopupHandler:
         success=False
         try:
             invoke(definition)
+            attempts=1
+            closed=self._verify_closed(context,key,settle=True)
+            # 处理后仍在场分两种：
+            #  - stackable（同类堆叠，如积压红包）：消一个露出下一个属正常，持续处理到清空，
+            #    上限取 STACKABLE_MAX_INSTANCES；
+            #  - 非 stackable（点击未生效/需点空白）：同 episode 有限次重复处理，上限 3 次。
+            # 均不退回"下一拍重新 detect→stable→confirm"的昂贵路径；用尽/超时仍在场则 fail-closed。
+            limit=STACKABLE_MAX_INSTANCES if definition.stackable else POST_HANDLE_MAX_ATTEMPTS
+            while not closed and attempts<limit:
+                now=self.clock()
+                # 整批/弹窗链总时长兜底（stackable 与非 stackable 均适用）
+                if outer and now-self.chain_started>self.chain_timeout_seconds:
+                    break
+                if definition.stackable:
+                    # 同类堆叠：消一个露出下一个属正常。每个新实例是一次独立处理，单实例
+                    # timeout 必须按实例重新计时——否则积压 N 个、累计耗时必超 timeout 被误杀；
+                    # 整批规模由 chain_timeout 与 STACKABLE_MAX_INSTANCES 兜底。
+                    with self.lock:self.stack[-1][1].reset(now)
+                elif timer.active_seconds(now)>definition.timeout_seconds:
+                    break
+                invoke(definition);attempts+=1
+                closed=self._verify_closed(context,key,settle=True)
+            if not closed:
+                if definition.stackable:
+                    raise WorkflowError(f'弹窗 {key} 同类堆叠，已消除 {attempts} 个后仍有新实例（实例上限 {limit}）或超时，停止以避免无效循环')
+                raise WorkflowError(f'弹窗 {key} 处理后仍在场，已尝试 {attempts} 次处理仍未关闭，停止以避免无效循环')
             success=True
             with self.lock:
                 self.cooldown[key]=self.clock()+definition.cooldown_seconds
@@ -125,6 +229,11 @@ class NestedPopupHandler:
         finally:
             if not success:context.automation_blocked=True
             self.stack.pop();self.stack_batches.pop();context.invalidate_visual_state()
+            now=self.clock()
+            with self.lock:
+                # inner 出栈：恢复栈中外层弹窗的有效计时
+                for _outer_key,outer_timer in self.stack:
+                    outer_timer.resume(now)
             context.popup_active=bool(self.stack)
             if outer:context.interrupt_seconds+=self.clock()-started
             if context.event_sink:
@@ -182,6 +291,55 @@ class NestedPopupHandler:
     def checkpoint(self,executor):
         context=executor.context
         self._drain(context,lambda definition:executor.invoke(definition.handler or self.library.resolve(definition.task),definition.workflow,isolated=True),False)
+
+    def _instant_queue(self,found,allowed_ids):
+        """fast 通道命中：豁免 stable_hits 当轮强制入队（仅动作前门禁使用）。返回新入队 id（保序去重）。"""
+        now=self.clock();queued=[]
+        with self.lock:
+            stacked={k for k,_ in self.stack}
+            for definition,_match in found:
+                key=definition.id
+                if key in stacked or key not in allowed_ids:continue
+                self.hits[key]=max(self.hits.get(key,0),definition.stable_hits)
+                self.episodes.setdefault(key,self.batch)
+                if key not in self.pending:
+                    self.pending[key]=self.episodes[key];self.pending_detected_at[key]=now;queued.append(key)
+        return queued
+
+    def action_gate(self,executor,*,node_id,action_kind):
+        """tap/input-text/swipe 发出设备调用前的强制门禁（契约 C3）。在工作线程、禁点检查之后调用。"""
+        context=executor.context
+        if context.mode==RunMode.DRY_RUN:
+            return ActionGateResult(allowed=True,reason='dry-run')
+        drained=[]
+        def invoke(definition):
+            drained.append(definition.id)
+            executor.invoke(definition.handler or self.library.resolve(definition.task),definition.workflow,isolated=True)
+        # 1) _guard（抢占/错误态/超时） 2) 处理 monitor 已入队的 pending（不主动扫描）
+        self._drain(context,invoke,False)
+        start=self.clock()
+        frame_source=getattr(context,'frame_source',None)
+        if frame_source is not None:
+            snapshot=frame_source.capture();screen=snapshot.screen;revision=snapshot.revision
+        else:
+            screen=context.screenshot();revision=context.screen_revision
+        found=self.recognizer.detect(screen,self.definitions,tuple(self.enabled()),mode='fast',frame_revision=revision)
+        elapsed=self.clock()-start;elapsed_ms=max(0,int(elapsed*1000))
+        if elapsed>ACTION_GATE_FAST_BUDGET_SECONDS:
+            # 超预算：放弃当轮 instant 检测，只按 pending drain 结果放行（fail-open 于时效，安全由 monitor/节点 checkpoint 兜底）
+            result=ActionGateResult(allowed=True,drained=tuple(dict.fromkeys(drained)),budget_exceeded=True,reason='fast 检测超 30ms 预算，按 drain 结果放行')
+        else:
+            instant=self._instant_queue(found,set(self.enabled())) if found else []
+            if instant:
+                self._drain(context,invoke,False)
+            drained=tuple(dict.fromkeys(drained));instant=tuple(dict.fromkeys(instant))
+            handled=bool(drained or instant)
+            result=ActionGateResult(allowed=not handled,drained=drained,instant_detected=instant,reason='' if not handled else '动作前检测到并处理弹窗，坐标作废重试')
+        if context.event_sink:
+            context.event_sink.publish('popup-action-gated',node_id=node_id,action_kind=action_kind,allowed=result.allowed,
+                drained=list(result.drained),instant_detected=list(result.instant_detected),budget_exceeded=result.budget_exceeded,fast_elapsed_ms=elapsed_ms,
+                stage=context.frame.get('popup_stage','idle'))
+        return result
 
 
 class PopupHandler:

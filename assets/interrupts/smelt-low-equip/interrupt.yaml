@@ -1,0 +1,20 @@
+schema_version: 2
+id: smelt-low-equip
+name: 熔炼低级装备
+anchors:
+- ocr: smelt-low-equip-anchor
+  condition: accepted and matched
+- file: anchors/smelt-low-equ-gate-anchor.png
+  threshold: 0.97
+  region:
+    x: 163
+    y: 551
+    width: 389
+    height: 47
+anchor_mode: all
+workflow: main
+stable_hits: 1
+cooldown_seconds: 1
+timeout_seconds: 60
+max_depth: 8
+priority: 1000

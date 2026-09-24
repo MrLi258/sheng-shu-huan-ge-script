@@ -64,5 +64,16 @@
       "width": 67,
       "height": 88
     }
+  },
+  "anchors/elf-equ-full-notice-gate-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "elf-equ-full-notice-gate-anchor",
+    "threshold": 0.97,
+    "region": {
+      "x": 185,
+      "y": 543,
+      "width": 351,
+      "height": 50
+    }
   }
 }

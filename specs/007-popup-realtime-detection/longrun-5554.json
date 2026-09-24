@@ -1,0 +1,31 @@
+﻿{
+  "serial": "emulator-5554",
+  "duration_seconds": 1800.0,
+  "final_state": "healthy",
+  "frames_received": 106281,
+  "bad_frames": 0,
+  "reconnects": 0,
+  "fallback_captures": 0,
+  "effective_fps": 59.0,
+  "frame_interval": {
+    "samples": 106280,
+    "p50_ms": 16.0,
+    "p95_ms": 31.0,
+    "max_ms": 437.0,
+    "gaps_over_1s": 0,
+    "gap_seconds": 0,
+    "current_age_s": 0.0
+  },
+  "gap_ratio": 0.0,
+  "last_frame_age_ms": 0.0,
+  "event_counts": {
+    "frame-source-event": 1
+  },
+  "recent_events": [
+    [
+      "11:40:39",
+      "frame-source-event",
+      "帧源 stream-connected serial=emulator-5554"
+    ]
+  ]
+}

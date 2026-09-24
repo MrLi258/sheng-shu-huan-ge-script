@@ -56,7 +56,7 @@ class PopupDocumentService(TaskDocumentService):
         if root.exists():raise ConflictError(f'弹窗已存在: {popup_id}')
         if not name.strip():raise ValueError('弹窗名称不能为空')
         root.mkdir(parents=True)
-        manifest={'schema_version':2,'id':popup_id,'name':name.strip(),'anchors':[],'anchor_mode':'all','workflow':None,'stable_hits':2,'cooldown_seconds':1,'timeout_seconds':60,'max_depth':8,'priority':1000}
+        manifest={'schema_version':2,'id':popup_id,'name':name.strip(),'anchors':[],'anchor_mode':'all','workflow':None,'stable_hits':2,'cooldown_seconds':1,'timeout_seconds':60,'max_depth':8,'priority':1000,'stackable':False}
         task={'schema_version':2,'id':popup_id+'-popup','name':name.strip()+'处理流程','screen':{'width':720,'height':1280},'variables':{},'templates':{},'workflows':{'main':{'steps':[]}}}
         try:
             (root/'interrupt.yaml').write_text(yaml.safe_dump(manifest,allow_unicode=True,sort_keys=False),encoding='utf-8')
@@ -74,7 +74,7 @@ class PopupDocumentService(TaskDocumentService):
     def preview_properties(self,popup_id,source,raw,pending_files=frozenset()):
         current=self.properties(popup_id)
         if current['revision']!=source:raise ConflictError('弹窗设置已修改，请重新加载')
-        allowed={'schema_version','id','name','anchors','anchor_mode','workflow','poll_interval_seconds','stable_hits','cooldown_seconds','timeout_seconds','chain_timeout_seconds','max_depth','priority'}
+        allowed={'schema_version','id','name','anchors','anchor_mode','workflow','poll_interval_seconds','stable_hits','cooldown_seconds','timeout_seconds','chain_timeout_seconds','max_depth','priority','stackable'}
         if not isinstance(raw,dict) or set(raw)-allowed or raw.get('id')!=popup_id or raw.get('schema_version')!=2:raise ValueError('弹窗设置字段无效')
         if not isinstance(raw.get('name'),str) or not raw['name'].strip():raise ValueError('弹窗名称不能为空')
         mode=str(raw.get('anchor_mode','all')).lower()
@@ -107,7 +107,8 @@ class PopupDocumentService(TaskDocumentService):
         for key,default,positive in [('poll_interval_seconds',1,True),('cooldown_seconds',1,False),('timeout_seconds',60,True)]:
             value=raw.get(key,default)
             if type(value) not in (int,float) or not math.isfinite(value) or value<0 or positive and value<=0 or key=='poll_interval_seconds' and value>3600:raise ValueError(f'{key} 无效')
-        proposed={**raw,'name':raw['name'].strip(),'anchors':anchors,'anchor_mode':mode,'workflow':workflow}
+        if type(raw.get('stackable',False)) is not bool:raise ValueError('stackable 必须为布尔值')
+        proposed={**raw,'name':raw['name'].strip(),'anchors':anchors,'anchor_mode':mode,'workflow':workflow,'stackable':raw.get('stackable',False)}
         guard=getattr(self,'properties_guard',None)
         if guard:guard(popup_id,current['raw'],proposed)
         reference_guard=getattr(self,'reference_guard',None)

@@ -75,6 +75,30 @@ test('Popup OCR Anchor 可启用并写入默认条件',async()=>{
   const raw={id:'notice',name:'通知',workflow:'main',anchors:[]};
   const api=vi.fn(async(path:string,init?:RequestInit)=>{if(path.endsWith('/assets'))return {items:[],ocr_recipes:[{id:'notice-text'}]};if(init?.method==='POST')return {raw:JSON.parse(String(init.body)).raw,revision:'v1',preview_token:'p'};return {raw,revision:'v1'};});
   render(<PopupSettings api={api as any} id="notice" workflows={['main']} onDirty={()=>{}} onSaved={()=>{}} saveRef={{current:undefined}}/>);
-  const checkbox=await screen.findByRole('checkbox'); fireEvent.click(checkbox);
+  // 面板新增"同类堆叠"勾选框后存在多个 checkbox；按名称定位 OCR 锚点（notice-text）的勾选框
+  const checkbox=await screen.findByRole('checkbox',{name:/notice-text/}); fireEvent.click(checkbox);
   expect(api).toHaveBeenCalled();
+});
+
+test('创建弹窗时 ID 首尾空格被裁剪后提交',async()=>{
+  const api=vi.fn().mockResolvedValue({}),created=vi.fn();
+  HTMLDialogElement.prototype.showModal=vi.fn();
+  render(<CreateDocument api={api as any} onClose={()=>{}} onCreated={created}/>);
+  fireEvent.change(screen.getByLabelText('文档类型'),{target:{value:'popup'}});
+  fireEvent.change(screen.getByLabelText('ID（创建后不可修改）'),{target:{value:' popup-demo '}});
+  fireEvent.change(screen.getByLabelText('中文名称'),{target:{value:'弹窗'}});
+  fireEvent.click(screen.getByText('创建',{selector:'button'}));
+  await waitFor(()=>expect(created).toHaveBeenCalledWith('popup','popup-demo'));
+  expect(api).toHaveBeenCalledWith('/popups/popup-demo/document',expect.anything());
+});
+
+test('ID 含非法字符时给出具体提示且不发请求',async()=>{
+  const api=vi.fn().mockResolvedValue({});
+  HTMLDialogElement.prototype.showModal=vi.fn();
+  render(<CreateDocument api={api as any} onClose={()=>{}} onCreated={()=>{}}/>);
+  fireEvent.change(screen.getByLabelText('ID（创建后不可修改）'),{target:{value:'Popup Demo'}});
+  fireEvent.change(screen.getByLabelText('中文名称'),{target:{value:'非法'}});
+  fireEvent.click(screen.getByText('创建',{selector:'button'}));
+  expect(await screen.findByText(/半角连字符/)).toBeInTheDocument();
+  expect(api).not.toHaveBeenCalled();
 });

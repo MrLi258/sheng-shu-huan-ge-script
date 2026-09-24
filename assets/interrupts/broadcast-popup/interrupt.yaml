@@ -11,7 +11,8 @@ anchors:
     height: 17
 anchor_mode: all
 workflow: main
-stable_hits: 2
+# spec 007 T021：0.97 高阈值 + 16x17 关闭按钮极小稳定锚点，单次命中即可信（延迟减半）
+stable_hits: 1
 cooldown_seconds: 0
 timeout_seconds: 60
 chain_timeout_seconds: 180

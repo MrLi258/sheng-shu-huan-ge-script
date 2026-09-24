@@ -4,6 +4,13 @@ name: 精灵装备满了提示
 anchors:
 - ocr: elf-equip-full-notice
   condition: accepted and matched
+- file: anchors/elf-equ-full-notice-gate-anchor.png
+  threshold: 0.97
+  region:
+    x: 185
+    y: 543
+    width: 351
+    height: 50
 anchor_mode: all
 workflow: go-elf-equ-page-and-deal
 stable_hits: 2

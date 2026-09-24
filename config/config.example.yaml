@@ -3,6 +3,10 @@ device:
   adb_path: "adb"
   width: 720
   height: 1280
+  # 帧源（spec 007）：on-demand=ADB screencap 按需截图（默认，稳定兜底）；
+  # stream=minicap 常驻帧流（近实时、取帧不占控制通道，断流自动退回 screencap）。
+  frame_source: "on-demand"
+  # stream_assets: "assets/runtime/minicap"
 game:
   package_name: "CHANGE_ME"
   activity: null

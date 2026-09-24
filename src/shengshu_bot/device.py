@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import threading
 import shlex
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,6 +14,37 @@ import numpy as np
 
 class DeviceError(RuntimeError):
     pass
+
+
+# 截图（幂等只读）在瞬时 ADB 超时/坏帧时的有限重试；写操作（tap/swipe 等）不重试
+SCREENSHOT_MAX_ATTEMPTS = 3
+SCREENSHOT_RETRY_BACKOFF_SECONDS = 0.5
+
+
+def _human_output(detail, *, limit: int = 500) -> str:
+    """把 ADB 异常携带的 stdout/stderr 安全转成可写入日志的短文本。
+
+    二进制（如 screencap 的 PNG 字节）绝不解码拼入异常消息，只报告字节数，
+    避免日志被数万替换字符/乱码污染。
+    """
+    if not detail:
+        return ""
+    if isinstance(detail, bytes):
+        try:
+            text = detail.decode("utf-8")
+        except UnicodeDecodeError:
+            return f"<{len(detail)} bytes 非文本输出已省略>"
+    else:
+        text = str(detail)
+    text = text.strip()
+    if not text:
+        return ""
+    printable = sum(1 for ch in text if ch.isprintable() or ch in "\r\n\t")
+    if printable / len(text) < 0.9:
+        kind = len(detail) if isinstance(detail, bytes) else len(text)
+        unit = "bytes" if isinstance(detail, bytes) else "字符"
+        return f"<非文本输出已省略，{kind} {unit}>"
+    return text[-limit:]
 
 
 def validate_swipe_release(raw):
@@ -47,8 +79,14 @@ class AndroidDevice(ABC):
 
 
 class AdbDevice(AndroidDevice):
-    def __init__(self, serial: str, adb_path: str = "adb", timeout: float = 15):
+    def __init__(self, serial: str, adb_path: str = "adb", timeout: float = 15,
+                 screenshot_max_attempts: int = SCREENSHOT_MAX_ATTEMPTS,
+                 retry_backoff: float = SCREENSHOT_RETRY_BACKOFF_SECONDS,
+                 sleep=None):
         self.serial, self.adb_path, self.timeout = serial, adb_path, timeout
+        self.screenshot_max_attempts = max(1, screenshot_max_attempts)
+        self.retry_backoff = retry_backoff
+        self._sleep = sleep or time.sleep
 
     def command(self, *args: str, binary: bool = False) -> subprocess.CompletedProcess:
         command = [self.adb_path, "-s", self.serial, *args]
@@ -56,9 +94,15 @@ class AdbDevice(AndroidDevice):
             return subprocess.run(command, check=True, capture_output=True, timeout=self.timeout,
                                   text=not binary)
         except (OSError, subprocess.SubprocessError) as exc:
-            detail=getattr(exc,'stderr',None) or getattr(exc,'stdout',None) or ''
-            if isinstance(detail,bytes):detail=detail.decode('utf-8',errors='replace')
-            raise DeviceError(f"ADB command failed for {self.serial}: {' '.join(command)}: {exc}; {str(detail)[-2048:]}") from exc
+            # binary（截图）通道的 stdout 是图像字节，绝不拼进消息；只取可能含 adb 文本错误的 stderr
+            detail = getattr(exc, "stderr", None)
+            if not binary and not detail:
+                detail = getattr(exc, "stdout", None)
+            safe = _human_output(detail)
+            message = f"ADB command failed for {self.serial}: {' '.join(command)}: {exc}"
+            if safe:
+                message += f": {safe}"
+            raise DeviceError(message) from exc
 
     def is_online(self) -> bool:
         try:
@@ -67,11 +111,25 @@ class AdbDevice(AndroidDevice):
             return False
 
     def screenshot(self) -> np.ndarray:
-        raw = self.command("exec-out", "screencap", "-p", binary=True).stdout
-        image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-        if image is None:
-            raise DeviceError("ADB returned an invalid screenshot")
-        return image
+        # 截图是幂等只读操作：瞬时 ADB 超时/坏帧做有限次线性退避重试，避免一次卡顿即停机
+        last_error: Exception | None = None
+        for attempt in range(1, self.screenshot_max_attempts + 1):
+            try:
+                raw = self.command("exec-out", "screencap", "-p", binary=True).stdout
+                if not raw:
+                    last_error = DeviceError("ADB 截图返回空数据")
+                else:
+                    image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+                    if image is not None:
+                        return image
+                    last_error = DeviceError("ADB 返回了无法解码的截图")
+            except DeviceError as exc:
+                last_error = exc
+            except cv2.error as exc:
+                last_error = DeviceError(f"ADB 截图解码失败: {exc}")
+            if attempt < self.screenshot_max_attempts:
+                self._sleep(self.retry_backoff * attempt)
+        raise DeviceError(f"截图连续 {self.screenshot_max_attempts} 次失败: {last_error}") from last_error
 
     def tap(self, x: int, y: int) -> None:
         self.command("shell", "input", "tap", str(x), str(y))
