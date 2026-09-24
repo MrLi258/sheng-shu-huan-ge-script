@@ -69,6 +69,8 @@ class DaemonManager:
                 width=self.config.width,height=self.config.height,
                 assets_dir=self.config.stream_assets_path,
                 event_sink=getattr(context,'event_sink',None))
+        from ..cli import bind_device_events
+        bind_device_events(context.device, getattr(context, 'event_sink', None))
         recognizer=PopupRecognizer(context.vision); recognizer.ocr_service=context.ocr_service
         def active_entry(task_id,scheduled=False):
             schedule=self._scheduler._running_schedule if self._scheduler else None

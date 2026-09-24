@@ -394,6 +394,9 @@ class RunManager:
                         width=self.config.width,height=self.config.height,
                         assets_dir=self.config.stream_assets_path,
                         event_sink=redacting_sink)
+                # 触控后端事件接到工作台主 sink（设备级、跨账号稳定，不随账号 sink 切换）
+                from ..cli import bind_device_events
+                bind_device_events(getattr(context, 'device', None), self.sink)
                 for index,(target,state) in enumerate(zip(accounts,session.account_runs)):
                     session.current_account_id=str(target["account_id"]);state["status"]="running";state["position"]=index+1
                     debug_sink=RuntimeEventSink();debug_sink.publish("run-started",run_id=session.id,task_id=session.task_id,account_id=session.current_account_id,mode=mode);session.account_debug_sinks[session.current_account_id]=debug_sink

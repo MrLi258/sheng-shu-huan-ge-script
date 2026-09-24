@@ -100,6 +100,26 @@ def _close_touch(device: AndroidDevice) -> None:
         pass
 
 
+def bind_device_events(device: AndroidDevice, event_sink) -> None:
+    """事件通道就绪后，把常驻触控后端的状态/回退/不确定事件接入（可观测，spec008）。
+
+    触控后端在设备构建阶段就已创建（彼时事件通道尚不存在），故需在 context 的
+    event_sink 就绪后调用本函数补绑；未启用常驻触控或无 sink 时为空操作。
+    """
+    fast = _fast(device)
+    backend = getattr(fast, "backend", None) if fast else None
+    if backend is None or event_sink is None or not hasattr(backend, "_on_event"):
+        return
+
+    def _on_touch(event: str, payload: dict) -> None:
+        detail = ", ".join(f"{k}={v}" for k, v in (payload or {}).items())
+        event_sink.publish(
+            "touch-event", stage="touch",
+            message=f"触控 {event} {detail}".strip()[:200])
+
+    backend._on_event = _on_touch
+
+
 def _confirm(prompt: str) -> bool:
     return input(prompt).strip().lower() in {"y", "yes"}
 
