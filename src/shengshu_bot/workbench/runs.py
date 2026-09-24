@@ -29,7 +29,7 @@ def _with_popup_handler(context,library,definitions,enabled,run,inputs=None,acti
     previous_gate=getattr(context,'interrupt_action_gate',None);context.interrupt_action_gate=nested.action_gate
     previous_drain=getattr(context,'interrupt_drain',None);previous_arbiter=getattr(context,'interrupt_arbiter',None)
     context.interrupt_drain=lambda:nested.drain(context);context.interrupt_arbiter=arbiter
-    monitor=PopupMonitor(context.device,recognizer,selected,allowed,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids)
+    monitor=PopupMonitor(context.device,recognizer,selected,allowed,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids,event_sink=getattr(context,'event_sink',None))
     try:
         monitor.start()
         nested.drain(context)
@@ -298,7 +298,7 @@ class RunManager:
                         adb_path=self.config.adb_path,serial=self.config.serial,
                         width=self.config.width,height=self.config.height,
                         assets_dir=self.config.stream_assets_path,
-                        event_sink=context.event_sink)
+                        event_sink=getattr(context,'event_sink',None))
                 if selected:
                     from ..orchestration.popup_monitor import PopupMonitor
                     from ..orchestration.arbiter import RuntimeArbiter
@@ -312,7 +312,7 @@ class RunManager:
                     context.interrupt_checkpoint=nested.checkpoint
                     context.interrupt_action_gate=nested.action_gate
                     context.interrupt_arbiter=arbiter;context.interrupt_drain=lambda:nested.drain(context)
-                    monitor=PopupMonitor(context.device,recognizer,selected,lambda:enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids);monitor.start()
+                    monitor=PopupMonitor(context.device,recognizer,selected,lambda:enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids,event_sink=getattr(context,'event_sink',None));monitor.start()
                     context.frame['popup_stage']='before-task';nested.drain(context)
                 from ..orchestration import TaskRunner
                 if scene:

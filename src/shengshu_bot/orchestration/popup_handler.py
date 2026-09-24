@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 import time
 from threading import RLock
 
-from ..runtime import TaskContext, TaskResult, TaskStatus
+from ..runtime import TaskStatus
 from .arbiter import InterruptSource, InterruptRequest
 from datetime import datetime
-from ..workflow import TaskDefinitionLoader, WorkflowExecutor
-from .interrupts import PopupDefinition
-from .interrupts import PopupRecognizer
+from ..workflow import WorkflowExecutor
 from ..workflow.executor import WorkflowError
 from ..runtime import RunMode
 
@@ -340,24 +337,3 @@ class NestedPopupHandler:
                 drained=list(result.drained),instant_detected=list(result.instant_detected),budget_exceeded=result.budget_exceeded,fast_elapsed_ms=elapsed_ms,
                 stage=context.frame.get('popup_stage','idle'))
         return result
-
-
-class PopupHandler:
-    def __init__(self, definitions: dict[str, PopupDefinition], tasks_root: Path):
-        self.definitions = definitions
-        self.tasks_root = tasks_root
-        self.loader = TaskDefinitionLoader()
-        self._handling: set[str] = set()
-
-    def handle(self, popup_id: str, context: TaskContext) -> TaskResult:
-        definition = self.definitions.get(popup_id)
-        if definition is None:
-            return TaskResult(TaskStatus.FAILED, f"未知弹窗: {popup_id}")
-        if popup_id in self._handling:
-            return TaskResult(TaskStatus.FAILED, f"拒绝递归处理弹窗: {popup_id}")
-        self._handling.add(popup_id)
-        try:
-            task = definition.handler or self.loader.load(self.tasks_root / definition.task)
-            return WorkflowExecutor().run(task, context, definition.workflow)
-        finally:
-            self._handling.discard(popup_id)
