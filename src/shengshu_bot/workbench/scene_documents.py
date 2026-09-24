@@ -29,6 +29,17 @@ class SceneDocumentService(TaskDocumentService):
         return root
 
     def list_scenes(self):
+        sig=self._library_sig()
+        with self._write_lock:
+            hit=self._list_cache.get("scenes")
+            if hit is not None and hit[0]==sig:
+                return hit[1]
+        result=self._list_scenes_uncached()
+        with self._write_lock:
+            self._list_cache["scenes"]=(sig,result)
+        return result
+
+    def _list_scenes_uncached(self):
         result=[]
         for path in sorted(scene_manifest_paths(self.tasks_root)):
             canonical='scene.'+'.'.join(path.parent.relative_to(self.tasks_root).parts)
@@ -82,6 +93,7 @@ class SceneDocumentService(TaskDocumentService):
             except Exception:
                 if created:(root/'scene.yaml').unlink(missing_ok=True)
                 raise
+            self._sig_cache.invalidate()
             return self.load(scene_id)
 
     def properties(self,scene_id):
@@ -146,6 +158,7 @@ class SceneDocumentService(TaskDocumentService):
                 if revision(path.read_text(encoding='utf-8'))!=source:raise ConflictError('Scene 属性已修改')
                 os.replace(temporary,path)
             finally:temporary.unlink(missing_ok=True)
+            self._sig_cache.invalidate()
             return self.properties(scene_id)
 
     def _validate(self,root,yaml_text):

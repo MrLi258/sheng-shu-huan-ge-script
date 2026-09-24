@@ -51,9 +51,11 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     from .scene_documents import SceneDocumentService
     scene_service=SceneDocumentService(config.scenes_path,config.tasks_path,config)
     scene_service._write_lock=service._write_lock
+    scene_service._sig_cache=service._sig_cache
     from .popup_documents import PopupDocumentService
     popup_service=PopupDocumentService(config.interrupts_path,config.tasks_path,config)
     popup_service._write_lock=service._write_lock
+    popup_service._sig_cache=service._sig_cache
     from .automation_documents import AutomationDocumentService
     automation_service=AutomationDocumentService(config)
     automation_service.lock=service._write_lock
@@ -626,8 +628,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         for kind,documents,entries in (('scene',scene_service,scene_service.list_scenes()),('popup',popup_service,popup_service.list_popups())):
             for entry in entries:
                 try:
-                    task=TaskDefinitionLoader().load_raw(documents.load(entry['id']).raw,documents._root(entry['id']),allow_static=False)
-                    output.extend({'document_kind':kind,'task':entry['id'],'task_name':entry.get('name') or entry['id'],'workflow':name,'interface':workflow.interface} for name,workflow in task.workflows.items())
+                    definition=documents._cached_definition(documents._root(entry['id'])/documents.filename)
+                    output.extend({'document_kind':kind,'task':entry['id'],'task_name':entry.get('name') or entry['id'],'workflow':name,'interface':workflow.interface} for name,workflow in definition.workflows.items())
                 except (ValueError,OSError) as exc:output.append({'document_kind':kind,'task':entry['id'],'error':str(exc)})
         return output
 
@@ -667,6 +669,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             if not current['can_commit'] or [(x.get('kind'),x.get('id'),x.get('trash_id'),x.get('fingerprint')) for x in current['items']]!=[(x.get('kind'),x.get('id'),x.get('trash_id'),x.get('fingerprint')) for x in item[2]['items']]:
                 raise ConflictError('文档、回收站或引用在预览后已变化，请重新预览')
             result=document_trash.commit(current)
+            service._sig_cache.invalidate()
             if daemon and result['operation'] in {'delete','restore'}:daemon.refresh_interrupts()
             return result
 
@@ -1084,6 +1087,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 asset_service.guard_document(kind,owner,documents.load(owner).raw,proposed)
                 asset_service.validate(proposed,root,updates)
             asset_service.write(kind,owner,updates)
+            service._sig_cache.invalidate()
             return {'file':file,'document':{**_document(documents.load(owner)),'kind':kind}}
     @app.post("/api/v1/recognize")
     async def recognize(request:Request):
@@ -1418,8 +1422,15 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
 
     @app.get('/api/v1/interrupts')
     def interrupt_documents():
-        from ..orchestration.interrupts import load_interrupts
-        return [{'id':key,**interrupt_service(key).load()} for key in load_interrupts(config.interrupts_path)]
+        sig=service._library_sig()
+        hit=service._list_cache.get("interrupt-keys")
+        if hit is not None and hit[0]==sig:
+            keys=hit[1]
+        else:
+            from ..orchestration.interrupts import load_interrupts
+            keys=list(load_interrupts(config.interrupts_path))
+            service._list_cache["interrupt-keys"]=(sig,keys)
+        return [{'id':key,**interrupt_service(key).load()} for key in keys]
 
     @app.get('/api/v1/interrupts/{popup_id}')
     def interrupt_document(popup_id:str):return interrupt_service(popup_id).load()
@@ -1457,7 +1468,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         body=await request.json();item=app.state.task_previews.pop(str(body.get('preview_token','')),None)
         expected=('interrupt:'+popup_id,str(body.get('source_revision','')),str(body.get('yaml_text','')))
         if body.get('confirmed') is not True or item is None or time.monotonic()-item[0]>600 or item[1:]!=expected:raise HTTPException(409,'弹窗定义预览已失效')
-        return interrupt_service(popup_id).commit(expected[1],expected[2])
+        committed=interrupt_service(popup_id).commit(expected[1],expected[2])
+        service._sig_cache.invalidate()
+        return committed
 
     @app.post('/api/v1/automation/preview')
     async def preview_automation(request:Request):
