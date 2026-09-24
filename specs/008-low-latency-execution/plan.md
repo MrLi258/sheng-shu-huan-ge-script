@@ -1,112 +1,89 @@
-# Implementation Plan: 低延迟执行（Low-Latency Execution）
+# 实施计划：低延迟执行（spec 008）
 
-**Branch**: `008-low-latency-execution` | **Date**: 2026-09-24 | **Spec**: [spec.md](spec.md)
+**Feature**: `specs/008-low-latency-execution/`
+**Spec**: `spec.md`
 
-**Input**: Feature specification from `/specs/008-low-latency-execution/spec.md`
+## 技术上下文
 
-## Summary
+**语言/框架**：Python 3.12（uv），React 19 + Vite + TypeScript（前端）。
+**主要依赖**：opencv-python、numpy、fastapi、uvicorn、pytest；RapidOCR（可选）。
+**存储**：本地 YAML/JSON 配置与素材，无数据库。
+**测试**：pytest（后端）、vitest（前端）、playwright（e2e）。
 
-在 spec 007 常驻帧流（取帧 659ms → 1.6ms）已合入的基础上，本特性消除单个动作周期中剩余的两类延迟：
+**关键技术决策**：
 
-1. **常驻动作注入（US1，P1）**：新增一条与帧流对称的常驻触控通道（minitouch），点击/滑动经本地 socket 直接写入设备输入节点（目标 <10ms），替代每次新起 `adb shell input`（~90ms 地板、真机常 100–300ms）。通过一个设备装饰器接入，**任何不可用/未就绪/注入不确定场景都自动回退到原有 adb input**，业务逻辑与安全门禁零改动。
-2. **条件等待更快响应（US2，P2）**：wait-until 默认轮询间隔 0.5s → 0.2s，条件成立的平均尾延迟减半；前提（廉价取帧）已由帧流满足。
-
-“缩小搜索区域 / 位置缓存”经核实为伪命题（素材已普遍声明贴合目标的小 region、识别本就 1–2ms），不纳入本期。
-
-## Technical Context
-
-**Language/Version**: Python 3.12（`>=3.12,<3.13`）
-
-**Primary Dependencies**: 标准库 `subprocess`/`socket`/`threading`；OpenCV（既有）；无新增第三方 Python 依赖。设备侧新增一个预编译触控注入二进制（minitouch，x86_64）。
-
-**Storage**: 无数据库；触控二进制随包入库于 `assets/runtime/minitouch/`，运行时 push 到设备 `/data/local/tmp/`。
-
-**Testing**: `uv run pytest`（合成图 + FakeDevice + 脚本化 socket/进程）；真机只读/单点验证 + 30 分钟长稳。
-
-**Target Platform**: Windows + 雷电模拟器（720×1280，Android 9 / SDK28 / x86_64）。
-
-**Project Type**: 本地自动化框架（library + CLI + 本地 FastAPI 工作台）。
-
-**Performance Goals**: 单次 tap/swipe 注入延迟进入 <10ms 量级（现状 ~90ms 起）；wait-until 平均尾延迟降低约一半；动作周期固定开销显著下降。
-
-**Constraints**: 稳定性不下降为硬约束——任务/弹窗成功率不得低于优化前；禁点区与三级授权不被绕过；注入结果不确定时禁止自动重试（防重复点击），按 fail-closed 处理。
-
-**Scale/Scope**: 新增 1 个触控模块（约 1 个源文件 + 1 个设备装饰器）、1 处节点默认值调整、配置项与装配点若干；覆盖现有全部任务与弹窗（业务无感）。
+1. **常驻触控通道**：采用 MaaTouch（minitouch 输入协议的安卓原生兼容实现）。它以 dex/APK 形式经 `app_process` 在设备端常驻运行，主机通过该持久进程的 **stdin 下发指令 / stdout 读取握手**；无需 `adb forward`、不占本地端口。
+2. **设备装饰器**：新增 `FastTouchDevice`（装饰 `AdbDevice`），tap/swipe 优先走触控后端，写入前不可用回退 adb，写入中途结果不确定则上抛。
+3. **更快条件响应**：wait-until 默认轮询间隔 0.5s → 0.2s；执行器每次轮询取"下一帧"评估，帧源差异由 capture 语义自然处理。
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+| 原则 | 评估 | 处理 |
+|------|------|------|
+| 真实优先 | 触控后端为独立可降级通道，默认 `adb`；启用 `maatouch` 后任何部署/握手/断线失败都自动回退 adb input，不改变任务结果 | 启动失败降级、运行中断线回退，真机验证 handshake/actions/fallback/uncertain |
+| 视觉可复核 | 触控后端健康/统计与事件经现有事件通道暴露；动作仍在 action_gate 之后执行 | 复用 event_sink，前端可观察健康状态 |
+| 显式授权 | 触控仅改变"如何注入"，不改变执行授权三级与禁点区；dry-run 不下发 | 注入路径在现有授权与门禁之后 |
+| 分层解耦 | touch.py 独立模块，FastTouchDevice 为设备层装饰器，对工作流/调度透明 | 不侵入 executor 动作语义，仅替换注入通道 |
+| 渐进可验证 | touch_source 默认 adb（现状不变），显式切换才启用；US2 仅改默认轮询 | 配置开关 + 分阶段验证脚本 |
 
-依据 `.specify/memory/constitution.md`（v1.1.0 五原则）：
+## 项目结构
 
-- **原则 I 视觉确认后行动 —— 通过**：本特性只替换“动作如何下发”和“条件多久复查一次”，不替换、不跳过动作前门禁（action_gate）与动作后状态验证；wait-until 仍以视觉条件判定。注入变快后，动作后视觉验证是防止重复/越界的硬保证。
-- **原则 II 安全边界不可绕过 —— 通过**：FastTouchDevice 位于设备层，禁点区检查、三级执行授权发生在更上层（executor/library），触控装饰器无法绕过；不引入进程注入/内存读取/协议伪造等能力（minitouch 走 Android 标准 `/dev/input` 触控接口，与系统触摸事件等价）。
-- **原则 III 设备与业务逻辑解耦 —— 通过**：新触控能力实现为 `AndroidDevice` 的装饰器 + 独立 `TouchBackend`，业务、工作流、视觉识别均不直接调用子进程；新增后端是“新增设备适配层”，符合原则。
-- **原则 IV 分层测试是合并门槛 —— 通过（计划）**：坐标缩放、指令封装、回退切换、不确定注入不重试、轮询间隔等全部用 FakeDevice/脚本化后端做单测；真机按 quickstart 验证并补 30 分钟长稳；修复类改动附带回归测试。
-- **原则 V 失败必须可诊断 —— 通过**：通道状态、重连、回退、注入不确定均发可观测事件并写明原因；失败保存现场截图；不吞异常继续执行有副作用的操作。
-
-**结论**：无原则违背，无需 Complexity Tracking 豁免。Phase 1 设计后复核一次（见文末）。
-
-## Project Structure
-
-### Documentation (this feature)
-
-```text
-specs/008-low-latency-execution/
-├── spec.md              # 功能规格
-├── plan.md              # 本文件
-├── research.md          # Phase 0：触控注入选型 / 轮询调研
-├── data-model.md        # Phase 1：实体、状态、装配
-├── quickstart.md        # Phase 1：端到端验证指南
-├── contracts/
-│   └── touch-channel.md # 触控后端与装饰器接口契约
-├── checklists/
-│   └── requirements.md  # 规格质量清单
-└── tasks.md             # Phase 2：可勾选任务清单
 ```
-
-### Source Code (repository root)
-
-```text
 src/shengshu_bot/
-├── device.py                 # 既有：AndroidDevice / AdbDevice / SynchronizedDevice / FakeDevice
-│                             #   新增：FastTouchDevice 装饰器（tap/swipe 走触控后端，失败回退内部设备）
-├── touch.py                  # 新增：TouchBackend 协议 + MinitouchBackend（部署/连接/保活/重连/指令封装）
-├── frame.py                  # 既有：帧源（复用其部署与重连模式，不改语义）
-├── config.py                 # 新增：device.touch_source 配置（默认 adb 兜底）
-├── cli.py                    # 装配点：_device() 与生命周期
-├── workflow/
-│   ├── descriptors.py        # wait-until 默认 poll_interval_seconds 0.5 → 0.2
-│   └── executor.py           # wait-until 轮询（复用视觉缓存、不打爆 on-demand 截图）
-└── workbench/
-    ├── daemon.py  runs.py  server.py   # 工作台装配点（同 cli 的设备装饰器）
-
-assets/runtime/
-├── minicap/                  # 既有帧流二进制
-└── minitouch/                # 新增：minitouch（x86_64）随包入库
-
-tests/
-├── test_touch_backend.py     # 新增：指令封装/坐标缩放/部署（脚本化 adb）
-├── test_fast_touch_device.py # 新增：回退切换/不确定不重试/其他方法委托
-└── （既有 wait-until / executor 测试补充轮询用例）
+├── touch.py                  # MaaTouchBackend：Popen 持久 app_process、stdin 下发、stdout 握手、看门狗重连；纯函数（握手解析/坐标映射/指令构建）
+├── device.py                 # FastTouchDevice 装饰器（三分支：后端注入/写入前回退/不确定上抛）
+├── config.py                 # DeviceConfig: touch_source（默认 adb）、touch_assets
+├── cli.py                    # 装配 FastTouchDevice + 触控后端生命周期（start/容错降级/close）
+└── workflow/descriptors.py   # wait-until poll_interval_seconds 默认 0.2
+assets/runtime/maatouch/
+└── maatouch                  # MaaTouch APK（dex，跨 ABI，随包入库；无 ABI 子目录）
+scripts/verify_touch.py       # 分阶段验证：handshake/actions/fallback/uncertain
 ```
 
-**Structure Decision**: 采用与 StreamFrameSource 完全对称的“常驻后端 + 设备装饰器”结构。触控后端独立于帧源（二者生命周期、连接、回退互不影响）；FastTouchDevice 装饰器是业务与新通道之间的唯一接缝，保证 on-demand/未启用时行为与现状一致。
+## 决策
 
-## Complexity Tracking
+### 1. 触控实现：MaaTouch + app_process stdin（而非原生 minitouch + socket forward）
 
-> 无宪章违背，无需豁免。
+**Decision**：使用 MaaTouch，release 产物为单个跨 ABI 的 dex/APK，经
+`CLASSPATH=/data/local/tmp/maatouch app_process / com.shxyke.MaaTouch.App` 启动；
+主机用持久子进程 stdin 写指令、stdout 读握手。
 
-（本特性未引入额外项目/层；FastTouchDevice 是单一装饰器，直接由 AdbDevice 加触控后端即可满足，不需要更复杂的触控抽象层级。）
+**Rationale**：
+- openstf/minitouch 仓库仅含 jni 源码、**无预编译 release**（GitHub Releases 为空，libs/ 不存在），自行 NDK 编译成本高且不可复现。
+- MaaTouch 是 MaaAssistantArknights 维护的活跃兼容实现，release v1.1.0 提供跨 ABI 的 dex（不依赖 CPU 架构），协议与 minitouch 兼容并扩展按键/文本。
+- app_process 程序天然以 stdin/stdout 通信，无需 localabstract socket 与 `adb forward`，不占本地端口、无端口冲突；主机侧一次 tap 仅写入管道，实测 **0.03ms**（对比 adb input ~90ms 地板）。
+- stdin 缓冲/断管风险由实现严格管理：写入前检测进程存活（不可用→可回退），write/flush 中途失败→结果不确定、禁止重试；看门狗线程检测进程退出并自动重连。
 
----
+**Alternatives considered**：
+- 自行 NDK 编译 openstf/minitouch：构建链重、跨 ABI 维护成本高。
+- 设备端再套 localabstract socket + adb forward：MaaTouch 未内置 socket server，额外封装复杂、引入端口占用。
+- 持久 adb shell stdin（早期 research 曾列为不采用）：经评估，配合独立读线程、进程存活检测与看门狗，可靠性与 socket 方案等价，且更简单——故采纳。
 
-## Post-Design Constitution Re-check
+### 2. FastTouchDevice 失败三分支真值表
 
-Phase 1（data-model / contracts / quickstart）完成后复核：
+| 后端结果 | 装饰器行为 | 最终注入次数 |
+|---------|-----------|-------------|
+| 写入成功 | 不调用 inner | 1（后端） |
+| 写入前不可用（TouchUnavailable） | 回退 inner.tap | 1（adb） |
+| 写入中途失败（TouchInjectionError） | 直接上抛，不回退不重试 | 0 或 1（未知），靠上层处置 |
 
-- 触控后端仅暴露等价于 `tap/swipe` 的标准触摸能力，未暴露任何绕过安全边界的接口 —— 符合原则 II/III。
-- “注入结果不确定 → 不重试、fail-closed；仅在确认未送达时回退 adb”的契约已写入 `contracts/touch-channel.md` —— 符合原则 I/V。
-- 全部新增行为均有可脚本化测试与真机验证路径 —— 符合原则 IV。
+### 3. wait-until 默认 0.2s 的安全性
 
-无新增风险点，准许进入 tasks / implement。
+- stream 帧源：capture() 等待下一帧（毫秒级），轮询节奏 ≈ max(帧间隔, 0.2)，目标出现最多约 0.2s 后响应。
+- on-demand 帧源：capture() 为 screencap（~660ms），循环被截图耗时自然拉长，不会产生高频截图轰炸；节奏不劣于现状。
+- 已在 yaml 显式指定 poll_interval_seconds 的节点不受默认值影响（渐进、不破坏现有配方）。
+
+## 验证与风险
+
+**验证步骤**：
+1. `scripts/verify_touch.py handshake`：部署+握手，输出 max_contacts/max_x/max_y/max_pressure。
+2. `scripts/verify_touch.py actions --yes`：安全点测 tap/swipe 主机侧延迟，截图复核无副作用。
+3. `scripts/verify_touch.py fallback / uncertain`：验证回退恰好一次、不确定不重复。
+4. 全量 `pytest` 全绿；启用 `touch_source: maatouch` 后挂机 30 分钟，核对无重复点击/漏点。
+
+**风险与缓解**：
+- app_process 在部分设备被限制 → 握手失败即降级 adb，不阻断。
+- 触控进程被杀 → 看门狗重连，期间动作回退 adb。
+- 高频轮询增加 CPU → 0.2s 间隔 + 小 region 匹配（1–2ms），开销可忽略。
+
+**回滚策略**：配置 `touch_source: adb` 即完全回到现状；代码路径独立、无数据迁移。
