@@ -17,7 +17,7 @@ from shengshu_bot.device import FakeDevice
 from shengshu_bot.frame import OnDemandFrameSource
 from shengshu_bot.geometry import NormalizedRegion
 from shengshu_bot.orchestration.interrupts import PopupDefinition, PopupRecognizer
-from shengshu_bot.orchestration.popup_handler import ACTION_GATE_FAST_BUDGET_SECONDS, NestedPopupHandler
+from shengshu_bot.orchestration.popup_handler import ACTION_GATE_FAST_BUDGET_SECONDS, ACTION_GATE_FRAME_MAX_AGE, NestedPopupHandler
 from shengshu_bot.runtime import RunMode, TaskContext, TaskStatus
 from shengshu_bot.vision import TemplateSpec, VisionEngine
 from shengshu_bot.workflow import WorkflowExecutor
@@ -384,3 +384,69 @@ def test_forbidden_region_takes_precedence_over_gate(tmp_path):
     assert result.status == TaskStatus.FAILED and "禁区" in result.message
     assert device.actions == []
     assert sink.gated == []
+
+# ---------- F2：action_gate 复用节点定位的最近帧，不重复截图 ----------
+
+class _ScriptedClock:
+    def __init__(self):
+        self.value = 0.0
+
+    def __call__(self):
+        return self.value
+
+    def advance(self, seconds):
+        self.value += seconds
+
+
+def _gate_executor(library, context):
+    executor = WorkflowExecutor()
+    executor._task = library.resolve("main")
+    executor._context = context
+    return executor
+
+
+def test_gate_reuses_frame_newer_than_point(tmp_path):
+    # stream 场景：_point 之后帧源已持续推来更新帧 -> gate 复用更新帧、不再 capture
+    library, definitions, handler, recognizer, device, make_context = build_world(tmp_path)
+    context = make_context()
+    clock = _ScriptedClock()
+    frame_source = OnDemandFrameSource(device, clock=clock)
+    context.frame_source = frame_source
+    context.screenshot()    # _point 定位帧（point_revision=rev1）
+    clock.advance(0.03)
+    frame_source.capture()  # 模拟 minicap 在 point 之后又推来更新帧（rev2）
+    before = frame_source.stats().captures
+    result = handler.action_gate(_gate_executor(library, context), node_id="c0", action_kind="tap")
+    stats = frame_source.stats()
+    assert result.allowed
+    assert stats.captures == before   # 复用了比 point 新的帧，未再 capture
+    assert stats.reuses >= 1
+
+
+def test_gate_recaptures_when_no_frame_newer_than_point(tmp_path):
+    # on-demand 场景：point 之后没有更新帧，gate 必须强制 capture，不漏掉间隙弹窗
+    library, definitions, handler, recognizer, device, make_context = build_world(tmp_path)
+    context = make_context()
+    clock = _ScriptedClock()
+    frame_source = OnDemandFrameSource(device, clock=clock)
+    context.frame_source = frame_source
+    context.screenshot()    # point 帧（rev1，screen_revision=rev1）
+    before = frame_source.stats().captures
+    handler.action_gate(_gate_executor(library, context), node_id="c0", action_kind="tap")
+    stats = frame_source.stats()
+    assert stats.captures == before + 1   # 无更新帧 -> 强制 capture
+
+
+def test_gate_recaptures_when_cached_frame_is_stale(tmp_path):
+    # 帧龄超过复用窗口：latest 内部即重新 capture
+    library, definitions, handler, recognizer, device, make_context = build_world(tmp_path)
+    context = make_context()
+    clock = _ScriptedClock()
+    frame_source = OnDemandFrameSource(device, clock=clock)
+    context.frame_source = frame_source
+    context.screenshot()    # t=0 point 帧
+    clock.advance(ACTION_GATE_FRAME_MAX_AGE + 0.5)
+    before = frame_source.stats().captures
+    handler.action_gate(_gate_executor(library, context), node_id="c0", action_kind="tap")
+    stats = frame_source.stats()
+    assert stats.captures == before + 1

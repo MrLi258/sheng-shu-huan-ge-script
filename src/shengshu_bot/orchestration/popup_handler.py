@@ -14,6 +14,10 @@ from ..runtime import RunMode
 # 动作前门禁 fast 检测预算（P95 目标 30ms）；超预算只按 pending drain 结果放行并上报
 ACTION_GATE_FAST_BUDGET_SECONDS = 0.030
 
+# 动作前门禁取帧复用窗口：优先复用节点定位（_point）刚截取的最近帧，避免一次点击被强制截两次图；
+# 仅当帧龄超过该窗口才重新 capture。0.5s 内画面从“无弹窗”变“有弹窗”概率极低，fast 检测仍在复用帧上运行
+ACTION_GATE_FRAME_MAX_AGE = 0.5
+
 # 处理后关闭验证（post-handle verification）：处理工作流"成功"只代表点击跑完，不代表弹窗真消失。
 # 处理后等待关闭动画再 fresh 复核；仍在场则同 episode 有限次重复处理，用尽即 fail-closed，
 # 避免对关不掉的弹窗无限"假成功"空转（真机 usable-items 曾被无效处理 431 次）。
@@ -317,7 +321,11 @@ class NestedPopupHandler:
         start=self.clock()
         frame_source=getattr(context,'frame_source',None)
         if frame_source is not None:
-            snapshot=frame_source.capture();screen=snapshot.screen;revision=snapshot.revision
+            point_revision=context.screen_revision
+            snapshot=frame_source.latest(max_age=ACTION_GATE_FRAME_MAX_AGE)
+            if snapshot.revision<=point_revision:
+                snapshot=frame_source.capture()
+            screen=snapshot.screen;revision=snapshot.revision
         else:
             screen=context.screenshot();revision=context.screen_revision
         found=self.recognizer.detect(screen,self.definitions,tuple(self.enabled()),mode='fast',frame_revision=revision)
