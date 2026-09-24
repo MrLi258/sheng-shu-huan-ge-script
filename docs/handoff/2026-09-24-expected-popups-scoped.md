@@ -4,7 +4,7 @@
 - 操作者：doubao
 - 分支：feat/008-low-latency（**不开新 spec**，作为本分支临时修复；用户明确决定）
 - 对应 spec：无（机制级临时修复，未来若大改可再走 Spec Kit）
-- 状态：**方案已落档，执行中**（进度见文末「执行进度」）
+- 状态：**后端 + 前端已完成并提交（`18ac167` / `00f0b5b`），后端 pytest 与前端 vitest/build 全绿；仅剩真机 A-B 同发端到端待用户配合验证**（进度见文末「执行进度」）
 
 ---
 
@@ -228,14 +228,20 @@ expected_popups:
 
 ## 9. 执行进度（执行中实时更新；换号接手先读本节）
 
-- [x] 方案落档（本文档）并先提交 docs
-- [ ] 后端：PopupDefinition / TaskDefinition 字段
-- [ ] 后端：loader 解析 expected_popups
-- [ ] 后端：popup_handler push/pop + passive observe + _drain 终检排空
-- [ ] 后端：runtime/task_runner/daemon/runs 装配
-- [ ] 后端：测试 + 全量 pytest
-- [ ] 前端：ExpectedPopupsEditor + validateStructure + App 挂载 + 徽章
-- [ ] 前端：测试 + pnpm build + static 产物
-- [ ] 分类提交（feat 后端 / feat 前端）
-- [ ] 更新本文档验证状态与收尾，docs 提交
-- [ ] 真机 A-B 同发验证（**待用户配合，未做**）
+- [x] 方案落档（本文档）并先提交 docs —— `d98b363`
+- [x] 后端：PopupDefinition（scope/passive）/ TaskDefinition（expected_popups）字段
+- [x] 后端：loader 解析 expected_popups（仅模板锚点；OCR 锚点暂不支持）
+- [x] 后端：popup_handler push_scoped/pop_scoped + active_enabled + passive observe + _drain 终检排空 + action_gate 过滤 passive
+- [x] 后端：runtime/task_runner/daemon/runs 装配（context 回调、任务边界 push/pop、monitor enabled 统一 active_enabled）
+- [x] 后端：测试 + 全量 pytest —— 新建 `tests/test_expected_popups.py` 14 用例，全量 pytest 全绿（exit 0）
+- [x] 前端：ExpectedPopupsEditor + validateStructure + App 挂载 + 工作流导航徽章
+- [x] 前端：测试 + pnpm build + static 产物 —— 新建 ExpectedPopupsEditor.test.tsx 6 用例 + editorModel 1 用例（共 11 新用例），全量 vitest **100 全绿（23 文件）**；`pnpm build` 通过（302 模块），static 产物已更新
+- [x] 分类提交 —— 后端 `18ac167`（9 文件 +431/-12）；前端 `00f0b5b`（8 文件 +442/-151，含 static 产物）
+- [x] 更新本文档验证状态与收尾，docs 提交（本次提交）
+- [ ] 真机 A-B 同发验证（**待用户配合，未做；未验证前不声称端到端通过**）
+
+### 验证状态小结（截至本次收尾）
+- 后端：`uv run pytest` 全绿（含 14 个新用例，覆盖 loader 校验、passive 不入队不仲裁、A-B 回归 B→A 顺序排空、全局 C 先于 passive A、push/pop 生命周期与冲突、TaskRunner 边界）。
+- 前端：全量 `vitest` 100 全绿；`pnpm build`（tsc -b && vite build）通过，workbench/static 已随 `00f0b5b` 提交。
+- 真机：A-B 同发端到端**尚未验证**，需用户在 emulator-5556 配合挂机确认；当前仅单元/组件级保证。
+- 备注：提交过程中两次 `git commit` 偶发超时（无锁、无 hook、无遗留进程、无 GPG 签名），第三次正常完成，判断为偶发系统卡顿（杀毒扫描/磁盘 IO），非仓库问题。
