@@ -51,3 +51,32 @@
 - `specs/007-popup-realtime-detection/longrun-5554.stderr.log` 为临时进度日志（*.log 不入库），可删；`longrun-5554.json` 是最终长稳证据、随本次提交。
 - adb 不在 PATH：用 `D:/software/LDPlayer9/adb.exe`；两台设备必须 `-s` 指定；forward 命令在多设备下也要带 `-s`。
 - 单台真机 ADB/端口单例，真机验收串行；长稳只读不点击，期间用户可正常操作模拟器画面。
+
+---
+
+## 2026-09-24 下午追加：前端体验修复（已提交）+ 两个暂缓/待修问题
+
+### A. 前端「创建文档」体验修复（已提交 `07fafab`）
+
+- 问题：ID 框误带首尾空格 / 全角连字符时，只得到笼统的「弹窗 ID 无效」，难以自查。
+- 修复（`web/src/DocumentControls.tsx`）：提交前对 `id/name` 做 `trim()` 并回显；前端前置正则校验，不合法时提示「ID 只能含小写字母、数字和半角连字符"-"，以字母或数字开头，首尾不能有空格」；移除 input 上原生 `pattern`（它在 trim 前用带空格原始值拦截提交，导致 trim 逻辑不触发）。新增 2 个组件测试，vitest 93 全过、`pnpm build` 通过并随提交 static 产物。
+
+### B.【暂缓·用户要求记录】多点比色探针选点治本方案（原方案 B）
+
+- 已确认的根因（smelt-low-equip 漏检）：`vision.py build_pixel_probe` 选点 = 四角内缩 + 中心 + 「与中心灰度差最大点」；最后这个「差异最大点」极易选到孤立偶发杂色（smelt 旧 gate 模板里红色 BGR(25,0,211)，dx325/dy8）。游戏改文案后该杂色消失，探针在 matchTemplate 之前误杀（`orchestration/interrupts.py` all 模式探针 False 直接 `return None`，约 397–401），弹窗漏检、下游节点失败。前端调试不带探针、直接 matchTemplate，故仍显示 0.93。
+- **治本方法（后续照此实施）**：
+  1. 代表色只从「邻域成簇」的稳定结构色中选——要求候选点在 k×k（如 5×5）邻域内有 ≥N 个近似像素、且该颜色在模板中出现频次足够高；剔除仅 1–2 像素的孤立杂色；取样避开文字/色块边缘。
+  2. 「差异最大点」改为「差异最大且成簇的点」，或取消该点、改用均匀网格多点。
+  3. 探针定位为「快速排除明显不同画面」，必须保守（宁放行 matchTemplate、不误杀）：可改为仅当大面积背景色不符才拒绝，少数点不符不否决。
+  4. 加单测：含孤立杂色的模板 + 去掉该杂色的同画面，断言探针仍 passes。
+- 用户已新建 `inventory-space-not-enough-smelt-low-equ` 弹窗，可能替代 smelt-low-equip；本项暂不处理，待后续再出现类似严重漏检时按上列步骤修复。
+
+### C.【已修复 2026-09-24】`cv2.imdecode !buf.empty()` 空缓冲穿透
+
+- 现象：`daily-activity-exp` 节点 `wait-exp-dungeon-over`（wait-until `matches("home")`，timeout 600）报 `OpenCV ... loadsave.cpp:1291 error (-215) !buf.empty() in cv::imdecode_`；报错前刚处理完 broadcast-popup（该弹窗在多场景反复出现，高度疑似误检，待下次核对画面）。
+- 根因：`device.py AdbDevice.screenshot`（113–127）中 screencap exec-out 偶发返回**空 raw**（设备卡顿/画面切换，退出码 0 但 stdout 空），`cv2.imdecode(np.frombuffer(b''))` 直接抛 `cv2.error: !buf.empty()`；而 `except` 只捕获 `DeviceError`，**cv2.error 穿透 3 次重试逻辑**直接冒泡到 matches → 任务失败。已排除模板问题：`states/home.png` 正常（3818B，解码 28×86×3）。
+- **已按推荐方案修复（2026-09-24）**：
+  1. `device.py`：imdecode 前判空 raw（置 DeviceError「空数据」走重试）；`except` 增加 `cv2.error` 并包装为 DeviceError，进入重试而非穿透；
+  2. `frame.py`：帧解码加 `len(jpeg)<=4` 空帧检查 + `try/except cv2.error`，均计入 bad_frames；
+  3. 新增 3 单测（device 空 raw 抛 DeviceError、device cv2.error 重试恢复、stream 空/坏帧计数且正常帧仍接收）；
+  4. 全量后端 **537 passed**（113.98s）。

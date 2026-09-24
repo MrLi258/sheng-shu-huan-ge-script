@@ -451,8 +451,17 @@ class StreamFrameSource:
                     break
                 jpeg = bytes(buf[soi: eoi + 2])
                 del buf[: eoi + 2]
-                img = cv2.imdecode(np.frombuffer(jpeg, np.uint8),
-                                   cv2.IMREAD_COLOR)
+                if len(jpeg) <= 4:
+                    with self._cond:
+                        self._health.bad_frames += 1
+                    continue
+                try:
+                    img = cv2.imdecode(np.frombuffer(jpeg, np.uint8),
+                                       cv2.IMREAD_COLOR)
+                except cv2.error:
+                    with self._cond:
+                        self._health.bad_frames += 1
+                    continue
                 if img is None or img.size == 0:
                     with self._cond:
                         self._health.bad_frames += 1

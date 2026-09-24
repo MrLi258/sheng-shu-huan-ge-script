@@ -193,3 +193,34 @@ def test_cleanup_swallows_adb_failure(monkeypatch):
     monkeypatch.setattr(subprocess, "run", boom)
     source._cleanup_connection()  # 不抛
     assert source._sock is None and source._bound_port is None
+
+
+def test_receive_loop_counts_empty_and_corrupt_frames():
+    """空 JPEG(仅 SOI/EOI) 与损坏 JPEG 计入坏帧、不崩溃，随后正常帧仍被接收。"""
+    import cv2
+    clock = FakeClock(start=10.0)
+    source = source_with_clock(clock)
+    ok, encoded = cv2.imencode(".jpg", blank((31, 42, 53)))
+    assert ok
+    empty_frame = b"\xff\xd8\xff\xd9"
+    corrupt_frame = b"\xff\xd8" + b"xxxx" + b"\xff\xd9"
+    stream = empty_frame + corrupt_frame + encoded.tobytes()
+
+    class Sock:
+        def __init__(self):
+            self.sent = False
+
+        def recv(self, n):
+            if not self.sent:
+                self.sent = True
+                return stream
+            return b""
+
+    try:
+        source._receive_loop(Sock())
+    except ConnectionError:
+        pass
+    health = source.health()
+    assert health.bad_frames == 2
+    assert health.frames_received == 1
+    assert source._latest is not None

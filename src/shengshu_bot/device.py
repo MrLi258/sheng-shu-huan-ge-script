@@ -116,12 +116,17 @@ class AdbDevice(AndroidDevice):
         for attempt in range(1, self.screenshot_max_attempts + 1):
             try:
                 raw = self.command("exec-out", "screencap", "-p", binary=True).stdout
-                image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-                if image is not None:
-                    return image
-                last_error = DeviceError("ADB 返回了无法解码的截图")
+                if not raw:
+                    last_error = DeviceError("ADB 截图返回空数据")
+                else:
+                    image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+                    if image is not None:
+                        return image
+                    last_error = DeviceError("ADB 返回了无法解码的截图")
             except DeviceError as exc:
                 last_error = exc
+            except cv2.error as exc:
+                last_error = DeviceError(f"ADB 截图解码失败: {exc}")
             if attempt < self.screenshot_max_attempts:
                 self._sleep(self.retry_backoff * attempt)
         raise DeviceError(f"截图连续 {self.screenshot_max_attempts} 次失败: {last_error}") from last_error

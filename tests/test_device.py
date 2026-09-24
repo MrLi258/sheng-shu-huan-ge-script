@@ -138,3 +138,36 @@ def test_text_input_validation_and_fake_action():
     assert device.actions==[("input-text","demo@example.com",False,"enter")]
     for value in ("中","line\n", "x"*1025):
         with pytest.raises(ValueError):validate_input_text(value)
+
+
+def test_screenshot_empty_raw_raises_device_error_not_cv2():
+    # screencap 退出码 0 但 stdout 为空：imdecode 会抛 !buf.empty()，
+    # 必须先拦为空、重试耗尽后抛 DeviceError（不向外冒 cv2.error）
+    device = AdbDevice("d", screenshot_max_attempts=2, retry_backoff=0.0)
+    device._sleep = lambda _: None
+    device.command = lambda *a, **k: subprocess.CompletedProcess(
+        [], 0, stdout=b"", stderr=b"")
+    with pytest.raises(DeviceError) as exc_info:
+        device.screenshot()
+    assert "空数据" in str(exc_info.value)
+
+
+def test_screenshot_wraps_cv2_error_and_retries(monkeypatch):
+    # imdecode 偶发抛 cv2.error 时应进入重试并能恢复，而非穿透重试逻辑
+    device = AdbDevice("d", screenshot_max_attempts=2, retry_backoff=0.0)
+    device._sleep = lambda _: None
+    good = np.zeros((1280, 720, 3), np.uint8)
+    calls = {"n": 0}
+
+    def fake_decode(buf, flags):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise cv2.error("OpenCV ... !buf.empty() in cv::imdecode_")
+        return good
+
+    device.command = lambda *a, **k: subprocess.CompletedProcess(
+        [], 0, stdout=_png_bytes(), stderr=b"")
+    monkeypatch.setattr(cv2, "imdecode", fake_decode)
+    image = device.screenshot()
+    assert image.shape == (1280, 720, 3)
+    assert calls["n"] == 2
