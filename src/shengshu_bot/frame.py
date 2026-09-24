@@ -141,6 +141,12 @@ STREAM_STATE_RECONNECTING = "reconnecting"
 
 _SOCKET_IDLE_TIMEOUT = 2.0
 _MAX_RECONNECT_BACKOFF = 30.0
+# 帧龄看门狗：正常帧间隔 p95≈32ms、max≈125ms。健康连接超过 3s 无新帧即判定
+# 帧流静默卡死（TCP 未断但 minicap/forward 停推），主动 tear down 重连。
+_STALE_FRAME_SECONDS = 3.0
+# 连接建立后第一帧的宽限（部署/首帧比稳态慢），超过仍无帧也重连。
+_FIRST_FRAME_GRACE_SECONDS = 15.0
+_CLEANUP_ADB_TIMEOUT = 8.0
 
 
 @dataclass
@@ -215,6 +221,10 @@ class StreamFrameSource:
         self.captures = 0
         self.reuses = 0
         self._latencies: list[float] = []
+        # 长稳统计：相邻好帧间隔（秒）。重连不重置 _last_good_frame_at，
+        # 使重连后第一帧间隔包含整个断线时长（真实反映画面多久未更新）。
+        self._frame_intervals: list[float] = []
+        self._last_good_frame_at: float = 0.0
         self._health = StreamHealth()
         self._deployed = False
         self._server: subprocess.Popen | None = None
@@ -234,12 +244,21 @@ class StreamFrameSource:
 
     def close(self, timeout: float = 5.0) -> None:
         self._stop.set()
+        # shutdown 让正阻塞在 recv 的接收线程立即抛错退出（否则要等 recv 超时）
+        sock = self._sock
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
         thread = self._thread
         self._thread = None
         if thread is not None:
             thread.join(timeout=timeout)
-        self._cleanup_connection()
-        self._set_state(STREAM_STATE_STOPPED)
+        try:
+            self._cleanup_connection()
+        finally:
+            self._set_state(STREAM_STATE_STOPPED)
 
     def __enter__(self) -> "StreamFrameSource":
         return self.start()
@@ -296,6 +315,33 @@ class StreamFrameSource:
     def health(self) -> StreamHealth:
         with self._cond:
             return StreamHealth(**self._health.__dict__)
+
+    def frame_timing(self) -> dict:
+        """长稳帧间隔汇总：分位数（ms）、>1s 卡顿次数与累计时长（秒）。
+
+        - 间隔含重连后第一帧（其间隔覆盖整个断线期）；
+        - 另计入"在途无帧期"（now - 最后好帧），使帧流静默卡死（还没收到下一帧）也可见。
+        """
+        with self._cond:
+            intervals = list(self._frame_intervals)
+            now = self._clock()
+            current_age = (now - self._last_good_frame_at
+                           if self._last_good_frame_at > 0.0 else 0.0)
+        gaps = [iv for iv in intervals if iv > 1.0]
+        max_interval = max(intervals) if intervals else 0.0
+        if current_age > 1.0:
+            gaps = gaps + [current_age]
+            max_interval = max(max_interval, current_age)
+        ordered = sorted(intervals)
+        return {
+            "samples": len(intervals),
+            "p50_ms": round(_percentile(ordered, 0.50) * 1000, 2),
+            "p95_ms": round(_percentile(ordered, 0.95) * 1000, 2),
+            "max_ms": round(max_interval * 1000, 2),
+            "gaps_over_1s": len(gaps),
+            "gap_seconds": round(sum(gaps), 3),
+            "current_age_s": round(current_age, 2),
+        }
 
     # ---- 内部：降级 ----
     def _fallback_capture(self) -> FrameSnapshot:
@@ -375,10 +421,21 @@ class StreamFrameSource:
 
     def _receive_loop(self, sock: socket.socket) -> None:
         buf = bytearray()
+        loop_started = self._clock()
         while not self._stop.is_set():
             try:
                 chunk = sock.recv(65536)
             except socket.timeout:
+                now = self._clock()
+                with self._cond:
+                    last = self._health.last_frame_at
+                if last > 0.0:
+                    idle, grace = now - last, _STALE_FRAME_SECONDS
+                else:
+                    idle, grace = now - loop_started, _FIRST_FRAME_GRACE_SECONDS
+                if idle > grace:
+                    raise ConnectionError(
+                        f"minicap 帧流静默无帧 {idle:.1f}s")
                 continue
             if not chunk:
                 raise ConnectionError("minicap 连接关闭")
@@ -401,11 +458,15 @@ class StreamFrameSource:
                         self._health.bad_frames += 1
                     continue
                 with self._cond:
+                    now = self._clock()
                     self._revision += 1
-                    self._latest = FrameSnapshot(
-                        img, self._revision, self._clock())
+                    self._latest = FrameSnapshot(img, self._revision, now)
                     self._health.frames_received += 1
-                    self._health.last_frame_at = self._clock()
+                    self._health.last_frame_at = now
+                    if self._last_good_frame_at > 0.0:
+                        self._frame_intervals.append(
+                            now - self._last_good_frame_at)
+                    self._last_good_frame_at = now
                     self._cond.notify_all()
 
     def _deploy(self) -> None:
@@ -443,24 +504,40 @@ class StreamFrameSource:
         return b"".join(chunks)
 
     def _cleanup_connection(self) -> None:
+        """兜底清理当前连接；每步独立吞异常，绝不因 adb 假死而中断或抛出。"""
         if self._sock is not None:
+            try:
+                self._sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
             try:
                 self._sock.close()
             except OSError:
                 pass
             self._sock = None
         if self._server is not None:
-            self._server.terminate()
             try:
+                self._server.terminate()
                 self._server.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                self._server.kill()
+            except Exception:  # noqa: BLE001
+                try:
+                    self._server.kill()
+                except OSError:
+                    pass
             self._server = None
         if self._bound_port is not None:
-            self._adb("forward", "--remove", f"tcp:{self._bound_port}",
-                      check=False)
+            self._safe_adb("forward", "--remove", f"tcp:{self._bound_port}")
             self._bound_port = None
-        self._adb("shell", "pkill", "-f", "minicap", check=False)
+        self._safe_adb("shell", "pkill", "-f", "minicap")
+
+    def _safe_adb(self, *args: str) -> None:
+        """清理专用 adb：短超时、吞掉一切异常（含 adb server 假死）。"""
+        try:
+            subprocess.run(
+                [self.adb_path, "-s", self.serial, *args],
+                capture_output=True, timeout=_CLEANUP_ADB_TIMEOUT)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _set_state(self, state: str) -> None:
         with self._cond:

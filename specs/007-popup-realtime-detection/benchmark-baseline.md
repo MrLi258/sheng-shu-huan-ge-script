@@ -72,3 +72,38 @@
 - [ ] 6 个 OCR 弹窗（auction-notice、elf-equipment-full-notice、equipment-inventory-full-notice、inventory-full-notice、knowledge-answer、star-core-full-notice）补模板锚点截图（quickstart §5），US3 OCR 二级化后复测静止 ocr_runs=0。
 - [ ] 高阈值但大 region、stable_hits 暂保留 2 的弹窗（dead-revive、get-flower、if-smelt-dragon-furnace、smelt-up、wedding-bless、luckystar-redpacket），真机观察误检后决定是否降为 1。
 - [ ] 回填上方 §1–§3 全部 `待真机` 格，并把结论写入 `docs/handoff/`，作为是否启动 L2（minicap/scrcpy）的依据。
+
+## 6. 常驻帧流 30 分钟长稳与帧龄看门狗（M5，2026-09-24）
+
+长稳脚本 `scripts/longrun_stream.py`（生产 `StreamFrameSource`，只读不点击），连续 1800s。
+
+### 6.1 修复前首跑（暴露静默卡死）
+
+| 指标 | 数值 |
+|---|---|
+| 时长 / 有效 fps | 1800s / 43.4 |
+| 收帧 / 坏帧 / 重连 / 降级 | 78061 / 0 / 0 / 0 |
+| 帧间隔 p50 / p95 / max | 16 / 32 / 125 ms |
+| **收尾最后帧龄** | **431109ms（约 7.2 分钟无新帧）** |
+| 收尾 state / 进程退出 | 假报 healthy / close exit=1、残留 2 个 forward |
+
+**缺陷**：帧流在结尾静默停推（minicap/forward 停帧但 TCP 未断），接收线程阻塞在 recv、`socket.timeout` 分支只 `continue` 不查帧龄 → 不重连、state 假 healthy；`frame_timing` 因无新帧不产生间隔而漏报；close 遇 adb 假死在清理时抛错、forward 残留。
+
+### 6.2 修复（帧龄看门狗 + 清理健壮）
+
+- recv 超时分支检查帧龄：稳态 >3s 无帧（`_STALE_FRAME_SECONDS`）、首帧 >15s 宽限（`_FIRST_FRAME_GRACE_SECONDS`）即判定卡死，主动 tear down 重连（重启 minicap+forward）。
+- `frame_timing` 计入"在途无帧期"（now − 最后好帧），静默卡死即时可见（`current_age_s`/`gaps`）。
+- close 先 shutdown socket 立即唤醒 recv；cleanup 每步独立吞异常、短超时 `_safe_adb`，绝不抛、forward 必清。
+- 新增 5 单测（看门狗首帧/稳态/预算内健康、在途 gap、cleanup 吞 adb 异常）。
+
+### 6.3 修复后长稳（第三次，干净通过）
+
+| 指标 | 数值 |
+|---|---|
+| 时长 / 有效 fps | 1800s / 59.0 |
+| 收帧 / 坏帧 / 重连 / 降级 | 106281 / 0 / 0 / 0 |
+| 帧间隔 p50 / p95 / max | 16 / 31 / 437 ms |
+| 卡顿(>1s) / 无更新时长 / 断流率 | 0 / 0s / 0.0 |
+| 收尾最后帧龄 / state / 退出码 | 0ms / healthy / 0 |
+
+> 第二次长稳因模拟器 5554 在运行中 adbd 卡死（设备 offline、端口仍监听但 adb 握手失败，主机端 kill/start-server 无效，经 `ldconsole reboot --index 0` 恢复）致 0 收帧——属模拟器/设备环境掉线，非帧流代码问题。帧流在设备 offline 时持续重连（63 次）、close 干净 exit=0（对比修复前 exit=1，验证清理修复）。设备恢复后第三次长稳全程健康、收尾帧龄 0。

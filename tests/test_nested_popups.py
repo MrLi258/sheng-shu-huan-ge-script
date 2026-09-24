@@ -556,3 +556,43 @@ def test_outer_active_time_over_timeout_still_fails(tmp_path):
     assert result.status==TaskStatus.FAILED and '超时' in result.message
     assert not handler.stack
 
+
+def test_nrd_recipe_replay_real_assets():
+    """真实素材回放（spec 007 M5）：normal-readpacket-draw 真实配方在自洽帧序列上
+    A 弹窗在场(红包按钮可点) → B 点按钮后界面切换(close 出现、按钮消失) → C 关闭回主城，
+    每个节点的成功条件按预期翻转。不依赖真机弹窗自然出现，确定性验证配方(阈值/region/条件)自洽。"""
+    import cv2
+    from pathlib import Path
+    from shengshu_bot.workflow.executor import _template_spec
+    definitions=load_interrupts(Path('assets/interrupts'))
+    definition=definitions['normal-readpacket-draw'];handler=definition.handler
+    anchor=definition.anchors[0]
+    btn=_template_spec(handler,'normal-redpacket-btn')
+    close=_template_spec(handler,'close-btn')
+    def build_frame(*specs):
+        screen=np.zeros((1280,720,3),np.uint8)
+        for spec in specs:
+            img=cv2.imread(str(spec.file));ih,iw=img.shape[:2]
+            x1,y1,x2,y2=spec.region.pixels(720,1280)
+            rh,rw=y2-y1,x2-x1
+            if ih>rh or iw>rw:img=cv2.resize(img,(min(iw,rw),min(ih,rh)))
+            ih,iw=img.shape[:2]
+            screen[y1:y1+ih,x1:x1+iw]=img
+        return screen
+    fA=build_frame(anchor,btn)   # 弹窗在场，红包按钮可点
+    fB=build_frame(close)        # 点按钮后界面切换：按钮消失、close 出现
+    fC=build_frame()             # 关闭后回主城，无弹窗
+    recognizer=PopupRecognizer(VisionEngine());vision=VisionEngine()
+    # 检测：A 弹窗在场检出，C 不检出
+    assert [item[0].id for item in recognizer.detect(fA,definitions,('normal-readpacket-draw',))]==['normal-readpacket-draw']
+    assert recognizer.detect(fC,definitions,('normal-readpacket-draw',))==[]
+    # click 节点 success_condition `not matches(normal-redpacket-btn)`：A 按钮在→未满足，B 按钮消失→满足
+    assert vision.match(fA,btn) is not None
+    assert vision.match(fB,btn) is None
+    # wait-until `matches(close-btn)`：A 无 close→等待，B close 出现→成立
+    assert vision.match(fA,close) is None
+    assert vision.match(fB,close) is not None
+    # click-close success_condition `not matches(close-btn)`：B close 在→未满足，C 无 close→满足（弹窗已关闭）
+    assert vision.match(fC,close) is None
+    print("NRD REPLAY OK")
+

@@ -98,3 +98,98 @@ def test_start_to_missing_device_ends_in_fallback():
     snap = source.capture()  # 重连期间 capture 立即兜底
     assert np.array_equal(snap.screen, blank((9, 8, 7)))
     source.close()
+
+
+# ---- M5 帧龄看门狗 / 在途卡顿 / 清理健壮（30 分钟长稳回归发现的静默卡死）----
+
+import socket
+import subprocess
+import pytest
+
+
+def source_with_clock(clock):
+    device = FakeDevice([blank()])
+    fallback = OnDemandFrameSource(device, clock=clock)
+    return StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT,
+        clock=clock, fallback=fallback, auto_deploy=False, wait_timeout=0.05)
+
+
+def test_receive_loop_stale_before_first_frame_raises():
+    """连接后始终无帧：超过首帧宽限(15s)即判定卡死、触发重连。"""
+    clock = FakeClock(start=0.0)
+    source = source_with_clock(clock)
+
+    class Sock:
+        def recv(self, n):
+            clock.advance(2.0)
+            raise socket.timeout
+
+    with pytest.raises(ConnectionError, match="静默无帧"):
+        source._receive_loop(Sock())
+
+
+def test_receive_loop_stale_after_frames_raises():
+    """曾正常收帧后停推：超过稳态阈值(3s)即判定卡死、触发重连。"""
+    clock = FakeClock(start=100.0)
+    source = source_with_clock(clock)
+    with source._cond:
+        source._health.last_frame_at = 100.0
+
+    class Sock:
+        def recv(self, n):
+            clock.advance(2.0)
+            raise socket.timeout
+
+    with pytest.raises(ConnectionError, match="静默无帧"):
+        source._receive_loop(Sock())
+
+
+def test_receive_loop_keeps_healthy_within_stale_budget():
+    """recv 偶发超时但帧龄未超阈值：不报错，继续等待。"""
+    clock = FakeClock(start=100.0)
+    source = source_with_clock(clock)
+    with source._cond:
+        source._health.last_frame_at = 100.0
+    calls = 0
+
+    class Sock:
+        def recv(self, n):
+            nonlocal calls
+            calls += 1
+            if calls >= 3:
+                raise AssertionError("stop")
+            clock.advance(1.0)  # 帧龄 1s、2s，均 <3s
+            raise socket.timeout
+
+    try:
+        source._receive_loop(Sock())
+    except AssertionError:
+        pass
+
+
+def test_frame_timing_counts_inflight_gap():
+    """在途无帧期（尚未收到下一帧）须计入 gap，静默卡死立刻可见。"""
+    clock = FakeClock(start=17.0)
+    source = source_with_clock(clock)
+    source._last_good_frame_at = 10.0
+    timing = source.frame_timing()
+    assert timing["current_age_s"] == 7.0
+    assert timing["gaps_over_1s"] == 1
+    assert timing["gap_seconds"] == 7.0
+    assert timing["max_ms"] == 7000.0
+
+
+def test_cleanup_swallows_adb_failure(monkeypatch):
+    """adb server 假死（命令超时）时清理仍不抛、端口/套接字复位，避免 close exit=1。"""
+    clock = FakeClock()
+    source = source_with_clock(clock)
+    source._sock = socket.socket()
+    source._bound_port = 1234
+
+    def boom(*a, **k):
+        raise subprocess.TimeoutExpired("adb", 1)
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    source._cleanup_connection()  # 不抛
+    assert source._sock is None and source._bound_port is None

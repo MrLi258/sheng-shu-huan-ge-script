@@ -120,9 +120,9 @@ description: "Task list for spec 007 popup realtime detection (阶段一)"
 
 **Independent Test**: FrameSource 协议契约测试——同一合成画面经两种帧源实现（OnDemand 与一个测试用 FakeStreamFrameSource）喂给 recognizer，检出集合 100% 一致；FakeStream 断流后 capture 自动降级。
 
-- [ ] T034 [P] [US5] 写 `tests/test_frame_source_contract.py`：用测试内 `FakeStreamFrameSource`（缓冲最新帧、可模拟断流）验证 latest/capture/stats 协议；同一画面两实现喂 PopupRecognizer 检出集合一致；断流时 capture 走 screencap 兜底
-- [ ] T035 [US5] 在 `src/shengshu_bot/frame.py` 补齐协议文档与 StreamFrameSource 预留基类/NotImplementedError 说明（不引入 scrcpy/minicap 依赖）；daemon 装配处保留"按配置选择帧源"的单一构造点（本期仅 ondemand）
-- [ ] T036 [US5] 核对所有取帧调用点（grep `device.screenshot()`/`.screenshot(`）：业务/监测/handler 均经 FrameSource 或 context，列出白名单（如 benchmark、doctor）并在 frame.py docstring 说明；提交（refactor: frame source seam）
+- [x] T034 [P] [US5] 写 `tests/test_frame_source_contract.py`：用测试内 `FakeStreamFrameSource`（缓冲最新帧、可模拟断流）验证 latest/capture/stats 协议；同一画面两实现喂 PopupRecognizer 检出集合一致；断流时 capture 走 screencap 兜底
+- [x] T035 [US5] `src/shengshu_bot/frame.py` 实现真实 `StreamFrameSource`（minicap 常驻帧流，提前实施阶段二：后台收帧/指数退避重连/帧龄看门狗）与 `build_frame_source` 单一构造点；daemon/runs 装配处按配置选择帧源（on-demand/stream），stream 自动注入 OnDemand 作降级兜底
+- [x] T036 [US5] 核对所有取帧调用点（grep `device.screenshot()`/`.screenshot(`/`.capture(`/`.latest(`）：业务/工作线程统一 `context.screenshot → frame_source.capture`、监测经 `frame_source.latest`；白名单例外（非业务、允许直接 device.screenshot）：cli.py doctor 自检、server.py 工作台手动采集接口、scripts/ 测量脚本；frame.py docstring 说明；提交（refactor: frame source seam）
 
 **Checkpoint**: US5 可独立验收——帧源接缝单一、契约测试证明可替换与降级。
 
