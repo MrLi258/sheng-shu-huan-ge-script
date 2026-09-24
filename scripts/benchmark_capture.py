@@ -15,7 +15,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import queue
+import socket
 import statistics
+import struct
+import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
@@ -186,6 +190,177 @@ def _build_detect_bundle(args, settings):
     return definitions, vision, ocr_service, mode
 
 
+class MinicapStream:
+    """minicap socket 帧流（仅用于 benchmark；生产实现见 StreamFrameSource）。"""
+
+    def __init__(self, adb_path: str, serial: str, width: int, height: int,
+                 port: int = 17170):
+        self.adb = adb_path
+        self.serial = serial
+        self.width = width
+        self.height = height
+        self.port = port
+        self._server = None
+        self._sock = None
+        self._q: queue.Queue = queue.Queue(maxsize=4000)
+        self._running = False
+        self._reader_error: list[Exception] = []
+
+    def _adb(self, *params) -> list[str]:
+        return [self.adb, "-s", self.serial, *params]
+
+    def deploy(self, assets_dir: Path) -> None:
+        """push minicap 与 minicap.so（幂等）。assets_dir 指向 x86_64 目录。"""
+        for name, remote in (("minicap", "/data/local/tmp/minicap"),
+                             ("minicap.so", "/data/local/tmp/minicap.so")):
+            src = assets_dir / name
+            if not src.is_file():
+                raise SystemExit(f"缺少 minicap 二进制: {src}")
+            subprocess.run(self._adb("push", str(src), remote), check=True,
+                           capture_output=True)
+        subprocess.run(self._adb("shell", "chmod", "777",
+                                 "/data/local/tmp/minicap",
+                                 "/data/local/tmp/minicap.so"),
+                       capture_output=True)
+
+    def start(self) -> dict:
+        subprocess.run(self._adb("shell", "pkill", "-f", "minicap"),
+                       capture_output=True)
+        projection = f"{self.width}x{self.height}@{self.width}x{self.height}/0"
+        self._server = subprocess.Popen(
+            self._adb("shell",
+                      f"LD_LIBRARY_PATH=/data/local/tmp /data/local/tmp/minicap "
+                      f"-P {projection}"),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(2.0)
+        subprocess.run(self._adb("forward", f"tcp:{self.port}",
+                                 "localabstract:minicap"), check=True,
+                       capture_output=True)
+        self._sock = socket.create_connection(("127.0.0.1", self.port),
+                                              timeout=10)
+        self._sock.settimeout(10)
+        banner = self._recvn(24)
+        (version, hsize, pid, rw, rh, vw, vh, orient,
+         quirks) = struct.unpack("<2B I 4I 2B", banner)
+        self._running = True
+        threading.Thread(target=self._reader, daemon=True).start()
+        return {"version": version, "header_size": hsize, "pid": pid,
+                "real": f"{rw}x{rh}", "virt": f"{vw}x{vh}",
+                "orientation": orient, "quirks": quirks}
+
+    def _recvn(self, n: int) -> bytes:
+        chunks = []
+        remaining = n
+        while remaining > 0:
+            chunk = self._sock.recv(remaining)
+            if not chunk:
+                raise ConnectionError("minicap 连接中断")
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
+
+    def _reader(self) -> None:
+        buf = bytearray()
+        try:
+            while self._running:
+                chunk = self._sock.recv(65536)
+                if not chunk:
+                    raise ConnectionError("minicap 帧中断")
+                buf += chunk
+                while True:
+                    soi = buf.find(b"\xff\xd8")
+                    if soi == -1:
+                        break
+                    eoi = buf.find(b"\xff\xd9", soi + 2)
+                    if eoi == -1:
+                        if soi > 0:
+                            del buf[:soi]
+                        break
+                    jpeg = bytes(buf[soi: eoi + 2])
+                    del buf[: eoi + 2]
+                    self._q.put((jpeg, time.perf_counter()), timeout=10)
+        except Exception as exc:  # noqa: BLE001
+            if self._running:
+                self._reader_error.append(exc)
+
+    def collect(self, frames: int) -> list[tuple[bytes, float]]:
+        out: list[tuple[bytes, float]] = []
+        while len(out) < frames:
+            try:
+                out.append(self._q.get(timeout=10))
+            except queue.Empty:
+                break
+        return out
+
+    def close(self) -> None:
+        self._running = False
+        if self._sock:
+            self._sock.close()
+        if self._server:
+            self._server.terminate()
+            try:
+                self._server.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self._server.kill()
+        subprocess.run(self._adb("shell", "pkill", "-f", "minicap"),
+                       capture_output=True)
+        subprocess.run(self._adb("forward", "--remove", f"tcp:{self.port}"),
+                       capture_output=True)
+
+
+def benchmark_minicap(args, settings) -> dict:
+    import cv2
+    import numpy as np
+
+    serial = args.serial or settings["serial"]
+    if not serial or serial == "CHANGE_ME":
+        raise SystemExit("未配置设备 serial：请传 --serial")
+    adb_path = args.adb_path or settings["adb_path"]
+    stream = MinicapStream(adb_path, serial, settings["width"],
+                           settings["height"], port=args.port)
+    assets_dir = Path("assets/runtime/minicap/x86_64")
+    try:
+        stream.deploy(assets_dir)
+        banner = stream.start()
+        t0 = time.perf_counter()
+        collected = stream.collect(args.frames)
+        wall = time.perf_counter() - t0
+
+        intervals = [collected[i][1] - collected[i - 1][1]
+                     for i in range(1, len(collected))]
+        sizes = [len(item[0]) for item in collected]
+        gaps = [gap for gap in intervals if gap > 1.0]
+        decode_ok = decode_fail = 0
+        for jpeg, _ts in collected:
+            img = cv2.imdecode(np.frombuffer(jpeg, np.uint8),
+                               cv2.IMREAD_COLOR)
+            if img is not None and img.size > 0:
+                decode_ok += 1
+            else:
+                decode_fail += 1
+
+        interval_samples = Samples()
+        for gap in intervals:
+            interval_samples.add(gap)
+        result = {
+            "banner": banner,
+            "frames": len(collected),
+            "wall_seconds": round(wall, 2),
+            "fps": round(len(collected) / max(wall, 1e-6), 1),
+            "frame_interval_ms": _percentiles_ms(interval_samples),
+            "jpeg_kb": {"p50": round(statistics.median(sizes) / 1024, 1),
+                        "max": round(max(sizes) / 1024, 1)} if sizes else {},
+            "decode_ok": decode_ok,
+            "decode_fail": decode_fail,
+            "gaps_over_1s": len(gaps),
+            "reader_error": repr(stream._reader_error[0])
+            if stream._reader_error else None,
+        }
+        return result
+    finally:
+        stream.close()
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="截图通道与弹窗检测 benchmark（spec 007）")
     parser.add_argument("--channel", default="screencap", choices=["screencap", "minicap", "scrcpy"])
@@ -198,13 +373,33 @@ def main(argv=None) -> int:
     parser.add_argument("--interrupts", default=None)
     parser.add_argument("--serial", default=None)
     parser.add_argument("--adb-path", default=None)
+    parser.add_argument("--port", type=int, default=17170,
+                        help="minicap localabstract 转发的本地端口")
     parser.add_argument("--json", action="store_true", help="输出机器可读 JSON")
     args = parser.parse_args(argv)
 
-    if args.channel != "screencap":
-        raise SystemExit(f"--channel {args.channel} 为阶段二预留，当前仅实现 screencap")
-
     settings = _read_device_settings(Path(args.config))
+
+    if args.channel == "minicap":
+        report = {"channel": "minicap",
+                  "captured_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                  "stream": benchmark_minicap(args, settings)}
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            s = report["stream"]
+            iv = s["frame_interval_ms"]
+            print(f"[minicap] {s['frames']} 帧 / {s['wall_seconds']}s  "
+                  f"{s['fps']} fps  banner={s['banner']}")
+            print(f"[帧间隔] p50={iv['p50']}ms p95={iv['p95']}ms "
+                  f"max={iv['max']}ms  JPEG={s['jpeg_kb']}")
+            print(f"[解码] ok={s['decode_ok']} fail={s['decode_fail']}  "
+                  f"断流(>1s)={s['gaps_over_1s']}  reader_error={s['reader_error']}")
+        return 0
+
+    if args.channel != "screencap":
+        raise SystemExit(f"--channel {args.channel} 为预留，当前实现 screencap/minicap")
+
     try:
         device = _build_device(args, settings)
         if not device.is_online():

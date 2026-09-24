@@ -26,6 +26,43 @@ POST_HANDLE_SETTLE_SECONDS = 0.3
 # 防止"无限弹出新实例"造成失控；正常堆叠远小于此，且 chain_timeout 同时兜底
 STACKABLE_MAX_INSTANCES = 50
 
+
+class _ProcessingTimer:
+    """单弹窗"有效处理时间"计时器（spec 007 M3）。
+
+    timeout 约束的是为该弹窗主动处理的时间：处理 inner 嵌套弹窗期间本弹窗被挂起，
+    这段时间 pause() 不计入；inner 处理完 resume() 继续累计。chain timeout 仍用
+    墙钟总时长（最终安全闸），不走本计时器。
+    """
+
+    __slots__ = ("_clock", "_active", "_segment", "started_at")
+
+    def __init__(self, clock, now: float):
+        self._clock = clock
+        self._active = 0.0
+        self._segment = now
+        self.started_at = now
+
+    def pause(self, now: float) -> None:
+        if self._segment is not None:
+            self._active += now - self._segment
+            self._segment = None
+
+    def resume(self, now: float) -> None:
+        if self._segment is None:
+            self._segment = now
+
+    def reset(self, now: float) -> None:
+        """stackable 弹窗消除一个实例、露出下一个时，按新实例重新计时。"""
+        self._active = 0.0
+        self._segment = now
+
+    def active_seconds(self, now: float) -> float:
+        total = self._active
+        if self._segment is not None:
+            total += now - self._segment
+        return max(0.0, total)
+
 @dataclass(frozen=True)
 class ActionGateResult:
     """动作前门禁结论。allowed=False 表示本轮处理过弹窗，调用方必须放弃旧坐标并重定位/重试。"""
@@ -103,7 +140,7 @@ class NestedPopupHandler:
             raise WorkflowError('弹窗检测失败，停止自动化: '+self.error)
         if self.stack:
             if now-self.chain_started>self.chain_timeout_seconds:raise WorkflowError('弹窗链达到安全时长上限')
-            if any(now-start>self.definitions[k].timeout_seconds for k,start in self.stack):raise WorkflowError('弹窗处理超时')
+            if any(timer.active_seconds(now)>self.definitions[k].timeout_seconds for k,timer in self.stack):raise WorkflowError('弹窗处理超时')
 
     def _candidate(self):
         with self.lock:
@@ -141,7 +178,13 @@ class NestedPopupHandler:
             return False
         outer=not self.stack;started=self.clock()
         if outer:self.chain_started=chain_started
-        self.stack.append((key,started));self.stack_batches.append(self.batch)
+        with self.lock:
+            # inner 入栈：挂起栈中外层弹窗的有效计时（inner 耗时不计入外层 timeout）
+            for _outer_key,outer_timer in self.stack:
+                outer_timer.pause(started)
+            timer=_ProcessingTimer(self.clock,started)
+            self.stack.append((key,timer))
+        self.stack_batches.append(self.batch)
         context.popup_active=True
         latency=max(0,self.clock()-self.pending_detected_at.get(key,started))*1000
         if context.event_sink:
@@ -167,8 +210,8 @@ class NestedPopupHandler:
                     # 同类堆叠：消一个露出下一个属正常。每个新实例是一次独立处理，单实例
                     # timeout 必须按实例重新计时——否则积压 N 个、累计耗时必超 timeout 被误杀；
                     # 整批规模由 chain_timeout 与 STACKABLE_MAX_INSTANCES 兜底。
-                    with self.lock:self.stack[-1]=(key,now)
-                elif now-started>definition.timeout_seconds:
+                    with self.lock:self.stack[-1][1].reset(now)
+                elif timer.active_seconds(now)>definition.timeout_seconds:
                     break
                 invoke(definition);attempts+=1
                 closed=self._verify_closed(context,key,settle=True)
@@ -186,6 +229,11 @@ class NestedPopupHandler:
         finally:
             if not success:context.automation_blocked=True
             self.stack.pop();self.stack_batches.pop();context.invalidate_visual_state()
+            now=self.clock()
+            with self.lock:
+                # inner 出栈：恢复栈中外层弹窗的有效计时
+                for _outer_key,outer_timer in self.stack:
+                    outer_timer.resume(now)
             context.popup_active=bool(self.stack)
             if outer:context.interrupt_seconds+=self.clock()-started
             if context.event_sink:

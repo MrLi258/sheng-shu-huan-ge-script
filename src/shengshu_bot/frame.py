@@ -9,14 +9,19 @@
 """
 from __future__ import annotations
 
+import socket
+import struct
+import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Protocol
 
+import cv2
 import numpy as np
 
-from .device import AndroidDevice
+from .device import AndroidDevice, DeviceError
 from .geometry import NormalizedRegion
 
 # 耗时分布保留的最近样本上限
@@ -125,6 +130,381 @@ class OnDemandFrameSource:
                 capture_ms_p95=_percentile(ordered, 0.95),
                 last_frame_age_ms=age_ms,
             )
+
+
+# ---- 阶段二：常驻帧流（spec 007 US5 / research D12）----
+
+STREAM_STATE_STOPPED = "stopped"
+STREAM_STATE_STARTING = "starting"
+STREAM_STATE_HEALTHY = "healthy"
+STREAM_STATE_RECONNECTING = "reconnecting"
+
+_SOCKET_IDLE_TIMEOUT = 2.0
+_MAX_RECONNECT_BACKOFF = 30.0
+
+
+@dataclass
+class StreamHealth:
+    state: str = STREAM_STATE_STOPPED
+    connected_at: float = 0.0
+    last_frame_at: float = 0.0
+    reconnects: int = 0
+    frames_received: int = 0
+    bad_frames: int = 0
+    fallback_count: int = 0
+    last_error: str | None = None
+
+
+def _pick_free_port() -> int:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+    finally:
+        probe.close()
+
+
+class StreamFrameSource:
+    """minicap 常驻帧流帧源（阶段二）。
+
+    后台线程启动并维护 minicap：push 二进制 → socket 服务 → adb forward → 连接 →
+    持续解码 JPEG 更新内存最新帧。latest()/capture() 读内存，零设备锁竞争；
+    帧流断开自动重连，等待/重连期间 capture() 降级 screencap（fallback）兜底。
+
+    帧流走独立 adb 连接，不经过 SynchronizedDevice，与控制通道（tap/swipe）分离。
+    on_event 回调上报卡顿/重连/降级（M4 接入事件汇）。
+    """
+
+    def __init__(
+        self,
+        adb_path: str,
+        serial: str,
+        width: int,
+        height: int,
+        *,
+        assets_dir: Path | str = Path("assets/runtime/minicap"),
+        abi: str = "x86_64",
+        port: int | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        fallback=None,
+        auto_deploy: bool = True,
+        wait_timeout: float = 0.5,
+        connect_timeout: float = 15.0,
+        socket_name: str = "minicap",
+        on_event: Callable[[str, dict], None] | None = None,
+    ):
+        self.adb_path = adb_path
+        self.serial = serial
+        self.width = width
+        self.height = height
+        self.assets_dir = Path(assets_dir) / abi
+        self.port = port
+        self._clock = clock
+        self._fallback = fallback
+        self.auto_deploy = auto_deploy
+        self.wait_timeout = wait_timeout
+        self.connect_timeout = connect_timeout
+        self.socket_name = socket_name
+        self._on_event = on_event
+
+        self._cond = threading.Condition()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._latest: FrameSnapshot | None = None
+        self._revision = 0
+        self.captures = 0
+        self.reuses = 0
+        self._latencies: list[float] = []
+        self._health = StreamHealth()
+        self._deployed = False
+        self._server: subprocess.Popen | None = None
+        self._sock: socket.socket | None = None
+        self._bound_port: int | None = None
+
+    # ---- 生命周期 ----
+    def start(self) -> "StreamFrameSource":
+        if self._thread is not None:
+            return self
+        self._stop.clear()
+        self._set_state(STREAM_STATE_STARTING)
+        self._thread = threading.Thread(
+            target=self._run, name=f"stream-frame-{self.serial}", daemon=True)
+        self._thread.start()
+        return self
+
+    def close(self, timeout: float = 5.0) -> None:
+        self._stop.set()
+        thread = self._thread
+        self._thread = None
+        if thread is not None:
+            thread.join(timeout=timeout)
+        self._cleanup_connection()
+        self._set_state(STREAM_STATE_STOPPED)
+
+    def __enter__(self) -> "StreamFrameSource":
+        return self.start()
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    # ---- FrameSource 协议 ----
+    def latest(self, max_age: float | None = None) -> FrameSnapshot:
+        with self._cond:
+            if self._latest is not None and (
+                max_age is None
+                or self._clock() - self._latest.captured_at <= max_age
+            ):
+                self.reuses += 1
+                return self._latest
+        return self.capture()
+
+    def capture(self) -> FrameSnapshot:
+        started = time.perf_counter()
+        need_fallback = False
+        with self._cond:
+            base = self._revision
+            if self._health.state in (STREAM_STATE_HEALTHY,
+                                     STREAM_STATE_STARTING):
+                self._cond.wait_for(
+                    lambda: self._revision > base
+                    or self._health.state not in (
+                        STREAM_STATE_HEALTHY, STREAM_STATE_STARTING),
+                    self.wait_timeout)
+                if self._revision > base:
+                    self.captures += 1
+                    self._latencies.append(
+                        (time.perf_counter() - started) * 1000.0)
+                    return self._latest
+            need_fallback = True
+        if need_fallback:
+            return self._fallback_capture()
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def stats(self) -> FrameSourceStats:
+        with self._cond:
+            ordered = sorted(self._latencies)
+            age = ((self._clock() - self._latest.captured_at) * 1000.0
+                   if self._latest else 0.0)
+            return FrameSourceStats(
+                captures=self.captures,
+                reuses=self.reuses,
+                capture_ms_p50=_percentile(ordered, 0.50),
+                capture_ms_p95=_percentile(ordered, 0.95),
+                last_frame_age_ms=age,
+            )
+
+    def health(self) -> StreamHealth:
+        with self._cond:
+            return StreamHealth(**self._health.__dict__)
+
+    # ---- 内部：降级 ----
+    def _fallback_capture(self) -> FrameSnapshot:
+        with self._cond:
+            self._health.fallback_count += 1
+        if self._fallback is None:
+            raise DeviceError("帧流不可用且未配置 screencap 兜底")
+        snap = self._fallback.capture()
+        with self._cond:
+            self._revision += 1
+            wrapped = FrameSnapshot(snap.screen, self._revision, self._clock())
+            self._latest = wrapped
+            self.captures += 1
+            self._emit_locked("frame-fallback",
+                              {"reason": "stream_unavailable"})
+            return wrapped
+
+    # ---- 内部：接收线程 ----
+    def _run(self) -> None:
+        attempt = 0
+        while not self._stop.is_set():
+            try:
+                self._open_connection()
+                with self._cond:
+                    self._health.state = STREAM_STATE_HEALTHY
+                    self._health.connected_at = self._clock()
+                    self._health.last_error = None
+                    self._cond.notify_all()
+                    self._emit_locked("stream-connected", {})
+                attempt = 0
+                self._receive_loop(self._sock)
+            except Exception as exc:  # noqa: BLE001
+                if self._stop.is_set():
+                    break
+                attempt += 1
+                with self._cond:
+                    self._health.reconnects += 1
+                    self._health.state = STREAM_STATE_RECONNECTING
+                    self._health.last_error = str(exc)[:200]
+                    self._health.last_frame_at = 0.0
+                    self._cond.notify_all()
+                    self._emit_locked("stream-reconnecting",
+                                      {"error": str(exc)[:200],
+                                       "attempt": attempt})
+                self._cleanup_connection()
+                backoff = min(_MAX_RECONNECT_BACKOFF,
+                              float(2 ** min(attempt, 5)))
+                self._stop.wait(backoff)
+            else:
+                self._cleanup_connection()
+
+    def _open_connection(self) -> None:
+        if self.auto_deploy and not self._deployed:
+            self._deploy()
+        self._adb("shell", "pkill", "-f", "minicap", check=False)
+        projection = (f"{self.width}x{self.height}@"
+                      f"{self.width}x{self.height}/0")
+        self._server = subprocess.Popen(
+            [self.adb_path, "-s", self.serial, "shell",
+             f"LD_LIBRARY_PATH=/data/local/tmp /data/local/tmp/minicap "
+             f"-P {projection}"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port = self.port or _pick_free_port()
+        self._bound_port = port
+        self._stop.wait(2.0)
+        self._adb("forward", f"tcp:{port}",
+                  f"localabstract:{self.socket_name}")
+        self._sock = socket.create_connection(("127.0.0.1", port),
+                                              timeout=self.connect_timeout)
+        self._sock.settimeout(_SOCKET_IDLE_TIMEOUT)
+        banner = self._recvn(self._sock, 24)
+        (_v, _h, _pid, rw, rh, vw, vh, _o,
+         _q) = struct.unpack("<2B I 4I 2B", banner)
+        if (rw, rh) != (self.width, self.height):
+            raise DeviceError(
+                f"minicap 分辨率 {rw}x{rh} 与配置 {self.width}x{self.height} 不符")
+
+    def _receive_loop(self, sock: socket.socket) -> None:
+        buf = bytearray()
+        while not self._stop.is_set():
+            try:
+                chunk = sock.recv(65536)
+            except socket.timeout:
+                continue
+            if not chunk:
+                raise ConnectionError("minicap 连接关闭")
+            buf += chunk
+            while True:
+                soi = buf.find(b"\xff\xd8")
+                if soi == -1:
+                    break
+                eoi = buf.find(b"\xff\xd9", soi + 2)
+                if eoi == -1:
+                    if soi > 0:
+                        del buf[:soi]
+                    break
+                jpeg = bytes(buf[soi: eoi + 2])
+                del buf[: eoi + 2]
+                img = cv2.imdecode(np.frombuffer(jpeg, np.uint8),
+                                   cv2.IMREAD_COLOR)
+                if img is None or img.size == 0:
+                    with self._cond:
+                        self._health.bad_frames += 1
+                    continue
+                with self._cond:
+                    self._revision += 1
+                    self._latest = FrameSnapshot(
+                        img, self._revision, self._clock())
+                    self._health.frames_received += 1
+                    self._health.last_frame_at = self._clock()
+                    self._cond.notify_all()
+
+    def _deploy(self) -> None:
+        for name, remote in (("minicap", "/data/local/tmp/minicap"),
+                             ("minicap.so", "/data/local/tmp/minicap.so")):
+            src = self.assets_dir / name
+            if not src.is_file():
+                raise DeviceError(f"缺少 minicap 二进制: {src}")
+            self._adb("push", str(src), remote)
+        self._adb("shell", "chmod", "777", "/data/local/tmp/minicap",
+                  "/data/local/tmp/minicap.so")
+        self._deployed = True
+
+    # ---- 内部：ADB / 清理 / 状态 ----
+    def _adb(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+        try:
+            return subprocess.run(
+                [self.adb_path, "-s", self.serial, *args],
+                check=check, capture_output=True, text=True,
+                timeout=self.connect_timeout)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise DeviceError(
+                f"minicap adb 调用失败 {' '.join(args)}: {exc}") from exc
+
+    @staticmethod
+    def _recvn(sock: socket.socket, n: int) -> bytes:
+        chunks = []
+        remaining = n
+        while remaining > 0:
+            chunk = sock.recv(remaining)
+            if not chunk:
+                raise ConnectionError("minicap 连接中断")
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
+
+    def _cleanup_connection(self) -> None:
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except OSError:
+                pass
+            self._sock = None
+        if self._server is not None:
+            self._server.terminate()
+            try:
+                self._server.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self._server.kill()
+            self._server = None
+        if self._bound_port is not None:
+            self._adb("forward", "--remove", f"tcp:{self._bound_port}",
+                      check=False)
+            self._bound_port = None
+        self._adb("shell", "pkill", "-f", "minicap", check=False)
+
+    def _set_state(self, state: str) -> None:
+        with self._cond:
+            self._health.state = state
+            self._cond.notify_all()
+
+    def _emit_locked(self, event: str, payload: dict) -> None:
+        if self._on_event is not None:
+            data = {"serial": self.serial, **payload}
+            try:
+                self._on_event(event, data)
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def build_frame_source(device, *, frame_mode: str = "on-demand",
+                       adb_path: str = "adb", serial: str | None = None,
+                       width: int = 720, height: int = 1280,
+                       assets_dir: Path | str = Path("assets/runtime/minicap"),
+                       event_sink=None,
+                       clock: Callable[[], float] = time.monotonic):
+    """帧源单一构造点（spec 007 T035）：按 frame_mode 返回 OnDemand 或 Stream。
+
+    - on-demand：ADB screencap 按需截图（阶段一，默认）。
+    - stream：minicap 常驻帧流，自动以 OnDemand(screencap) 作为断流降级兜底；
+      帧流连接/重连/降级事件经 event_sink 上报（写入 message，可进日志）。
+    装配层只应通过本函数构造帧源，业务/检测/门禁对两种实现零感知。
+    """
+    mode = (frame_mode or "on-demand").lower()
+    if mode in ("ondemand", "on-demand", "screencap"):
+        return OnDemandFrameSource(device, clock=clock)
+    if mode in ("stream", "minicap"):
+        fallback = OnDemandFrameSource(device, clock=clock)
+        on_event = None
+        if event_sink is not None:
+            def on_event(event: str, payload: dict) -> None:
+                detail = ", ".join(f"{k}={v}" for k, v in payload.items())
+                event_sink.publish(
+                    "frame-source-event", stage="frame-source",
+                    message=f"帧源 {event} {detail}".strip()[:200])
+        return StreamFrameSource(
+            adb_path, serial, width, height, assets_dir=assets_dir,
+            clock=clock, fallback=fallback, on_event=on_event).start()
+    raise ValueError(f"未知帧源模式: {frame_mode}")
 
 
 @dataclass(eq=False)

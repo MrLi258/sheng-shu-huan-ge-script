@@ -62,8 +62,13 @@ class DaemonManager:
         if not self._confirm:context.choose_scene=self.confirmation.choose_scene
         arbiter=RuntimeArbiter(context.preemption);self._arbiter=arbiter
         if context.frame_source is None:
-            from ..frame import OnDemandFrameSource
-            context.frame_source=OnDemandFrameSource(context.device)
+            from ..frame import build_frame_source
+            context.frame_source=build_frame_source(
+                context.device,frame_mode=self.config.frame_source,
+                adb_path=self.config.adb_path,serial=self.config.serial,
+                width=self.config.width,height=self.config.height,
+                assets_dir=self.config.stream_assets_path,
+                event_sink=context.event_sink)
         recognizer=PopupRecognizer(context.vision); recognizer.ocr_service=context.ocr_service
         def active_entry(task_id,scheduled=False):
             schedule=self._scheduler._running_schedule if self._scheduler else None
@@ -158,6 +163,10 @@ class DaemonManager:
             except Exception as exc:self.error=str(exc)
             finally:
                 if self._monitor:self._monitor.stop()
+                frame_source=getattr(context,'frame_source',None)
+                if frame_source is not None and hasattr(frame_source,'close'):
+                    try:frame_source.close()
+                    except Exception:pass
                 self.lease.release("daemon")
                 self.status="paused" if self.status=="pausing" else "stopped"
         self._thread=threading.Thread(target=work,name="workbench-daemon",daemon=True);self._thread.start()

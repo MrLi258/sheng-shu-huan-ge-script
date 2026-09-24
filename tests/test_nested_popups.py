@@ -9,7 +9,7 @@ from shengshu_bot.runtime import TaskContext,RunMode,TaskStatus,PreemptionToken
 from shengshu_bot.workflow import WorkflowExecutor
 from shengshu_bot.workflow.library import WorkflowLibrary
 from shengshu_bot.orchestration.interrupts import PopupDefinition
-from shengshu_bot.orchestration.popup_handler import NestedPopupHandler
+from shengshu_bot.orchestration.popup_handler import NestedPopupHandler,_ProcessingTimer
 from shengshu_bot.orchestration.interrupts import load_interrupts,PopupRecognizer
 
 def setup(tmp_path,depth=8):
@@ -495,3 +495,64 @@ def test_stackable_popup_per_instance_timeout_is_not_cumulative(tmp_path):
     assert handler._handle(context,'a',invoke,handler.clock()) is True
     assert len(invoked)==instances  # 未在 60s 被误杀，20 个全部处理
     assert not context.automation_blocked
+
+
+# ---- M3 超时语义：单弹窗 timeout 按有效处理时间，嵌套挂起暂停 ----
+
+def test_processing_timer_pause_resume_reset():
+    now=[0.0]; timer=_ProcessingTimer(lambda: now[0], 0.0)
+    now[0]=10.0
+    assert timer.active_seconds(10.0)==10.0
+    timer.pause(10.0)
+    now[0]=60.0
+    assert timer.active_seconds(60.0)==10.0   # 挂起期间不累计
+    timer.resume(60.0)
+    now[0]=65.0
+    assert timer.active_seconds(65.0)==15.0
+    timer.reset(65.0)
+    assert timer.active_seconds(65.0)==0.0
+    now[0]=70.0
+    assert timer.active_seconds(70.0)==5.0
+
+def test_outer_timeout_excludes_nested_inner_time(tmp_path):
+    """outer 处理期间 inner 弹窗耗时 50s，outer timeout=10s 不应触发（inner 挂起暂停）。"""
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.definitions['a']=replace(definitions['a'],timeout_seconds=10)
+    class Clock:
+        value=0.0
+        def monotonic(self):return self.value
+    clock=Clock();handler.clock=clock.monotonic;handler.sleep=lambda _:None
+    seen=[]
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            seen.append(id)
+            if id=='a1':active.add('b');handler.observe([(definitions['b'],None)])
+            if id=='b4':clock.value+=50.0   # inner 处理耗 50s，outer 此时挂起
+            if id=='b6':active.discard('b')
+            if id=='a3':active.discard('a')
+    context.debug_controller=Debug();handler.observe([(definitions['a'],None)])
+    result=WorkflowExecutor().run(library.resolve('main'),context)
+    assert result.status==TaskStatus.SUCCESS,result.message
+    assert seen==['a1','b4','b5','b6','a2','a3','task']
+
+def test_outer_active_time_over_timeout_still_fails(tmp_path):
+    """无嵌套时 outer 自己处理超 timeout 仍须失败（有效计时正确）。"""
+    library,definitions,active,handler,context=setup(tmp_path)
+    handler.definitions['a']=replace(definitions['a'],timeout_seconds=10)
+    class Clock:
+        value=0.0
+        def monotonic(self):return self.value
+    clock=Clock();handler.clock=clock.monotonic;handler.sleep=lambda _:None
+    class Debug:
+        paused=False
+        def before_node(self,*_):return False
+        def after_node(self,id,*_):
+            if id=='a2':clock.value+=11.0   # a 自身处理超 10s
+            if id=='a3':active.discard('a')
+    context.debug_controller=Debug();handler.observe([(definitions['a'],None)])
+    result=WorkflowExecutor().run(library.resolve('main'),context)
+    assert result.status==TaskStatus.FAILED and '超时' in result.message
+    assert not handler.stack
+

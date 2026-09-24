@@ -30,6 +30,9 @@ class AppConfig:
     ocr_config_path: Path | None = None
     accounts_path: Path = Path("config/accounts.yaml")
     account_lifecycle_path: Path = Path("config/account-lifecycle.yaml")
+    # 帧源（spec 007 US5）：on-demand（ADB screencap，默认）| stream（minicap 常驻帧流）
+    frame_source: str = "on-demand"
+    stream_assets_path: Path = Path("assets/runtime/minicap")
 
 
 def load_config(path: Path) -> AppConfig:
@@ -63,4 +66,6 @@ def load_config(path: Path) -> AppConfig:
         ocr_config_path=Path(ocr["config_path"]) if ocr.get("config_path") else None,
         accounts_path=Path(paths.get("accounts", "config/accounts.yaml")),
         account_lifecycle_path=Path(paths.get("account_lifecycle", "config/account-lifecycle.yaml")),
+        frame_source=str(device.get("frame_source", "on-demand")),
+        stream_assets_path=Path(device.get("stream_assets", "assets/runtime/minicap")),
     )
