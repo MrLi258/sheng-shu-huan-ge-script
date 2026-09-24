@@ -18,6 +18,9 @@
 - US2 wait-until 默认轮询 0.5→0.2s（同 88d6805，descriptors.py）
 - 文档对齐与效率报告（提交 SHA：cdf2b32，specs/008/* 与 docs/performance-tuning.md）
 - 真实 config/config.yaml 已设 frame_source=stream + touch_source=maatouch（不入库）
+- 多账号/生命周期帧流修复（提交 SHA：583b910，cli.py、workbench/account_daemon.py、daemon.py、runs.py）
+  - account_daemon 启动时按 config 预建帧源、stop() 关闭；此前多账号被 _with_popup_handler 兜底为纯 on-demand，帧流不生效
+  - 新增 bind_device_events，触控状态/回退/不确定事件接入事件通道（daemon/account_daemon/lifecycle 均补绑）
 
 ## 验证状态
 
@@ -34,7 +37,7 @@
 
 ## 未完成与下一步（按优先级）
 
-1. 用户挂机 30 分钟长稳（命令：`uv run shengshu-bot daemon` 或 `run <task> --mode execute`），核对无重复点击/漏点、断线能回退重连（接手位置：specs/008/quickstart §6）
+1. **先重启一次多账号/工作台**（当前在跑的进程是旧装配、帧流未生效；重启后 minicap 才会启动），再挂机 30 分钟长稳，核对弹窗延迟降到毫秒级、无重复点击/漏点、断线能回退重连（接手位置：specs/008/quickstart §6）
 2. 长稳无异常后，推送分支并创建 MR 到 main（MR 准入：pytest 已绿、handoff 已写）
 3. 工作流侧效率优化（见 docs/performance-tuning.md）：F4 yaml 微调；L1 boss ~200s 盲等、L2 daily-star-core、L3 friendship-flower 改条件等待
 4. 更后续：L4 帧差接入识别调度 + 匹配金字塔；L5 预测性等待 / expected_animation_ms
