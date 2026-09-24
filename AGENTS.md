@@ -32,12 +32,13 @@ uv run shengshu-bot run --task <id> --execution-mode dry-run|confirm|execute
 ## 架构地图
 
 - `src/shengshu_bot/workflow/`：schema v2 工作流引擎。`loader.py` 加载校验、`models.py` 节点模型、`executor.py` 节点执行与 `_checkpoint` 抢占检查点、`library.py` 节点函数库、`expressions.py` 表达式白名单求值。
-- `src/shengshu_bot/orchestration/`：调度层。`scheduler.py` 单账号 routine/scheduled/random 调度；`arbiter.py` 运行时仲裁（弹窗优先于计划任务）；`interrupts.py` 弹窗定义与识别；`popup_monitor.py` 弹窗监测守护线程（只检测不动作）；`popup_handler.py` 嵌套弹窗处理（动作前强制 fresh-screenshot 复核）；`account_scheduler.py` 多账号串行与自由生命周期图；`account_config.py`/`account_state.py`/`daily_state.py` 账号与每日完成状态。
+- `src/shengshu_bot/orchestration/`：调度层。`scheduler.py` 单账号 routine/scheduled/random 调度；`arbiter.py` 运行时仲裁（弹窗优先于计划任务）；`interrupts.py` 弹窗定义与识别；`popup_monitor.py` 弹窗监测守护线程（只检测不动作，周期 30s 发 `popup-monitor-stats`）；`popup_handler.py` 嵌套弹窗处理（`NestedPopupHandler` + `action_gate` 动作前门禁，点击前强制 fresh-screenshot 复核）；`account_scheduler.py` 多账号串行与自由生命周期图；`account_config.py`/`account_state.py`/`daily_state.py` 账号与每日完成状态。
 - `src/shengshu_bot/scenes/`：场景识别（`recognizer.py`）与返回路线（`recovery.py`）。
 - `src/shengshu_bot/vision.py`：OpenCV 模板匹配与 OCR 封装；`device.py`：ADB 设备层（`SynchronizedDevice` 串行锁、`FakeDevice` 合成图测试）；`accounts.py` 账号池。
+- `src/shengshu_bot/frame.py`：帧源抽象。`FrameSource` 协议、`OnDemandFrameSource`（按需 screencap，兼作降级兜底）、`StreamFrameSource`（minicap 常驻帧流、帧龄看门狗、断线自动降级）、`FrameDiffer` 静止帧差、`build_frame_source` 单一工厂。
 - `src/shengshu_bot/workbench/`：FastAPI 工作台（`server.py` 路由、`daemon.py` 守护装配、`*_documents.py` 各资源文档接口）；`static/` 是前端**构建产物**（源码在 `web/`，随包入库）。
 - `assets/tasks|scenes|interrupts/`：任务、场景、弹窗的截图素材与 yaml/json 配方（已纳入版本控制）。
-- `specs/`：Spec Kit 规格文档（001–006）；`.specify/memory/constitution.md` 是项目宪章（五原则），大改动先走 Spec Kit 流程（见 `.agents/skills/speckit-*`）。
+- `specs/`：Spec Kit 规格文档（001–007）；`.specify/memory/constitution.md` 是项目宪章（五原则），大改动先走 Spec Kit 流程（见 `.agents/skills/speckit-*`）。
 - `config/`：仅 `*.example.yaml` 入库；真实配置与凭据不入库。
 
 ## 铁律与非显见约束
@@ -63,6 +64,7 @@ uv run shengshu-bot run --task <id> --execution-mode dry-run|confirm|execute
 
 - `README.md`：安装与快速开始
 - `.specify/memory/constitution.md`：项目宪章
-- `specs/001-*` ~ `specs/006-*`：各功能规格（spec/plan/tasks/research/verification 与用户指南 HTML）
+- `specs/001-*` ~ `specs/007-*`：各功能规格（spec/plan/tasks/research/verification 与用户指南 HTML）
 - `docs/handoff/`：AI 会话交接日志
-- `docs/`：其他手册（配置、调度、场景、弹窗、工作台、视觉、术语表）
+- `docs/popup-detection.md`：弹窗近实时检测与处理机制（帧源/门禁/探针/熔断/超时）
+- `docs/`：其他手册（配置、调度、场景、工作台、视觉、术语表）
