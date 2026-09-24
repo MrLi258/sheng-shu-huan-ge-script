@@ -190,6 +190,59 @@ class SynchronizedDevice(AndroidDevice):
         with self._lock: return self.device.display_size()
 
 
+class FastTouchDevice(AndroidDevice):
+    """触控加速装饰器（spec 008 US1）。
+
+    tap/swipe 优先走常驻触控后端；后端在写入前不可用（TouchUnavailable）则回退 inner；
+    写入中途结果不确定（TouchInjectionError）则直接上抛——不回退、不重试，避免重复点击。
+    backend 为 None 时完全等同 inner。
+    """
+
+    def __init__(self, device: AndroidDevice, backend=None):
+        self.device = device
+        self.backend = backend
+        self.serial = getattr(device, "serial", device.__class__.__name__)
+
+    def start(self) -> "FastTouchDevice":
+        if self.backend is not None and hasattr(self.backend, "start"):
+            self.backend.start()
+        return self
+
+    def close(self, timeout: float = 5.0) -> None:
+        if self.backend is not None and hasattr(self.backend, "close"):
+            self.backend.close(timeout)
+
+    def is_online(self) -> bool: return self.device.is_online()
+    def screenshot(self) -> np.ndarray: return self.device.screenshot()
+
+    def tap(self, x: int, y: int) -> None:
+        from .touch import TouchUnavailable
+        if self.backend is None:
+            self.device.tap(x, y); return
+        try:
+            self.backend.tap(x, y)
+        except TouchUnavailable:
+            self.device.tap(x, y)
+
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None:
+        from .touch import TouchUnavailable
+        if self.backend is None:
+            self.device.swipe(x1, y1, x2, y2, duration_ms); return
+        try:
+            self.backend.swipe(x1, y1, x2, y2, duration_ms)
+        except TouchUnavailable:
+            self.device.swipe(x1, y1, x2, y2, duration_ms)
+
+    def input_text(self, value: str, clear_existing: bool = True, submit: str = "none") -> None:
+        self.device.input_text(value, clear_existing, submit)
+    def start_app(self, package_name: str, activity: str | None = None) -> None:
+        self.device.start_app(package_name, activity)
+    def stop_app(self, package_name: str) -> None:
+        self.device.stop_app(package_name)
+    def display_size(self) -> tuple[int, int]:
+        return self.device.display_size()
+
+
 @dataclass
 class FakeDevice(AndroidDevice):
     screens: list[np.ndarray]
