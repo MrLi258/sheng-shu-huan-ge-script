@@ -1393,6 +1393,25 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 except Exception:pass
     @app.get("/api/v1/daemon/state")
     def daemon_state():return daemon.snapshot() if daemon else {"status":"unavailable"}
+    from .runtime_health import describe_runtime
+    @app.get("/api/v1/runtime/health")
+    def runtime_health():
+        """只读：汇总当前活跃运行时的帧源与触控后端健康/统计，不注入任何动作。"""
+        runtimes=[]
+
+        def _add(label,context):
+            entry=describe_runtime(context)
+            if entry:runtimes.append({"source":label,**entry})
+
+        if account_daemon is not None and getattr(account_daemon,"thread",None) is not None and account_daemon.thread.is_alive():
+            _add("account-daemon",getattr(account_daemon,"context",None))
+        if daemon is not None and getattr(daemon,"_thread",None) is not None and daemon._thread.is_alive():
+            _add("daemon",getattr(daemon,"_context",None))
+        if runs is not None:
+            for task_id,session in runs.sessions.items():
+                if getattr(session,"thread",None) is not None and session.thread.is_alive():
+                    _add(f"run:{task_id}",getattr(session,"context",None))
+        return {"runtimes":runtimes}
 
     @app.get('/api/v1/automation')
     def automation_document():return automation_service.load()

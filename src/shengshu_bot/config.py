@@ -33,6 +33,9 @@ class AppConfig:
     # 帧源（spec 007 US5）：on-demand（ADB screencap，默认）| stream（minicap 常驻帧流）
     frame_source: str = "on-demand"
     stream_assets_path: Path = Path("assets/runtime/minicap")
+    # 触控注入（spec 008 US1）：adb（input，默认）| maatouch（app_process 常驻触控）
+    touch_source: str = "adb"
+    touch_assets_path: Path = Path("assets/runtime/maatouch")
 
 
 def load_config(path: Path) -> AppConfig:
@@ -68,4 +71,6 @@ def load_config(path: Path) -> AppConfig:
         account_lifecycle_path=Path(paths.get("account_lifecycle", "config/account-lifecycle.yaml")),
         frame_source=str(device.get("frame_source", "on-demand")),
         stream_assets_path=Path(device.get("stream_assets", "assets/runtime/minicap")),
+        touch_source=str(device.get("touch_source", "adb")),
+        touch_assets_path=Path(device.get("touch_assets", "assets/runtime/maatouch")),
     )

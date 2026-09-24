@@ -7,6 +7,10 @@ device:
   # stream=minicap 常驻帧流（近实时、取帧不占控制通道，断流自动退回 screencap）。
   frame_source: "on-demand"
   # stream_assets: "assets/runtime/minicap"
+  # 触控注入（spec 008）：adb=input tap/swipe（默认，稳定兜底）；
+  # maatouch=app_process 常驻触控（点击/滑动毫秒级，启动失败或断线自动退回 adb input）。
+  touch_source: "adb"
+  # touch_assets: "assets/runtime/maatouch"
 game:
   package_name: "CHANGE_ME"
   activity: null

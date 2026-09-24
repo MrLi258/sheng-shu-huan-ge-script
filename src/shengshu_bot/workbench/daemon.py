@@ -69,6 +69,8 @@ class DaemonManager:
                 width=self.config.width,height=self.config.height,
                 assets_dir=self.config.stream_assets_path,
                 event_sink=getattr(context,'event_sink',None))
+        from ..cli import bind_device_events
+        bind_device_events(context.device, getattr(context, 'event_sink', None))
         recognizer=PopupRecognizer(context.vision); recognizer.ocr_service=context.ocr_service
         def active_entry(task_id,scheduled=False):
             schedule=self._scheduler._running_schedule if self._scheduler else None
@@ -150,7 +152,9 @@ class DaemonManager:
         self.profile=profile_id;self.status="running";self.mode=mode.value;self.error=None
         context.interrupt_checkpoint=nested.checkpoint
         context.interrupt_action_gate=nested.action_gate
-        self._monitor=PopupMonitor(context.device,recognizer,active_definitions,enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids,event_sink=getattr(context,'event_sink',None)) if active_definitions else None
+        context.interrupt_push_scoped=lambda defs:nested.push_scoped(defs)
+        context.interrupt_pop_scoped=lambda ids:nested.pop_scoped(ids)
+        self._monitor=PopupMonitor(context.device,recognizer,active_definitions,nested.active_enabled,arbiter=arbiter,observe=nested.observe,on_error=nested.monitor_failed,frame_source=context.frame_source,sustain_provider=nested.sustain_ids,event_sink=getattr(context,'event_sink',None)) if active_definitions else None
         def definitions_applied(value):
             if self._monitor:self._monitor.definitions=value
             if self._run_snapshot:self._run_snapshot['definitions']=value

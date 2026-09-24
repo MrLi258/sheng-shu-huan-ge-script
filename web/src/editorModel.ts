@@ -21,7 +21,22 @@ export function uniqueId(raw:any,base:string){const ids=new Set(walkNodes(raw).m
 export function removeNodes(raw:any,ids:string[]){const next=structuredClone(raw);function visit(items:any[]):any[]{return items.filter(n=>!ids.includes(n.id)).map(n=>{for(const c of ['then','else','body'])if(n[c])n[c]=visit(n[c]);return n})}for(const w of Object.values(next.workflows)as any[])w.steps=visit(w.steps);return next}
 export function copyNodes(raw:any,workflow:string,scope:Scope,ids:string[]){const next=structuredClone(raw),steps=scopeSteps(next,workflow,scope);const selected=steps.filter(n=>ids.includes(n.id));const used=new Set(walkNodes(next).map(x=>x.node.id));function clone(n:any):any{const item=structuredClone(n);let id=n.id+'-copy',i=1;while(used.has(id))id=n.id+'-copy-'+(++i);item.id=id;used.add(id);for(const c of ['then','else','body'])if(item[c])item[c]=item[c].map(clone);return item}steps.push(...selected.map(clone));return next}
 export function moveNodes(raw:any,fromWorkflow:string,fromScope:Scope,ids:string[],toWorkflow:string,toScope:Scope){const next=structuredClone(raw),source=scopeSteps(next,fromWorkflow,fromScope);const moving=source.filter(n=>ids.includes(n.id));const nested=walkNodes({workflows:{main:{steps:moving}}}).map(x=>x.node.id);if(toScope.some(x=>nested.includes(x.nodeId)))throw Error('不能移动到自身子画布');if(fromWorkflow!==toWorkflow){const signature=next.workflows[toWorkflow].interface||{};const visible={...(toWorkflow==='main'?next.variables:{}),...signature.inputs,...signature.locals};const missing=walkNodes({workflows:{main:{steps:moving}}}).flatMap(x=>[...nodeVariables(x.node)]).filter(name=>!visible[name]);if(missing.length)throw Error('目标作用域未声明：'+[...new Set(missing)].join('、')+'；请先配置参数或局部变量')}const destination=scopeSteps(next,toWorkflow,toScope);source.splice(0,source.length,...source.filter(n=>!ids.includes(n.id)));destination.push(...moving);assertLoopPlacement(next,new Set(nested));return next}
-export function validateStructure(raw:any):string[]{const errors:string[]=[],ids=new Set<string>();for(const name of Object.keys(raw.workflows||{})){const error=workflowNameError(name);if(error)errors.push(name+': '+error)}for(const {node,scope,loop}of walkNodes(raw)){if(!/^[a-z0-9][a-z0-9-]*$/.test(node.id))errors.push(node.id+': ID 格式错误');if(ids.has(node.id))errors.push(node.id+': ID 重复');ids.add(node.id);if(scope.length>16)errors.push(node.id+': 嵌套超过16层');if(['break','continue'].includes(node.type)&&!loop)errors.push(node.id+': break/continue 只能放在循环内')}return errors}
+export function validateStructure(raw:any):string[]{const errors:string[]=[],ids=new Set<string>();for(const name of Object.keys(raw.workflows||{})){const error=workflowNameError(name);if(error)errors.push(name+': '+error)}for(const {node,scope,loop}of walkNodes(raw)){if(!/^[a-z0-9][a-z0-9-]*$/.test(node.id))errors.push(node.id+': ID 格式错误');if(ids.has(node.id))errors.push(node.id+': ID 重复');ids.add(node.id);if(scope.length>16)errors.push(node.id+': 嵌套超过16层');if(['break','continue'].includes(node.type)&&!loop)errors.push(node.id+': break/continue 只能放在循环内')}validateExpectedPopups(raw,errors);return errors}
+function validateExpectedPopups(raw:any,errors:string[]){
+ const expected=raw.expected_popups;
+ if(expected===undefined)return;
+ if(typeof expected!=='object'||expected===null||Array.isArray(expected)){errors.push('expected_popups: 必须是映射');return}
+ for(const key of Object.keys(expected)){
+  const here='expected_popups.'+key,spec=expected[key];
+  if(!/^[a-z0-9][a-z0-9-]*$/.test(key))errors.push(here+': id 必须为 kebab-case');
+  const anchors=Array.isArray(spec?.anchors)?spec.anchors:[];
+  if(!anchors.length)errors.push(here+': anchors 不能为空');
+  else anchors.forEach((a:any,i:number)=>{if(!a?.file)errors.push(`${here}.anchors[${i}].file 不能为空`)});
+  const wf=spec?.dismiss_workflow;
+  if(!wf)errors.push(here+': dismiss_workflow 必填');
+  else if(!raw.workflows?.[wf])errors.push(here+': dismiss_workflow 必须引用本任务已声明的工作流');
+ }
+}
 export function nodeVariables(node:any){
  const names=new Set<string>();const add=(v:any)=>{if(typeof v==='string'&&v)names.add(v)};
  const expression=(v:any)=>{if(typeof v!=='string')return;const tokens=v.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,' ').matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\b(\s*\()?/g);for(const m of tokens)if(!m[2]&&!['true','false','and','or','not'].includes(m[1]))add(m[1])};

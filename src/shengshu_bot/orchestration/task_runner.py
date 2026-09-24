@@ -46,7 +46,7 @@ class TaskRunner:
         main_arguments(task,inputs)
         if self.context.workflow_library is None:self.context.workflow_library=WorkflowLibrary(task.root.parent,{task.id:task})
         self.context.workflow_library.validate(task)
-        recovery=self._recovery();self.context.execution_deadline=deadline
+        recovery=self._recovery();self.context.execution_deadline=deadline;pushed_scoped: list[str] = []
         try:
             self.context.frame['popup_stage']='before-task'
             if self.context.interrupt_drain:self.context.interrupt_drain()
@@ -55,6 +55,9 @@ class TaskRunner:
                 return TaskResult(TaskStatus.TIMEOUT if timed_out else (TaskStatus.DRY_RUN if self.context.mode==RunMode.DRY_RUN else TaskStatus.FAILED),'任务开始前未验证主页闭环',home_verified=False)
             else:
                 self.context.frame['popup_stage']='workflow'
+                # 任务作用域局域弹窗仅在工作流执行窗口期加入检测合集（结束即 pop）
+                if self.context.interrupt_push_scoped and task.expected_popups:
+                    self.context.interrupt_push_scoped(task.expected_popups);pushed_scoped=list(task.expected_popups)
                 result=WorkflowExecutor().run(task,self.context,'main',inputs,variable_values=variable_values,on_variable_set=on_variable_set)
             if self.context.automation_blocked:
                 if result.status==TaskStatus.SKIPPED:return replace(result,status=TaskStatus.FAILED,message=result.message or 'Popup 或 Scene 恢复流程跳过，自动化状态不安全',home_verified=False)
@@ -76,7 +79,9 @@ class TaskRunner:
                         return replace(result,status=TaskStatus.FAILED,message=message,home_verified=False)
                 else:return replace(result,home_verified=True)
             if result.status!=TaskStatus.TIMEOUT:return replace(result,home_verified=None)
-        finally:self.context.execution_deadline=None
+        finally:
+            self.context.execution_deadline=None
+            if pushed_scoped and self.context.interrupt_pop_scoped:self.context.interrupt_pop_scoped(pushed_scoped)
         if on_timeout:
             ok=self._home(recovery,'home-timeout-unverified')
             return replace(result,home_verified=ok)

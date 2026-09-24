@@ -14,6 +14,10 @@ from ..runtime import RunMode
 # 动作前门禁 fast 检测预算（P95 目标 30ms）；超预算只按 pending drain 结果放行并上报
 ACTION_GATE_FAST_BUDGET_SECONDS = 0.030
 
+# 动作前门禁取帧复用窗口：优先复用节点定位（_point）刚截取的最近帧，避免一次点击被强制截两次图；
+# 仅当帧龄超过该窗口才重新 capture。0.5s 内画面从“无弹窗”变“有弹窗”概率极低，fast 检测仍在复用帧上运行
+ACTION_GATE_FRAME_MAX_AGE = 0.5
+
 # 处理后关闭验证（post-handle verification）：处理工作流"成功"只代表点击跑完，不代表弹窗真消失。
 # 处理后等待关闭动画再 fresh 复核；仍在场则同 episode 有限次重复处理，用尽即 fail-closed，
 # 避免对关不掉的弹窗无限"假成功"空转（真机 usable-items 曾被无效处理 431 次）。
@@ -74,7 +78,7 @@ class NestedPopupHandler:
     def __init__(self,definitions,library,recognizer,enabled,clock=time.monotonic,sleep=time.sleep,inputs=None,chain_timeout_seconds=180.0,arbiter=None):
         self.definitions,self.library,self.recognizer,self.enabled=definitions,library,recognizer,enabled
         self.clock,self.sleep,self.inputs=clock,sleep,inputs or (lambda _:{});self.chain_timeout_seconds=float(chain_timeout_seconds);self.lock=RLock();self.hits={};self.episodes={};self.pending={};self.cooldown={};self.batch=0;self.stack=[];self.stack_batches=[];self.chain_started=0
-        self.error=None;self.staged_definitions=None;self.on_definitions_applied=None;self.arbiter=arbiter;self.pending_detected_at={}
+        self.error=None;self.staged_definitions=None;self.on_definitions_applied=None;self.arbiter=arbiter;self.pending_detected_at={};self.scoped_ids=set()
         for definition in definitions.values():
             task=definition.handler or library.resolve(definition.task);library.validate(task,definition.workflow)
             signature=task.workflows[definition.workflow].interface
@@ -87,6 +91,29 @@ class NestedPopupHandler:
             task=definition.handler or self.library.resolve(definition.task);self.library.validate(task,definition.workflow)
         with self.lock:self.staged_definitions=definitions
 
+    def push_scoped(self,definitions):
+        """任务开始：把任务作用域局域弹窗并入检测合集（id 与已有冲突即报错，不做隐式命名空间）。"""
+        for definition in definitions.values():
+            task=definition.handler or self.library.resolve(definition.task);self.library.validate(task,definition.workflow)
+        with self.lock:
+            for key in definitions:
+                if key in self.definitions:raise WorkflowError(f'局域弹窗 id 与已有弹窗冲突: {key}')
+            self.definitions={**self.definitions,**definitions};self.scoped_ids.update(definitions);snapshot=dict(self.definitions)
+        if self.on_definitions_applied:self.on_definitions_applied(snapshot)
+
+    def pop_scoped(self,ids):
+        """任务结束：仅移除任务作用域局域弹窗并清理其状态，恢复全局检测合集。"""
+        ids=set(ids)
+        with self.lock:
+            removed={key for key in ids if key in self.definitions and getattr(self.definitions[key],'scope','global')=='task'}
+            self.definitions={key:value for key,value in self.definitions.items() if key not in removed}
+            self.scoped_ids.difference_update(removed)
+            for key in removed:
+                self.hits.pop(key,None);self.episodes.pop(key,None);self.pending.pop(key,None);self.pending_detected_at.pop(key,None)
+                if self.arbiter:self.arbiter.complete_id(InterruptSource.POPUP,key)
+            snapshot=dict(self.definitions)
+        if self.on_definitions_applied:self.on_definitions_applied(snapshot)
+
     def monitor_failed(self,error):
         self.error=error
         if self.arbiter:
@@ -97,6 +124,13 @@ class NestedPopupHandler:
         with self.lock:
             stacked={k for k,_ in self.stack}
             return tuple(k for k in self.hits if k not in self.episodes and k not in stacked)
+
+    def active_enabled(self):
+        """monitor/扫描实际检测 id = 外部 enabled 白名单 + 当前任务 push 的 scoped ids。"""
+        base=tuple(self.enabled())
+        with self.lock:
+            extra=tuple(k for k in self.scoped_ids if k in self.definitions)
+        return tuple(dict.fromkeys((*base,*extra)))
 
     def observe(self,found,skipped=()):
         now=self.clock()
@@ -111,6 +145,9 @@ class NestedPopupHandler:
             for definition,match in found:
                 key=definition.id
                 self.hits[key]=self.hits.get(key,0)+1
+                # 任务作用域 passive 弹窗：只记录在场，不入 episodes/pending、不提交仲裁
+                # （正常路径由任务节点处理；仅弹窗链终检扫描时由 _drain 直接排空）
+                if getattr(definition,'passive',False):continue
                 if key not in self.episodes and self.hits[key]>=definition.stable_hits:
                     self.episodes[key]=self.batch
                     if getattr(self,'context',None) and self.context.event_sink:self.context.event_sink.publish('popup-candidate-stable',popup_id=key,hits=self.hits[key],detected_at=now,pending_batch=self.batch)
@@ -141,7 +178,7 @@ class NestedPopupHandler:
 
     def _candidate(self):
         with self.lock:
-            active={k for k,_ in self.stack};allowed=set(self.enabled())
+            active={k for k,_ in self.stack};allowed=set(self.active_enabled())
             candidates=[k for k in self.pending if k not in active and k in allowed and (not self.stack_batches or self.episodes.get(k,0)>self.stack_batches[-1])]
             if not candidates:return None
             order={k:i for i,k in enumerate(self.definitions)}
@@ -250,12 +287,22 @@ class NestedPopupHandler:
                 continue
             if not scanning:return
             active={k for k,_ in self.stack}
-            allowed=tuple(k for k in self.enabled() if k in self.definitions and k not in active)
+            allowed=tuple(k for k in self.active_enabled() if k in self.definitions and k not in active)
             if not allowed:
                 if context.event_sink:context.event_sink.publish('popup-scan-clean',enabled=[])
                 return
             found=self.recognizer.detect(context.screenshot(),self.definitions,allowed)
+            passive_items=[(d,m) for d,m in found if getattr(d,'scope','global')=='task']
+            active_items=[(d,m) for d,m in found if getattr(d,'scope','global')!='task']
+            # passive 在 observe 内只累计 hits、不入队；active 全局弹窗正常入队
             self.observe(found)
+            # 排空型扫描的终检：任务作用域 passive 弹窗露出（无 active 全局弹窗）时直接用其
+            # dismiss_workflow 排空（B 关闭后 A 露出即处理；任务收尾时 A 残留也自愈）；
+            # 仍有全局弹窗时先让其下一轮处理，保证 B/C 先于 A
+            if passive_items and not active_items:
+                for d,_m in passive_items:
+                    if self._handle(context,d.id,invoke,chain_started):scanning=True
+                continue
             if not found:
                 if context.event_sink:context.event_sink.publish('popup-scan-clean',enabled=list(allowed))
                 return
@@ -317,10 +364,16 @@ class NestedPopupHandler:
         start=self.clock()
         frame_source=getattr(context,'frame_source',None)
         if frame_source is not None:
-            snapshot=frame_source.capture();screen=snapshot.screen;revision=snapshot.revision
+            point_revision=context.screen_revision
+            snapshot=frame_source.latest(max_age=ACTION_GATE_FRAME_MAX_AGE)
+            if snapshot.revision<=point_revision:
+                snapshot=frame_source.capture()
+            screen=snapshot.screen;revision=snapshot.revision
         else:
             screen=context.screenshot();revision=context.screen_revision
         found=self.recognizer.detect(screen,self.definitions,tuple(self.enabled()),mode='fast',frame_revision=revision)
+        # passive 局域弹窗不参与动作前 instant 抢占（由任务节点/终检处理），避免正常流程被重复打断
+        found=[(d,m) for d,m in found if not getattr(d,'passive',False)]
         elapsed=self.clock()-start;elapsed_ms=max(0,int(elapsed*1000))
         if elapsed>ACTION_GATE_FAST_BUDGET_SECONDS:
             # 超预算：放弃当轮 instant 检测，只按 pending drain 结果放行（fail-open 于时效，安全由 monitor/节点 checkpoint 兜底）

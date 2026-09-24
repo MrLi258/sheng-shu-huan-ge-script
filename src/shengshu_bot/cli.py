@@ -15,7 +15,7 @@ import numpy as np
 from .collector import CaptureWriter, ManifestEditor
 from .collector_ui import OcrRegionCollector, SceneAnchorCollector, TaskTemplateCollector, confirm_manifest_diff
 from .config import AppConfig, load_config
-from .device import AdbDevice, AndroidDevice, DeviceError, SynchronizedDevice
+from .device import AdbDevice, AndroidDevice, DeviceError, FastTouchDevice, SynchronizedDevice
 from .extensions import VisionFunctionRegistry
 from .ocr import RapidOcrService
 from .orchestration.task_runner import TaskRunner
@@ -62,7 +62,62 @@ def parser() -> argparse.ArgumentParser:
 
 
 def _device(config: AppConfig, serial: str | None) -> AndroidDevice:
-    return SynchronizedDevice(AdbDevice(serial or config.serial, config.adb_path))
+    target = serial or config.serial
+    adb = AdbDevice(target, config.adb_path)
+    backend = None
+    if config.touch_source in ("maatouch", "minitouch"):
+        from .touch import MaaTouchBackend
+        backend = MaaTouchBackend(
+            target, config.adb_path, width=config.width, height=config.height,
+            assets_dir=config.touch_assets_path)
+    return SynchronizedDevice(FastTouchDevice(adb, backend))
+
+
+def _fast(device: AndroidDevice) -> FastTouchDevice | None:
+    inner = getattr(device, "device", None)
+    return inner if isinstance(inner, FastTouchDevice) else None
+
+
+def _start_touch(device: AndroidDevice) -> None:
+    fast = _fast(device)
+    if fast is None or fast.backend is None:
+        return
+    try:
+        fast.start()
+    except DeviceError as exc:
+        # 常驻触控部署/握手失败：降级为纯 adb input，不阻断使用
+        print(f"[WARN] 常驻触控启动失败，回退 adb input: {exc}")
+        fast.backend = None
+
+
+def _close_touch(device: AndroidDevice) -> None:
+    fast = _fast(device)
+    if fast is None or fast.backend is None:
+        return
+    try:
+        fast.close()
+    except DeviceError:
+        pass
+
+
+def bind_device_events(device: AndroidDevice, event_sink) -> None:
+    """事件通道就绪后，把常驻触控后端的状态/回退/不确定事件接入（可观测，spec008）。
+
+    触控后端在设备构建阶段就已创建（彼时事件通道尚不存在），故需在 context 的
+    event_sink 就绪后调用本函数补绑；未启用常驻触控或无 sink 时为空操作。
+    """
+    fast = _fast(device)
+    backend = getattr(fast, "backend", None) if fast else None
+    if backend is None or event_sink is None or not hasattr(backend, "_on_event"):
+        return
+
+    def _on_touch(event: str, payload: dict) -> None:
+        detail = ", ".join(f"{k}={v}" for k, v in (payload or {}).items())
+        event_sink.publish(
+            "touch-event", stage="touch",
+            message=f"触控 {event} {detail}".strip()[:200])
+
+    backend._on_event = _on_touch
 
 
 def _confirm(prompt: str) -> bool:
@@ -236,6 +291,8 @@ def _daemon(config: AppConfig, device: AndroidDevice, args: argparse.Namespace) 
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    device: AndroidDevice | None = None
+    workbench_device: AndroidDevice | None = None
     try:
         config = load_config(args.config)
         config.logs_path.mkdir(parents=True, exist_ok=True)
@@ -243,6 +300,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in {"workbench", "workflow-editor"}:
             from .workbench import run_workbench
             workbench_device = _device(config, args.serial)
+            _start_touch(workbench_device)
             run_workbench(config, task_id=args.task, port=args.port, open_browser=not args.no_open, device=workbench_device,
                           context_factory=lambda mode=RunMode.CONFIRM: _context(config, workbench_device, mode))
             return 0
@@ -254,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "capture-ui":
             from .workbench import run_workbench
             workbench_device = device or _device(config, args.serial)
+            _start_touch(workbench_device)
             run_workbench(config, task_id=getattr(args,"task",None), section="assets", device=workbench_device,
                           capture_mode=args.capture_mode, image_path=args.image,
                           scene_id=getattr(args,"scene",None),
@@ -261,6 +320,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "daemon":
             assert device is not None
+            _start_touch(device)
             return _daemon(config, device, args)
         assert device is not None
         context = _context(config, device, RunMode(getattr(args, "mode", None) or config.mode))
@@ -271,12 +331,17 @@ def main(argv: list[str] | None = None) -> int:
                 matches = WorkflowExecutor().inspect_matches(task, context, screen, template_id)
                 print(f"{template_id}: {len(matches)}" + (f", best={matches[0].confidence:.4f}" if matches else ""))
             return 0
+        _start_touch(device)
         result = TaskRunner(context).run(task)
         print(f"{result.status.value}: {result.message}")
         return 0 if result.status in {TaskStatus.SUCCESS, TaskStatus.COMPLETED, TaskStatus.DRY_RUN} else 1
     except (FileNotFoundError, ValueError, DeviceError, VisionError, TaskValidationError, SceneError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
+    finally:
+        for d in (workbench_device, device):
+            if d is not None:
+                _close_touch(d)
 
 
 if __name__ == "__main__":

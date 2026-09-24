@@ -45,6 +45,9 @@ class TaskDefinition:
     root: Path = Path(".")
     user_parameters: dict[str, Any] = field(default_factory=dict)
     completion_metric: dict[str, Any] | None = None
+    # 任务作用域局域弹窗（task.yaml expected_popups，loader 解析为 PopupDefinition 映射）；
+    # 任务开始时 push 进弹窗检测合集、任务结束 pop，不参与全局常驻检测
+    expected_popups: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

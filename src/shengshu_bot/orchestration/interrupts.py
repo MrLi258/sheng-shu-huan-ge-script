@@ -43,6 +43,11 @@ class PopupDefinition:
     # 该弹窗可能同类堆叠多个（如积压红包）：一次处理工作流只消一个、露出下一个属正常，
     # 处理后同 id 仍在场应继续处理而非判"假成功"；安全由实例上限 + chain_timeout 兜底
     stackable: bool = False
+    # 任务作用域局域弹窗（task.yaml expected_popups）：
+    #  scope='task' 时仅在所属任务执行窗口期存在于检测合集（任务结束即 pop）；
+    #  passive=True 时不主动抢占入队，正常路径由任务节点自行处理，仅在弹窗链终检扫描时被排空
+    scope: str = 'global'
+    passive: bool = False
 
 
 def load_interrupts(root: Path, overrides=None) -> dict[str, PopupDefinition]:
