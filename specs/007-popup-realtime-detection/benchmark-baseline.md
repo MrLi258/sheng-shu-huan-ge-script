@@ -8,16 +8,37 @@
   - `uv run python scripts/benchmark_capture.py --channel screencap --frames 100 --contention`
   - `uv run python scripts/benchmark_capture.py --channel screencap --frames 60 --detect`（静止页）
   - 动态组：在采样期间手动切换页面/呼出弹窗，再跑一次 `--detect`。
-- 阶段二通道（minicap / scrcpy）为预留位，接入后补列。
+  - minicap（M0 已接入）：`uv run python scripts/benchmark_capture.py --channel minicap --serial emulator-5554 --adb-path D:/software/LDPlayer9/adb.exe --frames 300 --port 17170 --json`
+  - scrcpy 为官方 exe 人工实测（Python 集成受阻，见 §1.1 选型结论）。
 
 ## 1. 截图通道延迟（SC-002 依据）
 
 | 通道 | 状态 | p50 (ms) | p95 (ms) | max (ms) | 估算 fps | 录制日期/机器 |
 |---|---|---|---|---|---|---|
-| screencap（改造前基线） | 待真机 | 待真机 | 待真机 | 待真机 | 待真机 | 待真机 |
+| screencap（改造前基线，5554，手动 6 次） | 已实测 | ~630 | — | 830 | ~1.5 | 2026-09-23 / 雷电 5554 |
+| screencap（改造前基线，5556，手动 6 次） | 已实测 | ~500 | — | 560 | ~2.0 | 2026-09-23 / 雷电 5556 |
 | screencap + OnDemandFrameSource（L1） | 待真机 | 待真机 | 待真机 | 待真机 | 待真机 | 待真机 |
-| minicap（L2，预留） | 未接入 | — | — | — | — | — |
-| scrcpy（L2，预留） | 未接入 | — | — | — | — | — |
+| minicap（L2，5554，frames 300） | 已实测 | 15.74 | 32.06 | 72.65 | 56.5 | 2026-09-23 23:56 / 雷电 5554 |
+| minicap（L2，5556，frames 300） | 已实测 | 17.30 | 34.61 | 36.85 | 46.3 | 2026-09-23 23:56 / 雷电 5556 |
+| scrcpy（L2，5554，官方 exe 15s） | 已实测落选 | — | — | — | 36–58（波动，约 46，有跳帧） | 2026-09-23 / 雷电 5554 |
+
+> screencap 挂起口径：ADB 子进程单次 timeout=15s、截图层静默重试 3 次，一次截图墙钟最坏可达 16–46s（见 device.py），稳态延迟如上。
+> minicap 解码：两台均 300/300 成功、断流(>1s)=0；JPEG p50 5554=211KB、5556=79KB（画面复杂度不同）。
+
+## 1.1 阶段二帧流选型结论（M0，2026-09-23）
+
+**选型：minicap。** 两台雷电（Android 9 / SDK28 / x86_64 / 720×1280）实测：
+
+| 维度 | minicap（Airtest 预编译，MY fork） | scrcpy v4.1 |
+|---|---|---|
+| 实测帧率 | 46–56 fps，稳定 | 36–58 fps，波动、有跳帧 |
+| 帧间隔 P95 / max | 32–35ms / 37–73ms | 未逐帧统计（窗口 FPS 口径） |
+| 输出格式 | **JPEG，cv2.imdecode 直接解码，零新依赖** | H.264，需解码器 |
+| Python 集成成本 | 单 socket；二进制已入库 `assets/runtime/minicap/x86_64/`（minicap 894KB + minicap.so 27KB） | 双 socket（视频+控制）；py-scrcpy-client 钉 `av<10`，Windows+Py3.12 无预编译 wheel、源码构建失败；需另接 ffmpeg/PyAV |
+| 部署 | push 2 文件、chmod，启动 <2s | push scrcpy-server 734KB，需管理解码 |
+| 断流/解码失败 | 0 / 0（300 帧×2 台） | 有 frames skipped |
+
+**结论**：两者端到端延迟同量级（17–73ms，远超 SC-002 的 P95≤500ms / 阶段二 <100ms 目标），但 minicap 在雷电上更稳定、输出 JPEG 可直接复用现有 OpenCV、零新增原生依赖、部署最简，故选 minicap。**screencap 永久保留为自动降级兜底**（research D12 契约）；scrcpy 不入库，仅保留本次实测记录。触控 minitouch 不在阶段二范围。
 
 ## 2. 监测取帧（共享帧 / 固定节拍 / 竞争）
 
