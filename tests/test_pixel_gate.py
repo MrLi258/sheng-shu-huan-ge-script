@@ -97,3 +97,37 @@ def test_all_real_popup_anchor_probes_build_and_run_under_budget():
             probe.passes(screen, region.pixels(W, H))
     per_round_ms = (time.perf_counter() - started) / rounds * 1000
     assert per_round_ms < 5.0, f"全量探针单轮 {per_round_ms:.2f}ms 超过 5ms 预算"
+
+
+def test_probe_tolerates_removed_isolated_speckle():
+    """孤立 1 像素高对比杂色不进探针；同画面去掉该杂色（抗锯齿/文案变化）仍放行。"""
+    bg = (213, 222, 223)
+    template = np.full((24, 24, 3), bg, np.uint8)
+    template[5, 7] = (25, 0, 211)  # 孤立红色杂色（不成簇）
+    probe = build_pixel_probe(template)
+    screen = _screen()
+    x, y = 100, 200
+    screen[y:y + 24, x:x + 24] = np.full((24, 24, 3), bg, np.uint8)  # 背景在、杂色消失
+    assert probe.passes(screen, (x, y, x + 24, y + 24))
+
+
+def test_probe_tolerates_one_feature_color_change():
+    """探针含 1 块随文案变化的特征色、其余为稳定背景；特征色消失时比例判定仍放行（smelt 场景）。"""
+    bg = (213, 222, 223)
+    template = np.full((24, 24, 3), bg, np.uint8)
+    template[10:13, 10:13] = (25, 0, 211)  # 成簇红色（旧文案文字色）
+    probe = build_pixel_probe(template)
+    screen = _screen()
+    x, y = 100, 200
+    screen[y:y + 24, x:x + 24] = np.full((24, 24, 3), bg, np.uint8)  # 背景在、红色块消失
+    assert probe.passes(screen, (x, y, x + 24, y + 24))
+
+
+def test_probe_still_rejects_when_background_absent():
+    """比例判定不放纵：弹窗背景整体不在场（另一画面）时仍拒绝，粗筛保持有效。"""
+    bg = (213, 222, 223)
+    template = np.full((24, 24, 3), bg, np.uint8)
+    template[10:13, 10:13] = (25, 0, 211)
+    probe = build_pixel_probe(template)
+    other = np.full((H, W, 3), (40, 60, 90), np.uint8)  # 背景与特征色都不在
+    assert not probe.passes(other, (100, 200, 124, 224))

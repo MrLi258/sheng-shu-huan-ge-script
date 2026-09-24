@@ -39,6 +39,16 @@ PROBE_DEFAULT_TOLERANCE = 18
 # 探针只在局部搜索区生效：超过该像素数的大区域（典型为未指定 region 的全屏锚点）
 # 颜色几乎必然存在、粗筛无收益且成本高，直接放行到 matchTemplate（安全方向，不漏检）
 PROBE_MAX_REGION_PIXELS = 60_000
+# 探针取样稳健性（smelt 漏检根治）：代表色只选"邻域成簇"的稳定结构色，
+# 剔除仅 1~2 像素的孤立杂色（易随文案/抗锯齿变化消失而误杀）。
+PROBE_NEIGHBOR_RADIUS = 1        # 取样邻域半径 1 → 3×3
+PROBE_COLOR_CLUSTER_DELTA = 25   # 邻域像素与取样点每通道差 ≤25 计为同簇
+PROBE_MIN_CLUSTER_SIZE = 3       # 邻域内同簇像素 ≥3 才算稳定结构色
+PROBE_MIN_STABLE_POINTS = 4      # 成簇点 ≥4 才只用稳定点；否则回退固定选点（无结构模板）
+PROBE_TARGET_POINTS = 6          # 稳定分支目标取样点数
+PROBE_MAX_POINTS = 8
+# passes 判定保守化：代表色命中比例 ≥ 该值即放行，个别点轻微变化不误杀（宁放行 matchTemplate）
+PROBE_MIN_MATCH_RATIO = 0.6
 
 
 class PixelProbe:
@@ -74,24 +84,31 @@ class PixelProbe:
         # 容差邻域 bin 是否有像素；邻域按容差保守外扩，宁可多计也不漏判（粗筛安全方向）。
         bins = 32
         hist = cv2.calcHist([crop], [0, 1, 2], None, [bins, bins, bins], [0, 256, 0, 256, 0, 256])
+        matched = 0
         for _dx, _dy, bgr, tolerance in self.points:
             span = []
             for channel, value in enumerate(bgr):
                 low = max(0, int(np.floor((value - tolerance) / 256 * bins)))
                 high = min(bins - 1, int(np.ceil((value + tolerance) / 256 * bins)))
                 span.append(slice(low, high + 1))
-            if hist[tuple(span)].sum() == 0:
-                return False
-        return True
+            if hist[tuple(span)].sum() > 0:
+                matched += 1
+        # 保守判定：足够比例代表色在即放行；个别点缺失（轻微画面变化）不否决
+        return matched / len(self.points) >= PROBE_MIN_MATCH_RATIO
 
 
 def build_pixel_probe(template: np.ndarray, tolerance: int = PROBE_DEFAULT_TOLERANCE) -> PixelProbe:
-    """从模板数组派生探针：四角内缩 + 中心 + 与中心灰度差最大点（K=5~8，去重保序）。"""
+    """从模板派生探针。
+
+    代表色只取"邻域成簇"的稳定结构色（背景/色块），剔除孤立 1~2 像素杂色；
+    与中心灰度差最大的特征点也限定在成簇点内。无成簇结构（随机噪声/纯细碎文字）
+    时回退"四角+中心+全图差异点"，保证探针不退化、不轻易 disabled。
+    """
     height, width = template.shape[:2]
     if height < 3 or width < 3:
         return PixelProbe((), tolerance)
     inset = 2 if min(height, width) >= 5 else 0
-    raw = [
+    fixed = [
         (inset, inset),
         (width - 1 - inset, inset),
         (inset, height - 1 - inset),
@@ -99,12 +116,54 @@ def build_pixel_probe(template: np.ndarray, tolerance: int = PROBE_DEFAULT_TOLER
         (width // 2, height // 2),
     ]
     gray = cv2.cvtColor(template, cv2.COLOR_BGR2GRAY).astype(np.int16)
-    center = gray[height // 2, width // 2]
-    max_y, max_x = np.unravel_index(int(np.argmax(np.abs(gray - center))), gray.shape)
-    raw.append((int(max_x), int(max_y)))
+    center_gray = gray[height // 2, width // 2]
+
+    def clustered(dx: int, dy: int) -> bool:
+        x0 = max(0, dx - PROBE_NEIGHBOR_RADIUS)
+        x1 = min(width, dx + PROBE_NEIGHBOR_RADIUS + 1)
+        y0 = max(0, dy - PROBE_NEIGHBOR_RADIUS)
+        y1 = min(height, dy + PROBE_NEIGHBOR_RADIUS + 1)
+        patch = template[y0:y1, x0:x1][:, :, :3].astype(np.int16)
+        close = (np.abs(patch - template[dy, dx][:3].astype(np.int16)) <= PROBE_COLOR_CLUSTER_DELTA).all(axis=2)
+        return int(close.sum()) >= PROBE_MIN_CLUSTER_SIZE
+
+    # 候选池：固定位置 + 稀疏网格（覆盖全图，便于找到成簇特征点）
+    step = max(2, min(height, width) // 6)
+    grid = [(x, y) for y in range(0, height, step) for x in range(0, width, step)]
+    pool, pool_seen = [], set()
+    for point in fixed + grid:
+        if point in pool_seen:
+            continue
+        pool_seen.add(point)
+        pool.append(point)
+    stable = [point for point in pool if clustered(*point)]
+
+    if len(stable) >= PROBE_MIN_STABLE_POINTS:
+        stable_set = set(stable)
+        chosen = [point for point in fixed if point in stable_set]
+        # 替代旧"全图 argmax"：只在成簇点中取与中心灰度差最大者，排除孤立杂色
+        feature = max(stable, key=lambda p: abs(int(gray[p[1], p[0]]) - int(center_gray)))
+        if feature not in chosen:
+            chosen.append(feature)
+        for point in stable:
+            if len(chosen) >= PROBE_TARGET_POINTS:
+                break
+            if point not in chosen:
+                chosen.append(point)
+        coords = chosen[:PROBE_MAX_POINTS]
+    else:
+        # 无成簇结构：回退固定点 + 全图差异最大点
+        max_y, max_x = np.unravel_index(int(np.argmax(np.abs(gray - center_gray))), gray.shape)
+        fallback = fixed + [(int(max_x), int(max_y))]
+        coords, fb_seen = [], set()
+        for point in fallback:
+            if point in fb_seen:
+                continue
+            fb_seen.add(point)
+            coords.append(point)
 
     points, seen = [], set()
-    for dx, dy in raw:
+    for dx, dy in coords:
         dx = int(min(max(dx, 0), width - 1))
         dy = int(min(max(dy, 0), height - 1))
         if (dx, dy) in seen:
