@@ -149,7 +149,7 @@ workflows:
       target:
         template: boss-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-boss-enterd
       type: wait-until
@@ -160,7 +160,7 @@ workflows:
         ocr: ser-boss-btn-ocr
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-ser-selected
       type: wait-until
@@ -170,7 +170,7 @@ workflows:
       target:
         template: boss-ser-exclusive-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-exclusive
       type: wait-until
@@ -222,7 +222,7 @@ workflows:
         target:
           template: exclusive-gointo-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-return-home
         type: wait-until
@@ -240,7 +240,7 @@ workflows:
       target:
         template: purchase-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: purchase-times-ocr
       type: ocr
@@ -280,7 +280,7 @@ workflows:
         target:
           template: purchase-times-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: set-purchase-remain-times
         type: set
@@ -295,7 +295,7 @@ workflows:
       target:
         template: purchase-times-popup-close-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-return-exclusive
       type: wait-until

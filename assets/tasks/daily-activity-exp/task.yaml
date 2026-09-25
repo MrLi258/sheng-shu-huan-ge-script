@@ -4,9 +4,7 @@ name: 日常活动-经验本
 screen:
   width: 720
   height: 1280
-completion_metric: {variable: 
-    daily_activity_dungeon_adventure_exp_times_recognize_remain_text, label: 
-    剩余次数, cast: integer, operator: lte}
+completion_metric: {variable: daily_activity_dungeon_adventure_exp_times_recognize_remain_text, label: 剩余次数, cast: integer, operator: lte}
 variables:
   if_purchase_exp_up: {type: boolean, default: true}
   purchase_exp_up_level: {type: integer, default: 3}
@@ -129,8 +127,7 @@ templates:
       width: 188
       height: 44
   daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button:
-    file: 
-      action/daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button.png
+    file: action/daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button.png
     threshold: 0.86
     region:
       x: 404
@@ -138,8 +135,7 @@ templates:
       width: 173
       height: 51
   daily-activity-dungeon-adventure-exp-purchase-count-popup-close-button:
-    file: 
-      action/daily-activity-dungeon-adventure-exp-purchase-count-popup-close-button.png
+    file: action/daily-activity-dungeon-adventure-exp-purchase-count-popup-close-button.png
     threshold: 0.86
     region:
       x: 603
@@ -229,22 +225,14 @@ templates:
 workflows:
   main:
     steps:
-    - {id: enter-daily, type: click, target: {template: daily-activity-entry}}
-    - {id: wait-daily, type: wait-until, condition: 
-        matches("daily-activity-page-entered"), timeout_seconds: 10}
-    - {id: enter-dungeon, type: click, target: {template: 
-          daily-activity-dungeon-entry}}
-    - {id: wait-dungeon, type: wait-until, condition: 
-        matches("daily-activity-dungeon-entered"), timeout_seconds: 10}
-    - {id: enter-adventure, type: click, target: {template: 
-          daily-activity-dungeon-adventure}}
-    - {id: wait-adventure, type: wait-until, condition: 
-        matches("daily-activity-dungeon-adventure-enterd"), timeout_seconds: 10}
-    - {id: enter-adventure-exp, type: click, target: {template: 
-          daily-activity-dungeon-adventure-exp-entry}}
-    - {id: wait-adventure-exp, type: wait-until, condition: 
-        matches("daily-activity-dungeon-adventure-exp-entered"), timeout_seconds: 
-        10}
+    - {id: enter-daily, type: click, target: {template: daily-activity-entry}, retry: {max_retries: 10, interval_seconds: 1}}
+    - {id: wait-daily, type: wait-until, condition: matches("daily-activity-page-entered"), timeout_seconds: 10}
+    - {id: enter-dungeon, type: click, target: {template: daily-activity-dungeon-entry}, retry: {max_retries: 10, interval_seconds: 1}}
+    - {id: wait-dungeon, type: wait-until, condition: matches("daily-activity-dungeon-entered"), timeout_seconds: 10}
+    - {id: enter-adventure, type: click, target: {template: daily-activity-dungeon-adventure}, retry: {max_retries: 10, interval_seconds: 1}}
+    - {id: wait-adventure, type: wait-until, condition: matches("daily-activity-dungeon-adventure-enterd"), timeout_seconds: 10}
+    - {id: enter-adventure-exp, type: click, target: {template: daily-activity-dungeon-adventure-exp-entry}, retry: {max_retries: 10, interval_seconds: 1}}
+    - {id: wait-adventure-exp, type: wait-until, condition: matches("daily-activity-dungeon-adventure-exp-entered"), timeout_seconds: 10}
     - id: if-purchase-go-times
       type: if
       condition: if_purchase_go_times
@@ -254,7 +242,7 @@ workflows:
         target:
           template: daily-activity-dungeon-adventure-exp-purchase-count-button
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: call-purchase-go-times
         type: call-workflow
@@ -271,10 +259,8 @@ workflows:
         width: 163
         height: 30
       output: daily_activity_dungeon_adventure_exp_times_recognize_raw
-      confidence_output: 
-        daily_activity_dungeon_adventure_exp_times_recognize_confidence
-      accepted_output: 
-        daily_activity_dungeon_adventure_exp_times_recognize_accepted
+      confidence_output: daily_activity_dungeon_adventure_exp_times_recognize_confidence
+      accepted_output: daily_activity_dungeon_adventure_exp_times_recognize_accepted
       minimum_confidence: 0.8
       preprocess:
         grayscale: true
@@ -285,22 +271,17 @@ workflows:
       type: regex
       input: daily_activity_dungeon_adventure_exp_times_recognize_raw
       pattern: 剩余次数：\s*(?P<remain>\d+)/(?P<total>\d+)
-      matched_output: 
-        daily_activity_dungeon_adventure_exp_times_recognize_matched
+      matched_output: daily_activity_dungeon_adventure_exp_times_recognize_matched
       groups:
         remain:
-          output: 
-            daily_activity_dungeon_adventure_exp_times_recognize_remain_text
+          output: daily_activity_dungeon_adventure_exp_times_recognize_remain_text
           default: '0'
         total:
-          output: 
-            daily_activity_dungeon_adventure_exp_times_recognize_total_text
+          output: daily_activity_dungeon_adventure_exp_times_recognize_total_text
           default: '0'
     - id: if-go-times-gt0
       type: if
-      condition: 
-        int(daily_activity_dungeon_adventure_exp_times_recognize_remain_text) > 
-        0
+      condition: int(daily_activity_dungeon_adventure_exp_times_recognize_remain_text) > 0
       then:
       - id: call-go-and-purchase-level-up
         type: call-workflow
@@ -322,15 +303,12 @@ workflows:
     steps:
     - id: wait-purchase-popup
       type: wait-until
-      condition: 
-        matches("daily-activity-dungeon-adventure-exp-purchase-count-popup")
+      condition: matches("daily-activity-dungeon-adventure-exp-purchase-count-popup")
     - id: ocr-purchase-times-remain
       type: ocr
       output: daily_activity_dungeon_adventure_exp_could_purchase_count_raw
-      confidence_output: 
-        daily_activity_dungeon_adventure_exp_could_purchase_count_confidence
-      accepted_output: 
-        daily_activity_dungeon_adventure_exp_could_purchase_count_accepted
+      confidence_output: daily_activity_dungeon_adventure_exp_could_purchase_count_confidence
+      accepted_output: daily_activity_dungeon_adventure_exp_could_purchase_count_accepted
       region:
         x: 277
         y: 593
@@ -345,18 +323,14 @@ workflows:
     - id: regex
       type: regex
       input: daily_activity_dungeon_adventure_exp_could_purchase_count_raw
-      pattern: 
-        今日可购买\s*(?P<could_purchase_remain>\d+)/(?P<could_purchase_total>\d+)
-      matched_output: 
-        daily_activity_dungeon_adventure_exp_could_purchase_count_matched
+      pattern: 今日可购买\s*(?P<could_purchase_remain>\d+)/(?P<could_purchase_total>\d+)
+      matched_output: daily_activity_dungeon_adventure_exp_could_purchase_count_matched
       groups:
         could_purchase_remain:
-          output: 
-            daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text
+          output: daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text
           default: '0'
         could_purchase_total:
-          output: 
-            daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_total_text
+          output: daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_total_text
           default: '0'
     - id: while-purchase-times-remain-gt0
       type: while
@@ -366,30 +340,25 @@ workflows:
       - id: click-purchase-ensure
         type: click
         target:
-          template: 
-            daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button
+          template: daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: set-purchase-times-remain
         type: set
-        variable: 
-          daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text
-        value: 
-          string(int(daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text)
-          - 1)
-      condition: 
-        int(daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text)
-        > 0
+        variable: daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text
+        value: string(int(daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text) - 1)
+      condition: int(daily_activity_dungeon_adventure_exp_could_purchase_count_could_purchase_remain_text) > 0
     - id: wait-popup-still
       type: wait-until
-      condition: 
-        matches("daily-activity-dungeon-adventure-exp-purchase-count-popup")
+      condition: matches("daily-activity-dungeon-adventure-exp-purchase-count-popup")
     - id: click-purchase-popup-close-btn
       type: click
       target:
-        template: 
-          daily-activity-dungeon-adventure-exp-purchase-count-popup-close-button
+        template: daily-activity-dungeon-adventure-exp-purchase-count-popup-close-button
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: sleep-2
       type: sleep
       seconds: 1
@@ -420,7 +389,7 @@ workflows:
       target:
         template: daily-activity-dungeon-adventure-exp-gointo
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-activity-dungeon-adventure-exp-gointo-finish-copy
       type: wait-until
@@ -475,7 +444,7 @@ workflows:
             target:
               template: exp-triple-purchase
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
           else:
           - id: if-purchase-double-exp-up-copy
@@ -487,7 +456,7 @@ workflows:
               target:
                 template: exp-double-purchase
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
             else:
             - id: click-exp-one-point-five-purchase-copy
@@ -495,7 +464,7 @@ workflows:
               target:
                 template: exp-one-point-five-purchase
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
             - id: sleep-copy
               type: sleep
@@ -520,7 +489,7 @@ workflows:
                 target:
                   template: batch-use-popup-ensure
                 retry:
-                  max_retries: 3
+                  max_retries: 10
                   interval_seconds: 1
               else: []
     interface:

@@ -149,7 +149,7 @@ workflows:
       target:
         template: over-popup-close-btn
       retry:
-        max_retries: 6
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("over-popup-close-btn")
     - id: call-draw-chest-reward
@@ -165,7 +165,7 @@ workflows:
       target:
         template: fantasy-tales-entry
       retry:
-        max_retries: 6
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("fantasy-tales-entry")
     - id: wait-chest-draw-popup-close-btn
@@ -211,7 +211,7 @@ workflows:
             target:
               template: could-draw-chest
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
           else:
           - id: break
@@ -224,7 +224,7 @@ workflows:
           target:
             template: chest-draw-succ-popup-ensure-btn
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
             success_condition: not matches("chest-draw-succ-popup-ensure-btn")
       else: []
@@ -268,7 +268,7 @@ workflows:
             target:
               template: could-draw-chest
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
           else:
           - id: break-copy
@@ -281,7 +281,7 @@ workflows:
           target:
             template: chest-draw-succ-popup-ensure-btn
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
             success_condition: not matches("chest-draw-succ-popup-ensure-btn")
       else: []
@@ -290,7 +290,7 @@ workflows:
       target:
         template: chest-draw-popup-close-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("chest-draw-popup-close-btn")
     - id: sleep-2

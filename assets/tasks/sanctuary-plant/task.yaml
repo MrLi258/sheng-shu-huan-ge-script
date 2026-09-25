@@ -191,7 +191,7 @@ workflows:
       target:
         template: sanctuary-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-until
       type: wait-until
@@ -202,7 +202,7 @@ workflows:
         ocr: sanctuary-investigation-office
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: sleep
       type: sleep
@@ -213,7 +213,7 @@ workflows:
         ocr: sanc-inves-offi-plant-part
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: if-could-draw-fertilizer
       type: if
@@ -224,14 +224,14 @@ workflows:
         target:
           template: draw-fertilizer
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: click-2
         type: click
         target:
           template: draw-result-ensure-btn
         retry:
-          max_retries: 7
+          max_retries: 10
           interval_seconds: 1
       else: []
     - id: match-mature-logo
@@ -266,7 +266,7 @@ workflows:
         target:
           template: continue-plant
         retry:
-          max_retries: 6
+          max_retries: 10
           interval_seconds: 1
       - id: call-choose-seed-to-sow
         type: call-workflow
@@ -298,6 +298,9 @@ workflows:
         target:
           variable: match_sow_logo
         candidate_validation: none
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: call-choose-seed-to-sow-copy
         type: call-workflow
         workflow: choose-seed-to-sow
@@ -325,7 +328,7 @@ workflows:
         target:
           template: seed-1
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       else:
       - id: if-seed-2
@@ -337,7 +340,7 @@ workflows:
           target:
             template: seed-2
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         else:
         - id: if-seed-3
@@ -349,7 +352,7 @@ workflows:
             target:
               template: seed-3
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
           else:
           - id: if-seed-4
@@ -361,7 +364,7 @@ workflows:
               target:
                 template: seed-4
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
             else:
             - id: if-seed-5
@@ -373,7 +376,7 @@ workflows:
                 target:
                   template: seed-5
                 retry:
-                  max_retries: 3
+                  max_retries: 10
                   interval_seconds: 1
               else:
               - id: if-seed-6
@@ -385,7 +388,7 @@ workflows:
                   target:
                     template: seed-6
                   retry:
-                    max_retries: 3
+                    max_retries: 10
                     interval_seconds: 1
                 else:
                 - id: if-seed-7
@@ -397,7 +400,7 @@ workflows:
                     target:
                       template: seed-7
                     retry:
-                      max_retries: 3
+                      max_retries: 10
                       interval_seconds: 1
                   else: []
     - id: sleep-2
@@ -408,7 +411,7 @@ workflows:
       target:
         template: seed-choose-popup-sow-all-btn
       retry:
-        max_retries: 5
+        max_retries: 10
         interval_seconds: 1
     - id: sleep-3
       type: sleep
@@ -422,7 +425,7 @@ workflows:
         target:
           template: seed-purchase-ensure-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       else: []
     interface:

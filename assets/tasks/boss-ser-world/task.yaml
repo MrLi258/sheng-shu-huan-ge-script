@@ -118,7 +118,7 @@ workflows:
       target:
         template: boss-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-boss
       type: wait-until
@@ -129,7 +129,7 @@ workflows:
         ocr: ser-boss-btn-ocr
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-ser
       type: wait-until
@@ -139,7 +139,7 @@ workflows:
       target:
         template: boss-ser-world
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-world
       type: wait-until
@@ -185,7 +185,7 @@ workflows:
             index: 0
             order: confidence-desc
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-home
         type: wait-until

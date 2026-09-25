@@ -145,7 +145,7 @@ workflows:
       target:
         template: daily-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-entered
       type: wait-until
@@ -155,7 +155,7 @@ workflows:
       target:
         template: daily-dung
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-dung-sel
       type: wait-until
@@ -165,7 +165,7 @@ workflows:
       target:
         template: daily-dung-adv
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-dung-adv-sel
       type: wait-until
@@ -174,6 +174,9 @@ workflows:
       type: click
       target:
         template: daily-gold-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: wait-daily-gold-se
       type: wait-until
       condition: matches("daily-gold-sel")
@@ -221,7 +224,7 @@ workflows:
         target:
           template: go-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-home-copy
         type: wait-until
@@ -242,7 +245,7 @@ workflows:
         target:
           template: purchase-entry
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: call-purchase-go-times
         type: call-workflow
@@ -260,7 +263,7 @@ workflows:
         target:
           template: go-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep
         type: sleep

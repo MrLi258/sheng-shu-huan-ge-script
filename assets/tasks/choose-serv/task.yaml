@@ -90,7 +90,7 @@ workflows:
         target:
           template: start-game-page
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("start-game-page")
       - id: wait-home
