@@ -297,15 +297,10 @@ class RunManager:
                 session.context=context
                 context.confirm=session.confirmation.request
                 context.choose_scene=session.confirmation.choose_scene
-                if getattr(context,'frame_source',None) is None and self.config is not None:
-                    from ..frame import build_frame_source
-                    context.frame_source=build_frame_source(
-                        context.device,frame_mode=self.config.frame_source,
-                        adb_path=self.config.adb_path,serial=self.config.serial,
-                        width=self.config.width,height=self.config.height,
-                        assets_dir=self.config.stream_assets_path,
-                        event_sink=getattr(context,'event_sink',None),
-                        allow_fallback=self.config.allow_runtime_fallback)
+                # 帧源为设备级共享单例（_context 已注入），run 不再自建/关闭。
+                # 把共享帧源与触控后端事件接到本 run 的 sink（sink 此时已就绪）。
+                from ..cli import bind_device_events
+                bind_device_events(getattr(context, 'device', None), redacting_sink)
                 if selected:
                     from ..orchestration.popup_monitor import PopupMonitor
                     from ..orchestration.arbiter import RuntimeArbiter
@@ -354,11 +349,7 @@ class RunManager:
                 if lifecycle_node:session.lifecycle_trace.append({"node_id":session.current_node_id,"kind":lifecycle_node["kind"],"status":"failed","error":str(exc)})
             finally:
                 if monitor:monitor.stop()
-                frame_source=getattr(context,'frame_source',None)
-                if frame_source is not None and hasattr(frame_source,'close'):
-                    try:frame_source.close()
-                    except Exception:pass
-                context.frame_source=None
+                # 共享帧源跟随设备，run 结束不关闭（避免下个 run 重启 minicap）。
                 self.lease.release(session.id)
                 self.sink.publish("run-finished",run_id=session.id,status=session.status,result="[REDACTED]" if session.sensitive_values else str(session.result))
                 session.snapshot={**_redact(self.sink.snapshot(),session.sensitive_values),"current_node_id":session.current_node_id,"current_route":session.current_route,"lifecycle_trace":_redact(session.lifecycle_trace[-100:],session.sensitive_values)}
@@ -396,16 +387,8 @@ class RunManager:
                 context=self.context_factory(RunMode(mode));context.mode=RunMode(mode);context.debug_controller=session.controller;context.event_sink=redacting_sink
                 context.workflow_library=library;session.context=context
                 context.confirm=session.confirmation.request;context.choose_scene=session.confirmation.choose_scene
-                if getattr(context,'frame_source',None) is None and self.config is not None:
-                    from ..frame import build_frame_source
-                    context.frame_source=build_frame_source(
-                        context.device,frame_mode=self.config.frame_source,
-                        adb_path=self.config.adb_path,serial=self.config.serial,
-                        width=self.config.width,height=self.config.height,
-                        assets_dir=self.config.stream_assets_path,
-                        event_sink=redacting_sink,
-                        allow_fallback=self.config.allow_runtime_fallback)
-                # 触控后端事件接到工作台主 sink（设备级、跨账号稳定，不随账号 sink 切换）
+                # 帧源为设备级共享单例（_context 已注入），lifecycle 不自建/关闭。
+                # 共享帧源与触控后端事件接到工作台主 sink（设备级、跨账号稳定，不随账号 sink 切换）。
                 from ..cli import bind_device_events
                 bind_device_events(getattr(context, 'device', None), self.sink)
                 for index,(target,state) in enumerate(zip(accounts,session.account_runs)):
@@ -455,11 +438,7 @@ class RunManager:
                 for item in session.account_runs:
                     if item["status"]=="queued":item["status"]="skipped";item["error"]="用户停止，未执行" if stopped else "前序账号失败，未执行"
             finally:
-                frame_source=getattr(context,'frame_source',None)
-                if frame_source is not None and hasattr(frame_source,'close'):
-                    try:frame_source.close()
-                    except Exception:pass
-                context.frame_source=None
+                # 共享帧源跟随设备，lifecycle 结束不关闭。
                 self.lease.release(session.id);self.sink.publish("run-finished",run_id=session.id,account_id=session.current_account_id,status=session.status,result="[REDACTED]");session.snapshot={**_redact(self.sink.snapshot(),session.sensitive_values),"current_node_id":session.current_node_id,"current_route":session.current_route,"lifecycle_trace":list(session.lifecycle_trace),"current_account_id":session.current_account_id,"account_runs":_redact(session.account_runs,session.sensitive_values)}
                 with self._lock:
                     if self._active==session.id:self._active=None

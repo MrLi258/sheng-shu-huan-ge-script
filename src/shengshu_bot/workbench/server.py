@@ -129,6 +129,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             swipe_tests.close()
             if runs:runs.close()
             if daemon:daemon.stop()
+            if device is not None:
+                from ..frame import close_shared_frame_source
+                close_shared_frame_source(device)
 
     app=FastAPI(title="圣树唤歌可视化工作台", docs_url=None, redoc_url=None, lifespan=lifespan)
     from fastapi.responses import JSONResponse
@@ -249,6 +252,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         try:
             candidate=SynchronizedDevice(AdbDevice(item[2],config.adb_path))
             if not candidate.is_online() or candidate.display_size()!=(720,1280):raise ValueError("目标设备不在线或分辨率不是720×1280")
+            if device is not None:
+                from ..frame import close_shared_frame_source
+                close_shared_frame_source(device)
             device=candidate
             swipe_tests.device=candidate
             swipe_captures.clear()

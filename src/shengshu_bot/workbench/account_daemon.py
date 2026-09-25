@@ -41,18 +41,8 @@ class AccountDaemonManager:
                  if key in self.account_store.field_definitions and self.account_store.field_definitions[key].get("secret") and value is not None}
         self.context = self.context_factory(mode)
         self.context.event_sink = _RedactingSink(self.sink, secrets)
-        # 帧源：按 config 预建（stream 常驻帧流，断流自动降级 on-demand）；
-        # 否则 _with_popup_handler 只会兜底为纯 on-demand，多账号不享受帧流加速（spec008）
-        if getattr(self.context, "frame_source", None) is None:
-            from ..frame import build_frame_source
-            self.context.frame_source = build_frame_source(
-                self.context.device, frame_mode=self.config.frame_source,
-                adb_path=self.config.adb_path, serial=self.config.serial,
-                width=self.config.width, height=self.config.height,
-                assets_dir=self.config.stream_assets_path,
-                event_sink=getattr(self.context, "event_sink", None),
-                allow_fallback=self.config.allow_runtime_fallback)
-        # 触控后端事件接入：后端在设备构建阶段创建，此时事件通道才就绪
+        # 帧源为设备级共享单例（_context 已注入），多账号调度不自建/关闭。
+        # 共享帧源与触控后端事件接入：设备在构建阶段创建，此时事件通道才就绪。
         from ..cli import bind_device_events
         bind_device_events(self.context.device, getattr(self.context, "event_sink", None))
         from ..scenes import SceneLoader, SceneRecognizer
@@ -138,14 +128,7 @@ class AccountDaemonManager:
         if self.scheduler: self.scheduler.stop("用户停止")
         if self.context: self.context.preemption.request("account-daemon-stop", 1_000_000)
         if self.thread: self.thread.join(timeout=3)
-        if self.context:
-            frame_source = getattr(self.context, "frame_source", None)
-            if frame_source is not None and hasattr(frame_source, "close"):
-                try:
-                    frame_source.close()
-                except Exception:  # noqa: BLE001
-                    pass
-            self.context.frame_source = None
+        # 共享帧源跟随设备，stop 不关闭（下次调度复用，避免重启 minicap）。
         self.status = "stopped"
 
     def snapshot(self):

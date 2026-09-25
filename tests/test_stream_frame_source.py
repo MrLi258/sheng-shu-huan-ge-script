@@ -185,18 +185,20 @@ def test_frame_timing_counts_inflight_gap():
 
 
 def test_cleanup_swallows_adb_failure(monkeypatch):
-    """adb server 假死（命令超时）时清理仍不抛、端口/套接字复位，避免 close exit=1。"""
+    """adb server 假死（命令超时）时清理仍不抛、套接字/forward 复位，避免 close exit=1。"""
     clock = FakeClock()
     source = source_with_clock(clock)
     source._sock = socket.socket()
     source._bound_port = 1234
+    source._forward_established = True
 
     def boom(*a, **k):
         raise subprocess.TimeoutExpired("adb", 1)
 
     monkeypatch.setattr(subprocess, "run", boom)
     source._cleanup_connection()  # 不抛
-    assert source._sock is None and source._bound_port is None
+    assert source._sock is None
+    assert source._forward_established is False  # forward 已清理、标记复位
 
 
 def test_receive_loop_counts_empty_and_corrupt_frames():
