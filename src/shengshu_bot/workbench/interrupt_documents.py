@@ -2,7 +2,7 @@ import re
 import yaml
 from ..yaml_validation import strict_load
 from .automation_documents import AutomationDocumentService
-from .documents import revision,ConflictError,preserve_comments
+from .documents import revision,ConflictError,preserve_comments,_file_sig
 from ..orchestration.interrupts import load_interrupts
 from ..workflow.library import WorkflowLibrary
 from types import SimpleNamespace
@@ -16,9 +16,15 @@ class InterruptDocumentService(AutomationDocumentService):
         super().__init__(SimpleNamespace(automation_path=path))
     def load(self):
         path=self.config.automation_path
+        sig=_file_sig(path) if path.exists() else None
+        cached=getattr(self,'_load_cache',None)
+        if cached is not None and cached[0]==sig:
+            return cached[1]
         text=path.read_text(encoding='utf-8') if path.exists() else ''
         raw=strict_load(text) if text else {'schema_version':2,'id':self.popup_id,'task':'','workflow':'main','detection':{'file':'entry.png','threshold':.9},'stable_hits':2,'max_depth':8,'timeout_seconds':60,'cooldown_seconds':1}
-        return {'revision':revision(text),'yaml_text':text,'raw':raw}
+        result={'revision':revision(text),'yaml_text':text,'raw':raw}
+        self._load_cache=(sig,result)
+        return result
     def preview(self,source,text):
         current=self.load()
         if current['revision']!=source:raise ConflictError('弹窗定义已修改')

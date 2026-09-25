@@ -28,6 +28,17 @@ class PopupDocumentService(TaskDocumentService):
         return root
 
     def list_popups(self):
+        sig=self._library_sig()
+        with self._write_lock:
+            hit=self._list_cache.get("popups")
+            if hit is not None and hit[0]==sig:
+                return hit[1]
+        result=self._list_popups_uncached()
+        with self._write_lock:
+            self._list_cache["popups"]=(sig,result)
+        return result
+
+    def _list_popups_uncached(self):
         result=[]
         if not self.tasks_root.exists():return result
         for path in sorted(self.tasks_root.glob('*/interrupt.yaml')):
@@ -61,6 +72,7 @@ class PopupDocumentService(TaskDocumentService):
         try:
             (root/'interrupt.yaml').write_text(yaml.safe_dump(manifest,allow_unicode=True,sort_keys=False),encoding='utf-8')
             (root/self.filename).write_text(yaml.safe_dump(task,allow_unicode=True,sort_keys=False),encoding='utf-8')
+            self._sig_cache.invalidate()
             return self.load(popup_id)
         except Exception:
             for path in root.glob('*'):path.unlink(missing_ok=True)
@@ -125,6 +137,7 @@ class PopupDocumentService(TaskDocumentService):
                 if revision(path.read_text(encoding='utf-8'))!=source:raise ConflictError('弹窗设置已修改')
                 os.replace(temporary,path)
             finally:temporary.unlink(missing_ok=True)
+            self._sig_cache.invalidate()
             return self.properties(popup_id)
 
     def _validate(self,root,yaml_text,pending_files=frozenset()):
