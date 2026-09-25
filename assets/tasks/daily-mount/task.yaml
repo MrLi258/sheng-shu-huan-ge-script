@@ -224,6 +224,9 @@ workflows:
         type: click
         target:
           template: purchase-entry
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: call-purchase-go-times
         type: call-workflow
         workflow: purchase-go-times

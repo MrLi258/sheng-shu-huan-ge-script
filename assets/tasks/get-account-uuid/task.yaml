@@ -303,6 +303,9 @@ workflows:
       type: click
       target:
         template: setting-popup-close-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     interface:
       locals:
         ocr_raw:
@@ -422,6 +425,9 @@ workflows:
       type: click
       target:
         template: setting-popup-close-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     interface:
       locals:
         ocr_2_raw:
@@ -537,6 +543,9 @@ workflows:
       type: click
       target:
         template: setting-popup-close-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: call-try-to-swip-pop-rp
       type: call-workflow
       workflow: try-to-swip-pop-rp
@@ -800,10 +809,12 @@ workflows:
         type: click
         target:
           template: setting-popup-close-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: if-account-uuid-matched
         type: if
-        condition: account_uuid_ocr_matched and target_uuid == 
-          account_uuid_ocr_uuid_text
+        condition: account_uuid_ocr_matched and target_uuid == account_uuid_ocr_uuid_text
         then:
         - id: return
           type: return
@@ -823,6 +834,9 @@ workflows:
         type: click
         target:
           template: setting-popup-close-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: return-3
         type: return
         value:

@@ -250,11 +250,17 @@ workflows:
         type: click
         target:
           template: donnate-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       else: []
     - id: click-popup-close-btn-copy
       type: click
       target:
         template: donnate-popup-close-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: wait-return-guid
       type: wait-until
       condition: matches("guild-entered")
@@ -358,8 +364,7 @@ workflows:
               default: '0'
         - id: if-navigate-number-matched
           type: if
-          condition: navigate_number_ocr_matched and 
-            int(navigate_number_ocr_navigate_number_text) == 40
+          condition: navigate_number_ocr_matched and int(navigate_number_ocr_navigate_number_text) == 40
           then:
           - id: if-buy-already
             type: if

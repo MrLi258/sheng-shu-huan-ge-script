@@ -405,8 +405,7 @@ workflows:
             one_click_consu:
               output: goddess_times_ocr_one_click_consu_text
               default: '0'
-        condition: goddess_times_ocr_matched and 
-          int(goddess_times_ocr_remain_times_text) >0
+        condition: goddess_times_ocr_matched and int(goddess_times_ocr_remain_times_text) >0
       else: []
     - id: click-popup-close
       type: click
@@ -597,6 +596,9 @@ workflows:
             type: click
             target:
               template: purchase-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
         - id: if-slot0-over
           type: if
@@ -703,6 +705,9 @@ workflows:
             type: click
             target:
               template: purchase-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
         - id: sleep-for-punish-over-copy
           type: sleep
@@ -866,6 +871,9 @@ workflows:
             type: click
             target:
               template: purchase-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
         - id: sleep-for-punish-over-copy-copy
           type: sleep
@@ -1028,6 +1036,9 @@ workflows:
             type: click
             target:
               template: purchase-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
         - id: sleep-for-punish-over-copy-copy-copy
           type: sleep

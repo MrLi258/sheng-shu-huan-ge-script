@@ -255,6 +255,9 @@ workflows:
         target:
           ocr: wish-free-btn
         condition: matched
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-2
         type: sleep
         seconds: 1

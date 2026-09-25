@@ -148,6 +148,9 @@ workflows:
       type: click
       target:
         template: daily-entry
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: wait-daily
       type: wait-until
       condition: matches("daily-entered")
@@ -175,6 +178,9 @@ workflows:
       type: click
       target:
         template: daily-dungeon-adv-equip-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: wait-equip-click-succ
       type: wait-until
       condition: matches("daily-equip-selected")

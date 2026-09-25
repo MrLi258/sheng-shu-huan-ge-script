@@ -335,8 +335,7 @@ workflows:
             retry:
               max_retries: 10
               interval_seconds: 1
-              success_condition: not 
-                matches("dig-star-core-succ-popup-ensure-btn")
+              success_condition: not matches("dig-star-core-succ-popup-ensure-btn")
             on_error: skip-node
           - id: break-2
             type: break
@@ -367,8 +366,7 @@ workflows:
         - id: regex-2
           type: regex
           input: remain_times_in_scene_ocr_raw
-          pattern: 
-            (?P<remain_times_in_scene>\s*\d+\s*)/(?P<total_times_in_scene>\s*\d+\s*)
+          pattern: (?P<remain_times_in_scene>\s*\d+\s*)/(?P<total_times_in_scene>\s*\d+\s*)
           matched_output: remain_times_in_scene_ocr_matched
           groups:
             remain_times_in_scene:
@@ -380,14 +378,16 @@ workflows:
           on_error: skip-node
         - id: if-remain-times-in-scene-lt10
           type: if
-          condition: remain_times_in_scene_ocr_matched and 
-            int(remain_times_in_scene_ocr_remain_times_in_scene_text) < 10
+          condition: remain_times_in_scene_ocr_matched and int(remain_times_in_scene_ocr_remain_times_in_scene_text) < 10
           then:
           - id: click-remain-times-in-scene-ocr
             type: click
             target:
               ocr: remain-times-in-scene-ocr
             condition: matched
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
       - id: click-out-btn
         type: click

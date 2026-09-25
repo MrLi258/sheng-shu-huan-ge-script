@@ -305,6 +305,9 @@ workflows:
         target:
           variable: cutie_entry_match
         candidate_validation: none
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep
         type: sleep
         seconds: 1
@@ -422,6 +425,9 @@ workflows:
           ocr: normal-plant-btn
         condition: normal_plant_btn_matched
         recheck_ocr: false
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-4
         type: sleep
         seconds: 1
@@ -451,8 +457,7 @@ workflows:
     - id: regex-2-copy-2
       type: regex
       input: normal_water_self_times_raw
-      pattern: 
-        \s*(?P<normal_water_self_remain>\d)\s*/\s*(?P<normal_water_self_total>\d)
+      pattern: \s*(?P<normal_water_self_remain>\d)\s*/\s*(?P<normal_water_self_total>\d)
       matched_output: normal_water_self_times_matched
       groups:
         normal_water_self_remain:
@@ -463,8 +468,7 @@ workflows:
           default: '0'
     - id: if-normal-self-remain-gt-0-copy
       type: if
-      condition: normal_water_self_times_matched and 
-        int(normal_water_self_times_normal_water_self_remain_text) > 0
+      condition: normal_water_self_times_matched and int(normal_water_self_times_normal_water_self_remain_text) > 0
       then:
       - id: while-copy
         type: while
@@ -492,11 +496,8 @@ workflows:
         - id: set-normal-self-water-remain-times-copy
           type: set
           variable: normal_water_self_times_normal_water_self_remain_text
-          value: 
-            string(int(normal_water_self_times_normal_water_self_remain_text) - 
-            1)
-        condition: int(normal_water_self_times_normal_water_self_remain_text) > 
-          0
+          value: string(int(normal_water_self_times_normal_water_self_remain_text) - 1)
+        condition: int(normal_water_self_times_normal_water_self_remain_text) > 0
       else: []
     - id: match-flowers-could-pick-by-helped
       type: match
@@ -551,6 +552,9 @@ workflows:
         type: click
         target:
           template: normal-flower-completed
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-7-copy-3
         type: sleep
         seconds: 0.5
@@ -618,6 +622,9 @@ workflows:
           target:
             variable: match_which_one_need_help
           candidate_validation: none
+          retry:
+            max_retries: 10
+            interval_seconds: 1
         - id: sleep-3
           type: sleep
           seconds: 1
@@ -682,23 +689,18 @@ workflows:
           - id: regex-2-copy-2-copy
             type: regex
             input: normal_water_center_others_times_ocr_raw
-            pattern: 
-              \s*(?P<normal_water_center_others_remain>\d)\s*/\s*(?P<normal_water_center_others_total>\d)
+            pattern: \s*(?P<normal_water_center_others_remain>\d)\s*/\s*(?P<normal_water_center_others_total>\d)
             matched_output: normal_water_center_others_times_ocr_matched
             groups:
               normal_water_center_others_remain:
-                output: 
-                  normal_water_center_others_times_ocr_normal_water_center_others_remain_text
+                output: normal_water_center_others_times_ocr_normal_water_center_others_remain_text
                 default: '0'
               normal_water_center_others_total:
-                output: 
-                  normal_water_center_others_times_ocr_normal_water_center_others_total_text
+                output: normal_water_center_others_times_ocr_normal_water_center_others_total_text
                 default: '0'
           - id: if-normal-water-center-others-remain-gt-0
             type: if
-            condition: normal_water_center_others_times_ocr_matched and 
-              int(normal_water_center_others_times_ocr_normal_water_center_others_remain_text)
-              > 0
+            condition: normal_water_center_others_times_ocr_matched and int(normal_water_center_others_times_ocr_normal_water_center_others_remain_text) > 0
             then:
             - id: while-copy-copy
               type: while
@@ -733,8 +735,7 @@ workflows:
               - id: normal-water-center-others-times-ocr-copy
                 type: ocr
                 output: normal_water_center_others_times_ocr_raw
-                confidence_output: 
-                  normal_water_center_others_times_ocr_confidence
+                confidence_output: normal_water_center_others_times_ocr_confidence
                 accepted_output: normal_water_center_others_times_ocr_accepted
                 region:
                   x: 217
@@ -756,21 +757,16 @@ workflows:
               - id: regex-2-copy-2-copy-copy
                 type: regex
                 input: normal_water_center_others_times_ocr_raw
-                pattern: 
-                  \s*(?P<normal_water_center_others_remain>\d)\s*/\s*(?P<normal_water_center_others_total>\d)
+                pattern: \s*(?P<normal_water_center_others_remain>\d)\s*/\s*(?P<normal_water_center_others_total>\d)
                 matched_output: normal_water_center_others_times_ocr_matched
                 groups:
                   normal_water_center_others_remain:
-                    output: 
-                      normal_water_center_others_times_ocr_normal_water_center_others_remain_text
+                    output: normal_water_center_others_times_ocr_normal_water_center_others_remain_text
                     default: '0'
                   normal_water_center_others_total:
-                    output: 
-                      normal_water_center_others_times_ocr_normal_water_center_others_total_text
+                    output: normal_water_center_others_times_ocr_normal_water_center_others_total_text
                     default: '0'
-              condition: normal_water_center_others_times_ocr_matched and int( 
-                normal_water_center_others_times_ocr_normal_water_center_others_remain_text)
-                > 0
+              condition: normal_water_center_others_times_ocr_matched and int( normal_water_center_others_times_ocr_normal_water_center_others_remain_text) > 0
             else: []
           - id: click-from-others-home-return-to-self
             type: click
@@ -920,6 +916,9 @@ workflows:
         target:
           variable: match_second_entry
         candidate_validation: none
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-2-copy
         type: sleep
         seconds: 1
@@ -973,6 +972,9 @@ workflows:
             ocr: friendship-entry
           condition: friendship_entry_matched
           recheck_ocr: false
+          retry:
+            max_retries: 10
+            interval_seconds: 1
         - id: sleep-3-copy
           type: sleep
           seconds: 1
@@ -1090,6 +1092,9 @@ workflows:
           ocr: partner-plant-btn
         condition: partner_plant_btn_matched
         recheck_ocr: false
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-6
         type: sleep
         seconds: 1
@@ -1228,23 +1233,18 @@ workflows:
     - id: regex-4
       type: regex
       input: partner_water_self_remain_times_ocr_raw
-      pattern: 
-        \s*(?P<partner_water_self_remain>\d)\s*/\s*(?P<partner_water_self_total>\d)
+      pattern: \s*(?P<partner_water_self_remain>\d)\s*/\s*(?P<partner_water_self_total>\d)
       matched_output: partner_water_self_remain_times_ocr_matched
       groups:
         partner_water_self_remain:
-          output: 
-            partner_water_self_remain_times_ocr_partner_water_self_remain_text
+          output: partner_water_self_remain_times_ocr_partner_water_self_remain_text
           default: '0'
         partner_water_self_total:
-          output: 
-            partner_water_self_remain_times_ocr_partner_water_self_total_text
+          output: partner_water_self_remain_times_ocr_partner_water_self_total_text
           default: '0'
     - id: if-partner-self-remain-gt-0
       type: if
-      condition: 
-        int(partner_water_self_remain_times_ocr_partner_water_self_remain_text) 
-        > 0
+      condition: int(partner_water_self_remain_times_ocr_partner_water_self_remain_text) > 0
       then:
       - id: while-copy-copy-2
         type: while
@@ -1271,14 +1271,9 @@ workflows:
             interval_seconds: 1
         - id: set-normal-self-water-remain-times-copy-copy-2
           type: set
-          variable: 
-            partner_water_self_remain_times_ocr_partner_water_self_remain_text
-          value: 
-            string(int(partner_water_self_remain_times_ocr_partner_water_self_remain_text)
-            - 1)
-        condition: 
-          int(partner_water_self_remain_times_ocr_partner_water_self_remain_text)
-          > 0
+          variable: partner_water_self_remain_times_ocr_partner_water_self_remain_text
+          value: string(int(partner_water_self_remain_times_ocr_partner_water_self_remain_text) - 1)
+        condition: int(partner_water_self_remain_times_ocr_partner_water_self_remain_text) > 0
       else: []
     - id: match-flowers-helped-by-partner
       type: match
@@ -1403,6 +1398,9 @@ workflows:
           target:
             variable: match_which_one_need_help
           candidate_validation: none
+          retry:
+            max_retries: 10
+            interval_seconds: 1
         - id: sleep-3-copy-2
           type: sleep
           seconds: 1
@@ -1467,23 +1465,18 @@ workflows:
           - id: regex-5
             type: regex
             input: partner_water_others_remain_ocr_raw
-            pattern: 
-              \s*(?P<partner_water_others_remain>\d)\s*/\s*(?P<partner_water_others_total>\d)
+            pattern: \s*(?P<partner_water_others_remain>\d)\s*/\s*(?P<partner_water_others_total>\d)
             matched_output: partner_water_others_remain_ocr_matched
             groups:
               partner_water_others_remain:
-                output: 
-                  partner_water_others_remain_ocr_partner_water_others_remain_text
+                output: partner_water_others_remain_ocr_partner_water_others_remain_text
                 default: '0'
               partner_water_others_total:
-                output: 
-                  partner_water_others_remain_ocr_partner_water_others_total_text
+                output: partner_water_others_remain_ocr_partner_water_others_total_text
                 default: '0'
           - id: if-partner-water-center-others-remain-gt-0
             type: if
-            condition: partner_water_others_remain_ocr_matched and 
-              int(partner_water_others_remain_ocr_partner_water_others_remain_text)
-              > 0
+            condition: partner_water_others_remain_ocr_matched and int(partner_water_others_remain_ocr_partner_water_others_remain_text) > 0
             then:
             - id: while-copy-copy-copy
               type: while
@@ -1540,21 +1533,16 @@ workflows:
               - id: regex-5-copy
                 type: regex
                 input: partner_water_others_remain_ocr_raw
-                pattern: 
-                  \s*(?P<partner_water_others_remain>\d)\s*/\s*(?P<partner_water_others_total>\d)
+                pattern: \s*(?P<partner_water_others_remain>\d)\s*/\s*(?P<partner_water_others_total>\d)
                 matched_output: partner_water_others_remain_ocr_matched
                 groups:
                   partner_water_others_remain:
-                    output: 
-                      partner_water_others_remain_ocr_partner_water_others_remain_text
+                    output: partner_water_others_remain_ocr_partner_water_others_remain_text
                     default: '0'
                   partner_water_others_total:
-                    output: 
-                      partner_water_others_remain_ocr_partner_water_others_total_text
+                    output: partner_water_others_remain_ocr_partner_water_others_total_text
                     default: '0'
-              condition: partner_water_others_remain_ocr_matched and 
-                int(partner_water_others_remain_ocr_partner_water_others_remain_text)
-                > 0
+              condition: partner_water_others_remain_ocr_matched and int(partner_water_others_remain_ocr_partner_water_others_remain_text) > 0
             else: []
           - id: click-from-others-home-return-to-self-copy
             type: click
