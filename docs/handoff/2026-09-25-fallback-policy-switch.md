@@ -51,17 +51,37 @@ minicap 帧流 + MaaTouch 触控（高效模式）与降级后的 ADB screencap 
 - 修复：四处清理路径在 close 后统一把 `context.frame_source` 置为 None，让下次运行守卫触发全新帧源（close 已彻底释放设备端 minicap 进程 / forward / socket）。
 - 新增测试（test_frame_source_lifecycle.py，1 项）：多账号 stop 后断言帧源被 close 且 context.frame_source is None。
 
+## 治本改造（2026-09-26）：帧源设备级常驻单例（推翻 4e2b0a4 的判断）
+
+4e2b0a4 的"close 后置 None"经真机复验**仍未解决**：中断后再运行依旧报"帧流不可用且未配置 screencap 兜底"。深挖后锁定真正根因不在"引用没重置"，而在**帧源被做成 per-run**。
+
+- 真正根因（受控复现 + minicap 自输出 + 常驻验证三组脚本实证）：
+  - 旧设计每个 run 结束都 `close()`（杀 minicap server、`forward --remove`、pkill），下个 run 重新 `_pick_free_port` 换随机端口、重新 forward，并在 minicap 启动到 "Server start" 的临界窗口（约 1s，资源紧张时更久）盲目连接。
+  - adbd 在 abstract 端未就绪时可能"接受 TCP 后立即关闭"，客户端拿到半连接、随后读 banner recv 空（"minicap 连接中断"）；频繁创建/销毁虚拟显示还会让 SurfaceFlinger 端状态紊乱持续一二十秒；重连 backoff 指数增长到封顶 30s，坏状态自愈极慢。
+  - minicap 自身日志显示其初始化全部成功，是**客户端先断开**导致 EPIPE——并非 minicap 崩溃。对照实验：minicap/forward 只建一次、反复"连接→读 banner→收帧→断开"10/10 成功、每轮 0–10ms。
+- 改造内容：
+  1. **帧源生命周期跟随设备**：frame.py 新增 `get_shared_frame_source` / `close_shared_frame_source`，帧源实例缓存到 device 私有属性；`_context`（cli.py）创建 context 即挂共享帧源，所有 run/账号共享。
+  2. **各 manager 删除 per-run 帧源管理**：runs（普通 + lifecycle）、daemon、account_daemon 移除 build_frame_source 块与 finally/stop 里的 close、置 None；run 中断/成功都不动帧源。普通 run 补 `bind_device_events`。
+  3. **StreamFrameSource 健壮性增强**：端口构造时固定一次；forward 建立一次、重连复用（仅 close 时 remove）；"启动 server"与"连接 socket"拆开，连接以**读满 banner** 为成功判据、失败只关 socket 短间隔重试；分级重连——连接/banner 瞬时失败不杀 server、快速重试（`_CONNECT_FAST_RETRIES=5`），仅 server 死亡或帧流静默才重启 server，backoff 封顶由 30s 降到 10s。
+  4. **关闭时机**：server.py 设备切换（device_apply）关闭旧 device 共享帧源；FastAPI lifespan shutdown 关闭帧源。
+  5. 帧源事件可观测：新增设备级 `_DeviceFrameEventSink`，`bind_device_events` 把当前 manager sink 注册到 device，共享帧源 on_event 动态转发给最新 sink（触控/帧源事件统一）。
+- 测试更新：test_frame_source_lifecycle.py 重写为"stop 保留共享帧源 + 单例缓存 + close 才清除"（3 项）；test_stream_frame_source.py 的清理用例改为 forward 复用语义。
+
 ## 验证状态
 
-- 后端 pytest：全量通过、无失败（含两次追加修复共新增 4 用例）。
+- 后端 pytest：全量通过、无失败（单例化改造后重跑全绿；test_frame_source_lifecycle 3 项、test_stream_frame_source 清理用例已更新）。
 - 前端 vitest：100 passed（23 个测试文件）。
-- 前端 build：`pnpm build`（tsc -b && vite build）通过，static 产物已更新。
-- 真机验证：**未验证**。降级触发时机（minicap 断线、MaaTouch 注入失败）不可人为控制，无法稳定构造；仅做了只读监控与单元/组件级验证。需在后续自然运行中观察：关闭降级且高性能方案故障时是否如预期直接报错停止、写回并重启后开关状态是否正确。
+- 前端 build：`pnpm build`（tsc -b && vite build）通过，static 产物已更新（单例化主要改后端，未改前端源码）。
+- 真机受控验证（emulator-5554，2026-09-26，通过）：
+  - A 反复 run 且不关闭帧源：冷启动 738ms（含 1 次临界窗口快速重连、最终成功），后续 7 个 run 全部 4–44ms、reconnects 不增长、帧源只起一次——**中断后再 run 毫秒级复用**。
+  - B 主动断开连接：2517ms 自愈到 healthy 并成功（旧版 20s 超时失败、需重启工作台）。
+  - C close 后重建：669ms 干净成功。
+- 真机自然场景：**待用户复验**。请在正常多账号运行中自然制造"中断后再运行"，确认不再报帧流不可用；严格不降级在高效方案真正故障时直接报错，也需自然触发观察。
 
 ## 未完成与下一步（按优先级）
 
-1. 真机校验：重启工作台已能正常跑多账号、冷启动不再误杀、中断后重新运行能重连帧源；严格不降级在高效方案真正故障时是否如预期直接报错，需自然触发观察。
-2. 校验通过后推送本分支并开 MR；本分支基于旧 main（636e299），推送前需先合入最新 main（已含 MR !3/!4/!5）。
+1. 真机自然复验（受控验证已通过）：正常多账号运行中"中断后再运行"是否毫秒级复用、不再报帧流不可用；严格不降级在高效方案真正故障时是否直接报错，需自然触发观察。
+2. 校验通过后推送本分支并开 MR；推送前需先合入最新 main（已含 MR !3/!4/!5）。
 3. `git stash@{0}`（wip-tasks-interrupts-while-validating-fallback）在切回 main 后 `stash pop` 恢复在制品。
 4. spec008 工作流侧 L1–L5（见 docs/performance-tuning.md）尚未做。
 
