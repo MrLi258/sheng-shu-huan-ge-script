@@ -36,6 +36,11 @@ class AppConfig:
     # 触控注入（spec 008 US1）：adb（input，默认）| maatouch（app_process 常驻触控）
     touch_source: str = "adb"
     touch_assets_path: Path = Path("assets/runtime/maatouch")
+    # 是否允许高性能方案（minicap 帧流 / MaaTouch 触控）不可用时自动降级到 ADB。
+    # 默认 False：不接受静默降级——高效模式与降级模式下同一工作流结果可能不同，宁可显式失败。
+    allow_runtime_fallback: bool = False
+    # 配置文件自身路径，用于工作台写回设置（load_config 时注入，不来自 yaml）
+    config_path: Path | None = None
 
 
 def load_config(path: Path) -> AppConfig:
@@ -73,4 +78,6 @@ def load_config(path: Path) -> AppConfig:
         stream_assets_path=Path(device.get("stream_assets", "assets/runtime/minicap")),
         touch_source=str(device.get("touch_source", "adb")),
         touch_assets_path=Path(device.get("touch_assets", "assets/runtime/maatouch")),
+        allow_runtime_fallback=bool(device.get("allow_fallback", False)),
+        config_path=path,
     )

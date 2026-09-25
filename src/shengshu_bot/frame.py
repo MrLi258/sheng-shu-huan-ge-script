@@ -567,11 +567,14 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
                        width: int = 720, height: int = 1280,
                        assets_dir: Path | str = Path("assets/runtime/minicap"),
                        event_sink=None,
+                       allow_fallback: bool = False,
                        clock: Callable[[], float] = time.monotonic):
     """帧源单一构造点（spec 007 T035）：按 frame_mode 返回 OnDemand 或 Stream。
 
     - on-demand：ADB screencap 按需截图（阶段一，默认）。
-    - stream：minicap 常驻帧流，自动以 OnDemand(screencap) 作为断流降级兜底；
+    - stream：minicap 常驻帧流。allow_fallback=True 时以 OnDemand(screencap) 作为断流
+      降级兜底；allow_fallback=False（默认）时不配置兜底，帧流不可用即抛 DeviceError，
+      避免在未察觉的降级模式下跑出与高效模式不同的结果。
       帧流连接/重连/降级事件经 event_sink 上报（写入 message，可进日志）。
     装配层只应通过本函数构造帧源，业务/检测/门禁对两种实现零感知。
     """
@@ -579,7 +582,7 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
     if mode in ("ondemand", "on-demand", "screencap"):
         return OnDemandFrameSource(device, clock=clock)
     if mode in ("stream", "minicap"):
-        fallback = OnDemandFrameSource(device, clock=clock)
+        fallback = OnDemandFrameSource(device, clock=clock) if allow_fallback else None
         on_event = None
         if event_sink is not None:
             def on_event(event: str, payload: dict) -> None:

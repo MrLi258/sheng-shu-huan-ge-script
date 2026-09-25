@@ -204,7 +204,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     @app.get("/api/v1/environment")
     def environment():
         import sys
-        return {"python":sys.version.split()[0],"opencv":cv2.__version__,"adb":config.adb_path,"serial":config.serial,"screen":{"width":config.width,"height":config.height},
+        return {"python":sys.version.split()[0],"opencv":cv2.__version__,"adb":config.adb_path,"serial":config.serial,"screen":{"width":config.width,"height":config.height},"frame_source":config.frame_source,"touch_source":config.touch_source,"allow_runtime_fallback":config.allow_runtime_fallback,
                 "package":config.package_name,"paths":{"tasks":str(config.tasks_path),"scenes":str(config.scenes_path),
                 "logs":str(config.logs_path),"failures":str(config.failure_path)}}
 
@@ -260,6 +260,20 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             return environment()
         except Exception as exc:return failure(exc)
         finally:lease.release("device-switch")
+
+    @app.post("/api/v1/environment/fallback-policy")
+    def fallback_policy(body:dict):
+        if not isinstance(body.get("allow_fallback"), bool):
+            raise HTTPException(400, detail={"message": "allow_fallback 必须为布尔值"})
+        target_path = getattr(config, "config_path", None)
+        if target_path is None:
+            raise HTTPException(400, detail={"message": "当前配置未关联 config 文件，无法写回"})
+        try:
+            from .config_writer import write_fallback_policy
+            write_fallback_policy(target_path, body["allow_fallback"])
+        except (OSError, ValueError) as exc:
+            raise HTTPException(400, detail={"message": f"写回降级策略失败: {exc}"})
+        return {**environment(), "restart_required": True}
 
     @app.get("/api/v1/tasks")
     def tasks(): return service.list_tasks()

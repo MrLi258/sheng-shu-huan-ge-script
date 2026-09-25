@@ -70,7 +70,8 @@ def _device(config: AppConfig, serial: str | None) -> AndroidDevice:
         backend = MaaTouchBackend(
             target, config.adb_path, width=config.width, height=config.height,
             assets_dir=config.touch_assets_path)
-    return SynchronizedDevice(FastTouchDevice(adb, backend))
+    return SynchronizedDevice(FastTouchDevice(adb, backend,
+                                              allow_fallback=config.allow_runtime_fallback))
 
 
 def _fast(device: AndroidDevice) -> FastTouchDevice | None:
@@ -85,6 +86,9 @@ def _start_touch(device: AndroidDevice) -> None:
     try:
         fast.start()
     except DeviceError as exc:
+        if not getattr(fast, "allow_fallback", False):
+            # 不接受降级：常驻触控部署/握手失败直接上抛，不静默回退 adb input
+            raise
         # 常驻触控部署/握手失败：降级为纯 adb input，不阻断使用
         print(f"[WARN] 常驻触控启动失败，回退 adb input: {exc}")
         fast.backend = None

@@ -4,13 +4,17 @@ device:
   width: 720
   height: 1280
   # 帧源（spec 007）：on-demand=ADB screencap 按需截图（默认，稳定兜底）；
-  # stream=minicap 常驻帧流（近实时、取帧不占控制通道，断流自动退回 screencap）。
+  # stream=minicap 常驻帧流（近实时、取帧不占控制通道）。
   frame_source: "on-demand"
   # stream_assets: "assets/runtime/minicap"
   # 触控注入（spec 008）：adb=input tap/swipe（默认，稳定兜底）；
-  # maatouch=app_process 常驻触控（点击/滑动毫秒级，启动失败或断线自动退回 adb input）。
+  # maatouch=app_process 常驻触控（点击/滑动毫秒级）。
   touch_source: "adb"
   # touch_assets: "assets/runtime/maatouch"
+  # 是否允许高性能方案（stream 帧流 / maatouch 触控）不可用时自动降级到 ADB。
+  # false（默认）=不接受静默降级：高效模式与降级模式下同一工作流结果可能不同，
+  # 不可用时直接报错停止；true=允许自动降级。改动后重启工作台生效。
+  allow_fallback: false
 game:
   package_name: "CHANGE_ME"
   activity: null

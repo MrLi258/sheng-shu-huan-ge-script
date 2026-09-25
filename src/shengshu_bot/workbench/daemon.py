@@ -68,7 +68,8 @@ class DaemonManager:
                 adb_path=self.config.adb_path,serial=self.config.serial,
                 width=self.config.width,height=self.config.height,
                 assets_dir=self.config.stream_assets_path,
-                event_sink=getattr(context,'event_sink',None))
+                event_sink=getattr(context,'event_sink',None),
+                allow_fallback=self.config.allow_runtime_fallback)
         from ..cli import bind_device_events
         bind_device_events(context.device, getattr(context, 'event_sink', None))
         recognizer=PopupRecognizer(context.vision); recognizer.ocr_service=context.ocr_service

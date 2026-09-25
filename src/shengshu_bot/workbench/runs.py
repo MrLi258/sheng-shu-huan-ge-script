@@ -304,7 +304,8 @@ class RunManager:
                         adb_path=self.config.adb_path,serial=self.config.serial,
                         width=self.config.width,height=self.config.height,
                         assets_dir=self.config.stream_assets_path,
-                        event_sink=getattr(context,'event_sink',None))
+                        event_sink=getattr(context,'event_sink',None),
+                        allow_fallback=self.config.allow_runtime_fallback)
                 if selected:
                     from ..orchestration.popup_monitor import PopupMonitor
                     from ..orchestration.arbiter import RuntimeArbiter
@@ -401,7 +402,8 @@ class RunManager:
                         adb_path=self.config.adb_path,serial=self.config.serial,
                         width=self.config.width,height=self.config.height,
                         assets_dir=self.config.stream_assets_path,
-                        event_sink=redacting_sink)
+                        event_sink=redacting_sink,
+                        allow_fallback=self.config.allow_runtime_fallback)
                 # 触控后端事件接到工作台主 sink（设备级、跨账号稳定，不随账号 sink 切换）
                 from ..cli import bind_device_events
                 bind_device_events(getattr(context, 'device', None), self.sink)

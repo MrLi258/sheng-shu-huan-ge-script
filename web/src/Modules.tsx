@@ -31,9 +31,18 @@ const imageToken=()=>encodeURIComponent(sessionStorage.getItem('workbench-token'
 
 export function Environment({api}:{api:Api}) {
   const [data,setData]=useState<any>(),[error,setError]=useState(''),[devices,setDevices]=useState<any[]>([]),[serial,setSerial]=useState(''),[preview,setPreview]=useState<any>();
+  const [fallbackSaving,setFallbackSaving]=useState(false),[fallbackNotice,setFallbackNotice]=useState('');
   const check=()=>api('/environment/check',post({})).then(setData).catch(e=>setError(e.message));
+  const applyFallback=(allow:boolean)=>{
+    if(fallbackSaving)return;
+    setFallbackSaving(true);setError('');setFallbackNotice('');
+    api('/environment/fallback-policy',post({allow_fallback:allow}))
+      .then((x:any)=>{setData(x);setFallbackNotice('已写入配置，重启工作台后生效。')})
+      .catch(e=>setError(e.message))
+      .finally(()=>setFallbackSaving(false));
+  };
   useEffect(()=>{api<any>('/environment').then(x=>{setData(x);setSerial(x.serial)}).catch(e=>setError(e.message))},[]);
-  return <section className="module"><h2>环境与设备</h2><button onClick={check}>运行 doctor 检查</button><button onClick={()=>api<any>('/environment/devices').then(x=>setDevices(x.devices)).catch(e=>setError(e.message))}>刷新 ADB 设备</button><label>本次工作台设备<select value={serial} onChange={e=>setSerial(e.target.value)}><option value={data?.serial}>{data?.serial}</option>{devices.filter(x=>x.serial!==data?.serial).map(x=><option key={x.serial} disabled={x.state!=='device'} value={x.serial}>{x.serial} · {x.state}</option>)}</select></label><button onClick={()=>api('/environment/preview',post({serial})).then(setPreview).catch(e=>setError(e.message))}>预览设备变更</button>{preview&&<ConfirmationPanel label="设备变更确认" actions={<><button onClick={()=>api('/environment/apply',post({preview_token:preview.preview_token})).then(x=>{setData(x);setPreview(undefined)}).catch(e=>setError(e.message))}>确认切换</button><button onClick={()=>setPreview(undefined)}>取消</button></>}> <pre>{JSON.stringify(preview.changes,null,2)}</pre><p>仅改变本次工作台会话；不改写本地配置文件。运行中禁止切换。</p></ConfirmationPanel>}<p role="alert">{error}</p><pre>{JSON.stringify(data,null,2)}</pre></section>;
+  return <section className="module"><h2>环境与设备</h2><button onClick={check}>运行 doctor 检查</button><button onClick={()=>api<any>('/environment/devices').then(x=>setDevices(x.devices)).catch(e=>setError(e.message))}>刷新 ADB 设备</button><label>本次工作台设备<select value={serial} onChange={e=>setSerial(e.target.value)}><option value={data?.serial}>{data?.serial}</option>{devices.filter(x=>x.serial!==data?.serial).map(x=><option key={x.serial} disabled={x.state!=='device'} value={x.serial}>{x.serial} · {x.state}</option>)}</select></label><button onClick={()=>api('/environment/preview',post({serial})).then(setPreview).catch(e=>setError(e.message))}>预览设备变更</button>{preview&&<ConfirmationPanel label="设备变更确认" actions={<><button onClick={()=>api('/environment/apply',post({preview_token:preview.preview_token})).then(x=>{setData(x);setPreview(undefined)}).catch(e=>setError(e.message))}>确认切换</button><button onClick={()=>setPreview(undefined)}>取消</button></>}> <pre>{JSON.stringify(preview.changes,null,2)}</pre><p>仅改变本次工作台会话；不改写本地配置文件。运行中禁止切换。</p></ConfirmationPanel>}<div className="fallback-policy"><h3>高性能方案降级策略</h3><label><input type="checkbox" checked={!!data?.allow_runtime_fallback} disabled={fallbackSaving} onChange={e=>applyFallback(e.target.checked)}/>允许 minicap / MaaTouch 不可用时自动降级到 ADB</label><p>当前帧源：{data?.frame_source}；当前触控：{data?.touch_source}。关闭降级（默认）后，高性能方案不可用会直接报错停止，避免同一工作流在降级模式下跑出不同结果。</p>{fallbackNotice&&<p role="status">{fallbackNotice}</p>}</div><p role="alert">{error}</p><pre>{JSON.stringify(data,null,2)}</pre></section>;
 }
 
 type RecognitionKind='task'|'scene'|'popup';
