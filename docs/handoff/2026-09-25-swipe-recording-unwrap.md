@@ -3,7 +3,7 @@
 - 日期：2026-09-25
 - 操作者：doubao
 - 分支：fix/swipe-recording-unwrap（从 main HEAD=636e299 切出）
-- 对应问题：滑动素材采集页点"测试滑动"，右侧分段记录在"滑动"步报"此设备没有 Android 录屏通道"，滑动未执行、终点触摸未开启
+- 对应问题：①滑动素材采集页点"测试滑动"报"此设备没有 Android 录屏通道"；②测试成功后保存报"保存预览已过期，请重新预览"
 
 ## 本次目标
 
@@ -32,6 +32,10 @@
 - 回归测试（同提交，tests/test_swipes.py）：
   - `test_adb_recording_unwraps_nested_device_decorators`：两层装饰器包裹，断言 `.device` 是底层 ADB 设备
   - `test_adb_recording_raises_without_adb_channel`：无 adb_path/无 .device 的裸对象仍报"没有 Android 录屏通道"
+- 保存预览过期修复（提交 SHA：d31281c，src/shengshu_bot/workbench/server.py）
+  - 现象：测试成功（189 帧）后点保存，偶发报"保存预览已过期，请重新预览"
+  - 改：预览窗口 600→1800s、预览容量 8→16；预览时额外固化"已测试证据"快照，commit 重算时复用，避免测试会话（约 10 分钟）过期连锁
+  - 安全网全保留：fingerprint 校验 + commit 重新 capture_preset/validate_preset；校验失败仍 422 回滚、不留半成品（由 test_swipe_asset_copy_..._rollback 守护）
 
 ## 验证状态
 
@@ -53,6 +57,8 @@
 
 - **治本选"AdbRecording 循环解包"而非"让 FastTouchDevice 透传 adb_path"**：录屏只需底层 adb_path+serial 直接起命令；循环解包不依赖每个装饰器是否记得透传属性，对未来新增装饰层健壮，改动也最小（仅 swipes.py）。
 - 未采用新开独立帧源（如 minicap）做滑动采集：滑动测试本就刻意用独立 screenrecord 通道并行录制、不与触控/截图互相阻塞，设计合理，无需改架构。
+- **保存预览不过度重构**：曾尝试"预览固化 updates、commit 跳过重算"，但会绕过 commit 时重新 validate_preset 的回滚安全网（回归测试失败），已放弃；最终只放宽窗口/容量 + 快照复用已测试证据，所有安全校验保留。
+- 未做"预览持久化到磁盘以跨工作台重启共享"：重启/多实例导致 token 完全无效仍需重新预览（罕见、且重启本应刷新页面）；若后续频繁出现再做磁盘持久化。
 
 ## 给下一个 agent 的注意事项
 
