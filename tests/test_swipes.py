@@ -386,6 +386,26 @@ class RecordingProcess:
     def poll(self):return self.code
 
 
+def test_adb_recording_unwraps_nested_device_decorators():
+    # spec008 后设备链为 SynchronizedDevice(FastTouchDevice(AdbDevice))；
+    # AdbRecording 必须穿透所有仅持有 .device 的装饰器，定位到底层 ADB 设备
+    adb_device = type('AdbDevice', (), {'adb_path': 'test-adb', 'serial': 'test-device'})()
+
+    class Decorator:
+        def __init__(self, wrapped):
+            self.device = wrapped
+
+    recording = AdbRecording(Decorator(Decorator(adb_device)))
+    assert recording.device is adb_device
+
+
+def test_adb_recording_raises_without_adb_channel():
+    class BareDevice:
+        pass
+    with pytest.raises(ValueError, match='没有 Android 录屏通道'):
+        AdbRecording(BareDevice())
+
+
 def test_adb_recording_script_survives_exec_out_escaping(monkeypatch):
     shell=shutil.which('sh')
     if not shell and shutil.which('git'):

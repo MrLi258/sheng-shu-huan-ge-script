@@ -87,7 +87,11 @@ def jpeg_frames(stream):
 class AdbRecording:
     """Only the private screenrecord PID and child decoder are stopped."""
     def __init__(self, device):
-        self.device = getattr(device, 'device', device)
+        # 穿透 SynchronizedDevice/FastTouchDevice 等装饰器，定位真正持有 adb_path 的 ADB 设备
+        current = getattr(device, 'device', device)
+        while not hasattr(current, 'adb_path') and hasattr(current, 'device'):
+            current = current.device
+        self.device = current
         if not hasattr(self.device, 'adb_path'):
             raise ValueError('此设备没有 Android 录屏通道')
         self.ffmpeg = shutil.which(os.environ.get('SHENGSHU_FFMPEG', 'ffmpeg'))
