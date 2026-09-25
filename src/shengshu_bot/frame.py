@@ -147,6 +147,11 @@ _STALE_FRAME_SECONDS = 3.0
 # 连接建立后第一帧的宽限（部署/首帧比稳态慢），超过仍无帧也重连。
 _FIRST_FRAME_GRACE_SECONDS = 15.0
 _CLEANUP_ADB_TIMEOUT = 8.0
+# minicap 进程启动到监听 localabstract 的就绪窗口（轮询连接、就绪即提前）。
+_SERVER_READY_TIMEOUT = 2.0
+# 不允许降级时，等待帧流从冷启动/重连恢复的总预算：冷启动约 2-3s、一次重连
+# backoff 2+4s；超过该预算仍无帧才判定高效方案确实不可用。
+_UNAVAILABLE_DEFAULT_TIMEOUT = 20.0
 
 
 @dataclass
@@ -196,6 +201,7 @@ class StreamFrameSource:
         auto_deploy: bool = True,
         wait_timeout: float = 0.5,
         connect_timeout: float = 15.0,
+        unavailable_timeout: float = _UNAVAILABLE_DEFAULT_TIMEOUT,
         socket_name: str = "minicap",
         on_event: Callable[[str, dict], None] | None = None,
     ):
@@ -210,6 +216,7 @@ class StreamFrameSource:
         self.auto_deploy = auto_deploy
         self.wait_timeout = wait_timeout
         self.connect_timeout = connect_timeout
+        self.unavailable_timeout = unavailable_timeout
         self.socket_name = socket_name
         self._on_event = on_event
 
@@ -279,25 +286,31 @@ class StreamFrameSource:
 
     def capture(self) -> FrameSnapshot:
         started = time.perf_counter()
-        need_fallback = False
+        # 允许降级：仅等一个快速窗口(wait_timeout)，无帧即 screencap 兜底（行为不变）。
+        # 不允许降级：在不可用总预算(unavailable_timeout)内等待帧流冷启动/重连恢复，
+        # 新帧到达立即返回；只有持续超过预算仍无帧（高效方案确实不可用）才抛错。
+        budget = (self.wait_timeout if self._fallback is not None
+                  else self.unavailable_timeout)
+        active_states = (STREAM_STATE_HEALTHY, STREAM_STATE_STARTING,
+                         STREAM_STATE_RECONNECTING)
         with self._cond:
             base = self._revision
-            if self._health.state in (STREAM_STATE_HEALTHY,
-                                     STREAM_STATE_STARTING):
+            while self._revision == base:
+                if self._health.state not in active_states:
+                    break  # stopped：帧流未运行
+                remaining = started + budget - time.perf_counter()
+                if remaining <= 0:
+                    break
                 self._cond.wait_for(
                     lambda: self._revision > base
-                    or self._health.state not in (
-                        STREAM_STATE_HEALTHY, STREAM_STATE_STARTING),
-                    self.wait_timeout)
-                if self._revision > base:
-                    self.captures += 1
-                    self._latencies.append(
-                        (time.perf_counter() - started) * 1000.0)
-                    return self._latest
-            need_fallback = True
-        if need_fallback:
-            return self._fallback_capture()
-        raise AssertionError("unreachable")  # pragma: no cover
+                    or self._health.state not in active_states,
+                    min(self.wait_timeout, max(0.001, remaining)))
+            if self._revision > base:
+                self.captures += 1
+                self._latencies.append(
+                    (time.perf_counter() - started) * 1000.0)
+                return self._latest
+        return self._fallback_capture()
 
     def stats(self) -> FrameSourceStats:
         with self._cond:
@@ -406,11 +419,10 @@ class StreamFrameSource:
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         port = self.port or _pick_free_port()
         self._bound_port = port
-        self._stop.wait(2.0)
+        # forward 可在 minicap 监听前建立；随后轮询连接，就绪即提前、不再固定等 2s
         self._adb("forward", f"tcp:{port}",
                   f"localabstract:{self.socket_name}")
-        self._sock = socket.create_connection(("127.0.0.1", port),
-                                              timeout=self.connect_timeout)
+        self._sock = self._connect_with_retry(port)
         self._sock.settimeout(_SOCKET_IDLE_TIMEOUT)
         banner = self._recvn(self._sock, 24)
         (_v, _h, _pid, rw, rh, vw, vh, _o,
@@ -418,6 +430,22 @@ class StreamFrameSource:
         if (rw, rh) != (self.width, self.height):
             raise DeviceError(
                 f"minicap 分辨率 {rw}x{rh} 与配置 {self.width}x{self.height} 不符")
+
+    def _connect_with_retry(self, port: int) -> socket.socket:
+        """轮询连接 forward 端口直到 minicap 就绪；就绪即提前，避免固定等待。"""
+        deadline = time.monotonic() + _SERVER_READY_TIMEOUT
+        last_exc: OSError | None = None
+        while time.monotonic() < deadline:
+            if self._stop.is_set():
+                raise DeviceError("帧流启动被中止")
+            try:
+                return socket.create_connection(
+                    ("127.0.0.1", port), timeout=1.0)
+            except OSError as exc:  # 尚未监听：短暂等待后重试
+                last_exc = exc
+                self._stop.wait(0.1)
+        raise DeviceError(
+            f"minicap 服务在 {_SERVER_READY_TIMEOUT}s 内未就绪") from last_exc
 
     def _receive_loop(self, sock: socket.socket) -> None:
         buf = bytearray()
@@ -568,6 +596,7 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
                        assets_dir: Path | str = Path("assets/runtime/minicap"),
                        event_sink=None,
                        allow_fallback: bool = False,
+                       unavailable_timeout: float = _UNAVAILABLE_DEFAULT_TIMEOUT,
                        clock: Callable[[], float] = time.monotonic):
     """帧源单一构造点（spec 007 T035）：按 frame_mode 返回 OnDemand 或 Stream。
 
@@ -592,7 +621,8 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
                     message=f"帧源 {event} {detail}".strip()[:200])
         return StreamFrameSource(
             adb_path, serial, width, height, assets_dir=assets_dir,
-            clock=clock, fallback=fallback, on_event=on_event).start()
+            clock=clock, fallback=fallback, on_event=on_event,
+            unavailable_timeout=unavailable_timeout).start()
     raise ValueError(f"未知帧源模式: {frame_mode}")
 
 

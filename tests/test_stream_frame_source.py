@@ -5,12 +5,16 @@
 """
 from __future__ import annotations
 
+import threading
 import time
 
 import numpy as np
 
 from shengshu_bot.device import DeviceError, FakeDevice
 from shengshu_bot.frame import (
+    STREAM_STATE_HEALTHY,
+    STREAM_STATE_RECONNECTING,
+    STREAM_STATE_STARTING,
     FrameSnapshot,
     OnDemandFrameSource,
     StreamFrameSource,
@@ -224,3 +228,61 @@ def test_receive_loop_counts_empty_and_corrupt_frames():
     assert health.bad_frames == 2
     assert health.frames_received == 1
     assert source._latest is not None
+
+
+# ---- 不降级模式：等待帧流冷启动/重连恢复（20s 总预算），而非 0.5s 即误杀 ----
+
+def test_capture_without_fallback_waits_for_late_start_frame():
+    """帧流冷启动（STARTING）后在预算内出帧：capture 等到帧、不抛错、不计兜底。"""
+    clock = FakeClock()
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=clock,
+        fallback=None, auto_deploy=False, wait_timeout=0.05,
+        unavailable_timeout=1.0)
+    with source._cond:
+        source._health.state = STREAM_STATE_STARTING
+        source._cond.notify_all()
+
+    def inject():
+        time.sleep(0.15)  # 冷启动延迟，落在 1s 预算内
+        with source._cond:
+            source._revision += 1
+            source._latest = FrameSnapshot(
+                blank((4, 5, 6)), source._revision, clock())
+            source._health.state = STREAM_STATE_HEALTHY
+            source._cond.notify_all()
+
+    threading.Thread(target=inject, daemon=True).start()
+    snap = source.capture()
+    assert np.array_equal(snap.screen, blank((4, 5, 6)))
+    assert source.health().fallback_count == 0
+
+
+def test_capture_without_fallback_raises_after_budget():
+    """帧流持续无帧超过总预算（高效方案确实不可用）：等待预算后才抛 DeviceError。"""
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=FakeClock(),
+        fallback=None, auto_deploy=False, wait_timeout=0.05,
+        unavailable_timeout=0.3)
+    with source._cond:
+        source._health.state = STREAM_STATE_RECONNECTING
+    started = time.perf_counter()
+    with pytest.raises(DeviceError):
+        source.capture()
+    assert time.perf_counter() - started >= 0.25  # 确实等了预算，而非立即抛
+
+
+def test_capture_with_fallback_returns_quickly_during_reconnect():
+    """允许降级时行为不变：重连期间仅等 wait_timeout 即 screencap 兜底，不等总预算。"""
+    device = FakeDevice([blank((8, 8, 8))])
+    fallback = OnDemandFrameSource(device, clock=FakeClock())
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=FakeClock(),
+        fallback=fallback, auto_deploy=False, wait_timeout=0.05,
+        unavailable_timeout=5.0)
+    with source._cond:
+        source._health.state = STREAM_STATE_RECONNECTING
+    started = time.perf_counter()
+    snap = source.capture()
+    assert time.perf_counter() - started < 1.0
+    assert np.array_equal(snap.screen, blank((8, 8, 8)))

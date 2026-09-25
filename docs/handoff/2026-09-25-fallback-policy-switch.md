@@ -31,20 +31,31 @@ minicap 帧流 + MaaTouch 触控（高效模式）与降级后的 ADB screencap 
 - `tests/test_fallback_policy.py`（新建）：帧源有无兜底、触控不允许降级直接上抛、配置读取 true/false/默认、写回 round-trip 保留注释。
 - `tests/test_fast_touch_device.py`：两个"期望回退"的用例显式传 `allow_fallback=True`（默认已改为 False）。
 
+## 追加修复（2026-09-26）：不降级模式冷启动 / 重连误杀
+
+真机重启工作台跑多账号，第一个账号一开始即报"帧流不可用且未配置 screencap 兜底"。
+
+- 根因：`capture()` 对帧流只等 `wait_timeout=0.5s`；而冷启动 `_open_connection` 启动 minicap 后**固定 `wait(2.0)`**、首次还要 push 二进制，必然 >0.5s；RECONNECTING 状态 capture 更不等待、立即抛错。允许降级时 0.5s 后走 screencap 掩盖了它，关闭降级后暴露为**必现误杀**——而此刻 minicap 其实已连上（进程 R、forward、ESTABLISHED 都在）。
+- 修复（frame.py）：
+  - 不降级模式 capture 改为**有界等待帧流恢复**：新增总预算 `unavailable_timeout`（默认 20s，覆盖冷启动 2-3s + 一次重连 backoff 2+4s），帧到即返回、持续超预算才抛 DeviceError；等待覆盖 STARTING / HEALTHY / RECONNECTING。
+  - 允许降级模式行为不变（仍 0.5s 无帧走 screencap）。
+  - `_open_connection` 去掉固定 `wait(2.0)`：forward 提前建立，新增 `_connect_with_retry` 轮询连接、minicap 就绪即提前（窗口 2s）。
+  - `build_frame_source` 透传 `unavailable_timeout`。
+- 新增测试（test_stream_frame_source.py，3 项）：不降级等待预算内延迟帧、预算耗尽才抛错（断言确有等待）、允许降级快速返回不等总预算。
+
 ## 验证状态
 
-- 后端 pytest：全量通过、无失败（含新增用例）。
+- 后端 pytest：全量通过、无失败（含追加修复新增 3 用例）。
 - 前端 vitest：100 passed（23 个测试文件）。
 - 前端 build：`pnpm build`（tsc -b && vite build）通过，static 产物已更新。
 - 真机验证：**未验证**。降级触发时机（minicap 断线、MaaTouch 注入失败）不可人为控制，无法稳定构造；仅做了只读监控与单元/组件级验证。需在后续自然运行中观察：关闭降级且高性能方案故障时是否如预期直接报错停止、写回并重启后开关状态是否正确。
 
 ## 未完成与下一步（按优先级）
 
-1. 真机端到端验收（开关写回 → 重启 → 高效模式 / 严格不降级行为），在自然触发时观察。
-2. 切回 `fix/swipe-recording-unwrap` 并 `git stash pop`（stash@{0}: wip-task-yamls-for-fallback-switch）恢复 assets/tasks 在制品。
-3. 48 个完全未配 retry 的 click 节点是否补 `retry:{max_retries:10,interval_seconds:1}`，待用户拍板。
-4. 本分支及 `fix/swipe-recording-unwrap`、`fix/doc-catalog-cache` 何时推送 / 开 MR，待用户指令。
-5. spec008 工作流侧 L1–L5（见 docs/performance-tuning.md）尚未做。
+1. 真机校验：重启工作台已能正常跑多账号、冷启动不再误杀；严格不降级在高效方案真正故障时是否如预期直接报错，需自然触发观察。
+2. 校验通过后推送本分支并开 MR；本分支基于旧 main（636e299），推送前需先合入最新 main（已含 MR !3/!4/!5）。
+3. `git stash@{0}`（wip-tasks-interrupts-while-validating-fallback）在切回 main 后 `stash pop` 恢复在制品。
+4. spec008 工作流侧 L1–L5（见 docs/performance-tuning.md）尚未做。
 
 ## 决策记录
 
