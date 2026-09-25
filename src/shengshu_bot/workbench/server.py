@@ -925,8 +925,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         with asset_service.lock:
             result,_=capture_preset(asset_service,kind,document_id,body,swipe_tests)
             key=secrets.token_hex(16)
-            if len(swipe_previews)>=8:swipe_previews.pop(next(iter(swipe_previews)))
-            swipe_previews[key]=(time.monotonic(),kind,document_id,body,result['revision'])
+            if len(swipe_previews)>=16:swipe_previews.pop(next(iter(swipe_previews)))
+            # 额外固化“已测试证据”快照，commit 重算时复用，避免测试会话窗口(约10分钟)过期连锁
+            swipe_previews[key]=(time.monotonic(),kind,document_id,body,result['revision'],result['raw'].get('test'))
             return {**result,'preview_token':key}
 
     @app.post('/api/v1/swipe-assets/{kind}/{document_id}/commit')
@@ -934,11 +935,20 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         body=await request.json()
         if body.get('confirmed') is not True:raise ValueError('请确认保存预览')
         saved=swipe_previews.pop(str(body.get('preview_token','')),None)
-        if not saved or saved[1:3]!=(kind,document_id) or time.monotonic()-saved[0]>600:
+        if not saved or saved[1:3]!=(kind,document_id) or time.monotonic()-saved[0]>1800:
             raise ConflictError('保存预览已过期，请重新预览')
         with asset_service.lock:
             if asset_service.fingerprint()!=saved[4]:raise ConflictError('素材或引用已变化，请重新预览')
-            _,updates=capture_preset(asset_service,kind,document_id,saved[3],swipe_tests)
+            evidence_snapshot=saved[5] if len(saved)>5 else None
+            if evidence_snapshot is not None:
+                original_evidence=swipe_tests.evidence
+                swipe_tests.evidence=lambda *args,**kwargs:evidence_snapshot
+                try:
+                    _,updates=capture_preset(asset_service,kind,document_id,saved[3],swipe_tests)
+                finally:
+                    swipe_tests.evidence=original_evidence
+            else:
+                _,updates=capture_preset(asset_service,kind,document_id,saved[3],swipe_tests)
             asset_service.write(kind,document_id,updates)
             return asset_service.list(kind,document_id)
 
