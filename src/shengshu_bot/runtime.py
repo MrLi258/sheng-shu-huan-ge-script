@@ -127,8 +127,16 @@ class TaskContext:
     frame_source: Any | None = None
 
     def screenshot(self) -> np.ndarray:
+        return self._capture(lossless=False)
+
+    def screenshot_lossless(self) -> np.ndarray:
+        # 颜色敏感识别（窄容差 color_filter）专用：绕过帧源 JPEG（4:2:0），取无损 screencap
+        return self._capture(lossless=True)
+
+    def _capture(self, lossless: bool) -> np.ndarray:
         if self.frame_source is not None:
-            snapshot = self.frame_source.capture()
+            snapshot = (self.frame_source.capture_lossless() if lossless
+                        else self.frame_source.capture())
             screen = snapshot.screen
             self.screen_revision = snapshot.revision
         else:

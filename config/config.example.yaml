@@ -15,6 +15,10 @@ device:
   # false（默认）=不接受静默降级：高效模式与降级模式下同一工作流结果可能不同，
   # 不可用时直接报错停止；true=允许自动降级。改动后重启工作台生效。
   allow_fallback: false
+  # minicap 推流的 JPEG 质量（1-100，默认 100=近无损）。与 ADB screencap 颜色对齐，
+  # 保证依赖颜色的 color_filter / 模板匹配在"模板识别测试"与"实际运行"下结果一致；
+  # 带宽/CPU 吃紧可降到 95（仍近无损）。
+  minicap_jpeg_quality: 100
 game:
   package_name: "CHANGE_ME"
   activity: null

@@ -56,7 +56,7 @@ def _make_config():
     return SimpleNamespace(
         frame_source="stream", adb_path="adb", serial="emulator-1",
         width=720, height=1280, stream_assets_path="assets",
-        allow_runtime_fallback=False)
+        allow_runtime_fallback=False, minicap_jpeg_quality=100)
 
 
 def test_get_shared_frame_source_is_cached_per_device(monkeypatch):

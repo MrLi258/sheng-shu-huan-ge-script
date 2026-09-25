@@ -39,6 +39,9 @@ class AppConfig:
     # 是否允许高性能方案（minicap 帧流 / MaaTouch 触控）不可用时自动降级到 ADB。
     # 默认 False：不接受静默降级——高效模式与降级模式下同一工作流结果可能不同，宁可显式失败。
     allow_runtime_fallback: bool = False
+    # minicap 推流 JPEG 质量（1-100）。默认 100（近无损）：与 ADB screencap 颜色对齐，
+    # 保证依赖颜色的 color_filter / 模板匹配在"模板识别测试"与"实际运行"下结果一致。
+    minicap_jpeg_quality: int = 100
     # 配置文件自身路径，用于工作台写回设置（load_config 时注入，不来自 yaml）
     config_path: Path | None = None
 
@@ -53,6 +56,9 @@ def load_config(path: Path) -> AppConfig:
     paths = data.get("paths", {})
     safety = data.get("safety", {})
     ocr = data.get("ocr", {})
+    minicap_quality = int(device.get("minicap_jpeg_quality", 100))
+    if not 1 <= minicap_quality <= 100:
+        raise ValueError("device.minicap_jpeg_quality 必须在 1-100 之间")
     required = {"device.serial": device.get("serial")}
     missing = [key for key, value in required.items() if not value or value == "CHANGE_ME"]
     if missing:
@@ -79,5 +85,6 @@ def load_config(path: Path) -> AppConfig:
         touch_source=str(device.get("touch_source", "adb")),
         touch_assets_path=Path(device.get("touch_assets", "assets/runtime/maatouch")),
         allow_runtime_fallback=bool(device.get("allow_fallback", False)),
+        minicap_jpeg_quality=minicap_quality,
         config_path=path,
     )

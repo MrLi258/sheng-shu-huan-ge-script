@@ -66,6 +66,8 @@ class FrameSource(Protocol):
 
     def capture(self) -> FrameSnapshot: ...
 
+    def capture_lossless(self) -> FrameSnapshot: ...
+
     def stats(self) -> FrameSourceStats: ...
 
 
@@ -117,6 +119,10 @@ class OnDemandFrameSource:
             ):
                 self._reuses += 1
                 return self._latest
+        return self.capture()
+
+    def capture_lossless(self) -> FrameSnapshot:
+        # 按需帧源本就是无损 PNG，无损取帧等同强制新截
         return self.capture()
 
     def stats(self) -> FrameSourceStats:
@@ -208,6 +214,8 @@ class StreamFrameSource:
         connect_timeout: float = 15.0,
         unavailable_timeout: float = _UNAVAILABLE_DEFAULT_TIMEOUT,
         socket_name: str = "minicap",
+        jpeg_quality: int = 100,
+        lossless=None,
         on_event: Callable[[str, dict], None] | None = None,
     ):
         self.adb_path = adb_path
@@ -223,6 +231,8 @@ class StreamFrameSource:
         self.connect_timeout = connect_timeout
         self.unavailable_timeout = unavailable_timeout
         self.socket_name = socket_name
+        self.jpeg_quality = int(jpeg_quality)
+        self._lossless = lossless
         self._on_event = on_event
 
         self._cond = threading.Condition()
@@ -320,6 +330,16 @@ class StreamFrameSource:
                     (time.perf_counter() - started) * 1000.0)
                 return self._latest
         return self._fallback_capture()
+
+    def capture_lossless(self) -> FrameSnapshot:
+        """显式无损取帧：绕过 minicap JPEG（恒 4:2:0），走 screencap 无损帧源。
+
+        供启用窄容差 color_filter 的 OCR 使用；这是业务主动要求的精确帧，不计入
+        fallback_count / frame-fallback（语义与"自动降级"不同）。
+        """
+        if self._lossless is None:
+            raise DeviceError("帧源未配置无损通道")
+        return self._lossless.capture()
 
     def stats(self) -> FrameSourceStats:
         with self._cond:
@@ -475,10 +495,11 @@ class StreamFrameSource:
         self._adb("shell", "pkill", "-f", "minicap", check=False)
         projection = (f"{self.width}x{self.height}@"
                       f"{self.width}x{self.height}/0")
+        quality = max(1, min(100, int(self.jpeg_quality)))
         self._server = subprocess.Popen(
             [self.adb_path, "-s", self.serial, "shell",
              f"LD_LIBRARY_PATH=/data/local/tmp /data/local/tmp/minicap "
-             f"-P {projection}"],
+             f"-P {projection} -Q {quality}"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def _ensure_forward(self) -> None:
@@ -662,6 +683,7 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
                        event_sink=None,
                        allow_fallback: bool = False,
                        unavailable_timeout: float = _UNAVAILABLE_DEFAULT_TIMEOUT,
+                       jpeg_quality: int = 100,
                        clock: Callable[[], float] = time.monotonic):
     """帧源单一构造点（spec 007 T035）：按 frame_mode 返回 OnDemand 或 Stream。
 
@@ -676,7 +698,8 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
     if mode in ("ondemand", "on-demand", "screencap"):
         return OnDemandFrameSource(device, clock=clock)
     if mode in ("stream", "minicap"):
-        fallback = OnDemandFrameSource(device, clock=clock) if allow_fallback else None
+        on_demand = OnDemandFrameSource(device, clock=clock)
+        fallback = on_demand if allow_fallback else None
         on_event = None
         if event_sink is not None:
             def on_event(event: str, payload: dict) -> None:
@@ -686,8 +709,10 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
                     message=f"帧源 {event} {detail}".strip()[:200])
         return StreamFrameSource(
             adb_path, serial, width, height, assets_dir=assets_dir,
-            clock=clock, fallback=fallback, on_event=on_event,
-            unavailable_timeout=unavailable_timeout).start()
+            clock=clock, fallback=fallback, lossless=on_demand,
+            on_event=on_event,
+            unavailable_timeout=unavailable_timeout,
+            jpeg_quality=jpeg_quality).start()
     raise ValueError(f"未知帧源模式: {frame_mode}")
 
 
@@ -728,6 +753,7 @@ def get_shared_frame_source(device, *, config,
             assets_dir=config.stream_assets_path,
             event_sink=_DeviceFrameEventSink(device),
             allow_fallback=config.allow_runtime_fallback,
+            jpeg_quality=config.minicap_jpeg_quality,
             clock=clock)
         try:
             setattr(device, _SHARED_FRAME_SOURCE_ATTR, frame_source)

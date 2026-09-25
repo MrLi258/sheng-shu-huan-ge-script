@@ -288,3 +288,27 @@ def test_capture_with_fallback_returns_quickly_during_reconnect():
     snap = source.capture()
     assert time.perf_counter() - started < 1.0
     assert np.array_equal(snap.screen, blank((8, 8, 8)))
+
+
+# ---- 显式无损取帧（颜色敏感 OCR 绕过 minicap JPEG 4:2:0）----
+
+def test_capture_lossless_uses_dedicated_lossless_source():
+    """capture_lossless 走独立无损帧源，不经过 fallback_count / frame-fallback。"""
+    device = FakeDevice([blank((11, 22, 33))])
+    lossless = OnDemandFrameSource(device, clock=FakeClock())
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=FakeClock(),
+        fallback=None, lossless=lossless, auto_deploy=False, wait_timeout=0.05)
+    snap = source.capture_lossless()
+    assert np.array_equal(snap.screen, blank((11, 22, 33)))
+    # 无损取帧是业务显式要求，不计入"自动降级"计数
+    assert source.health().fallback_count == 0
+
+
+def test_capture_lossless_without_source_raises():
+    """未配置无损通道时 capture_lossless 抛 DeviceError（fail-closed）。"""
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=FakeClock(),
+        fallback=None, lossless=None, auto_deploy=False, wait_timeout=0.05)
+    with pytest.raises(DeviceError):
+        source.capture_lossless()

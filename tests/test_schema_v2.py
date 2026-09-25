@@ -393,5 +393,71 @@ def test_task_runner_retries_the_whole_scene_scan():
     assert runner._home(recovery,'unused') and recovery.calls==2
 
 
+def _recording_frame_source():
+    from shengshu_bot.frame import FrameSnapshot
+    image = np.zeros((1280, 720, 3), np.uint8)
+
+    class Stub:
+        def __init__(self):
+            self.captures = 0
+            self.lossless = 0
+
+        def capture(self):
+            self.captures += 1
+            return FrameSnapshot(screen=image, revision=self.captures,
+                                 captured_at=0.0)
+
+        def capture_lossless(self):
+            self.lossless += 1
+            return FrameSnapshot(screen=image, revision=100 + self.lossless,
+                                 captured_at=0.0)
+    return Stub()
+
+
+def test_color_filter_ocr_uses_lossless_capture(tmp_path):
+    """启用窄容差 color_filter 的 OCR：取帧走 capture_lossless，绕过 JPEG 4:2:0。"""
+    fs = _recording_frame_source()
+    ctx = context(ocr=FixedOcrService(OcrResult("00:37:06", .99)))
+    ctx.frame_source = fs
+    steps = (
+        "      - {id: read, type: ocr, region: {x: 100, y: 200, width: 200, height: 40}, "
+        "output: raw, confidence_output: confidence, accepted_output: accepted, "
+        "minimum_confidence: 0.8, preprocess: {grayscale: true, "
+        "color_filter: {r: 241, g: 141, b: 108, tolerance: 25, enabled: true}}}\n"
+    )
+    variables = (
+        '  raw: {type: string, default: ""}\n'
+        "  confidence: {type: float, default: 0.0}\n"
+        "  accepted: {type: boolean, default: false}\n"
+    )
+    task = TaskDefinitionLoader().load(
+        write_task(tmp_path / "cf-lossless", steps, variables))
+    result = WorkflowExecutor().run(task, ctx)
+    assert result.status == TaskStatus.SUCCESS
+    assert fs.lossless == 1 and fs.captures == 0
+
+
+def test_plain_ocr_uses_stream_capture(tmp_path):
+    """无 color_filter 的 OCR：继续走快速帧源 capture。"""
+    fs = _recording_frame_source()
+    ctx = context(ocr=FixedOcrService(OcrResult("ok", .99)))
+    ctx.frame_source = fs
+    steps = (
+        "      - {id: read, type: ocr, region: {x: 100, y: 200, width: 80, height: 40}, "
+        "output: raw, confidence_output: confidence, accepted_output: accepted, "
+        "minimum_confidence: 0.8}\n"
+    )
+    variables = (
+        '  raw: {type: string, default: ""}\n'
+        "  confidence: {type: float, default: 0.0}\n"
+        "  accepted: {type: boolean, default: false}\n"
+    )
+    task = TaskDefinitionLoader().load(
+        write_task(tmp_path / "cf-plain", steps, variables))
+    result = WorkflowExecutor().run(task, ctx)
+    assert result.status == TaskStatus.SUCCESS
+    assert fs.captures == 1 and fs.lossless == 0
+
+
 
 

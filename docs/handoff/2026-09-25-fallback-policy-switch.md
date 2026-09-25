@@ -67,6 +67,27 @@ minicap 帧流 + MaaTouch 触控（高效模式）与降级后的 ADB screencap 
   5. 帧源事件可观测：新增设备级 `_DeviceFrameEventSink`，`bind_device_events` 把当前 manager sink 注册到 device，共享帧源 on_event 动态转发给最新 sink（触控/帧源事件统一）。
 - 测试更新：test_frame_source_lifecycle.py 重写为"stop 保留共享帧源 + 单例缓存 + close 才清除"（3 项）；test_stream_frame_source.py 的清理用例改为 forward 复用语义。
 
+## 追加修复（2026-09-26）：天罚魔王 OCR 运行 matched=false（根因：JPEG 4:2:0 色度子采样）
+
+现象：天罚魔王 `ocr-punishment-slot0-refresh` 在"模板识别"页测试 matched=true，但工作流运行时其后 regex-3 的 `refresh_time_slot0_matched=false`，if 分支判断错误。表达式语法经核实无误。
+
+- 根因（离线真实失败截图端到端对照 + 真机 JPEG SOF0 解析双重确证；**推翻"minicap 未带 -Q、Q80 量化损失"的初判**）：
+  - 真正杀手是 JPEG 的 **4:2:0 色度子采样**（RGB→YCbCr 后 Cb/Cr 通道 2×2 降采样），与量化 Q 无关。它使高饱和橙金倒计时文字像素偏出 OCR 配方窄容差 color_filter（tolerance 22–25），笔画崩解、regex `HH:MM:SS` 失败。
+  - 离线对照（真实失败截图）：无损 PNG 前景笔画 6.36%、OCR `7:06` conf 0.9998；cv2 默认 JPEG 即使 Q100（4:2:0）前景仅 1.15%、OCR 空；cv2 JPEG **4:4:4** Q95 即前景 6.17% conf 0.99、Q100 与无损完全一致。
+  - 真机 SOF0 解析：minicap 无论 -Q 80/95/100，分量采样恒 Y=0x22、Cb/Cr=0x11（**4:2:0**）；命令行只有 -Q、无采样参数。故单加 -Q 修不了该 OCR。regex 联合重试重取同样 4:2:0 帧也无效。
+- 第一阶段（已做、保留）：minicap `-Q` 贯通（config `minicap_jpeg_quality` 默认 100、frame.py 命令加 -Q）；recognize OCR 测试改走共享帧源（"测试即运行"）。-Q 利于模板匹配/一般 OCR，但单独不足以修复 color_filter OCR。
+- 治本修复（路径②：颜色敏感 OCR 按需无损。本机无 NDK，"重编译 minicap 强制 4:4:4"当前不可行）：
+  - frame.py：帧源新增 `capture_lossless()`；`build_frame_source` 始终为 StreamFrameSource 持有一个 OnDemandFrameSource 作无损用途（独立于受 allow_fallback 控制的自动降级 fallback），无损取帧**不计入** fallback_count/frame-fallback，无通道则 DeviceError（fail-closed）；OnDemand 的 capture_lossless 即 capture。
+  - runtime.py：TaskContext 新增 `screenshot_lossless()`，重构 `_capture(lossless)`。
+  - executor.py：OCR 节点在 `preprocess.color_filter.enabled` 为真时取无损帧（新增 `_lossless_screen()`），普通 OCR 仍走快速 capture；click 的 OCR 目标复核同样按需无损，避免把"刷新中 matched=true"误判 false 而误点。
+  - server.py：recognize ocr-recipe 分支在 color_filter.enabled 时 runtime_screen 走无损（测试与运行一致），返回 capture 来源 upload/lossless/frame-source。
+- 测试：test_stream_frame_source +2（无损走专用源不计降级、无通道 fail-closed）；test_schema_v2 +2（color_filter OCR 走 capture_lossless、普通 OCR 走 capture）。全量 pytest 全绿。
+- 真机只读：无损 screencap 战斗画面保留橙金像素 6026 个、通道正常（minicap 单次帧战斗中解码失败，其 4:2:0 损失离线已证）。
+
+### 后续进阶（未做）：编译 4:4:4 minicap
+
+若要消除 color_filter OCR 的 screencap 开销、或这类节点增多，可装 Android NDK，改 minicap 源码（`jpeg_set_quality` 后把 `comp_info[*].h/v_samp_factor=1` 强制 4:4:4）ndk-build 重编 x86_64，实现全帧又快又准。当前本机无 NDK/SDK，暂以路径②落地。
+
 ## 验证状态
 
 - 后端 pytest：全量通过、无失败（单例化改造后重跑全绿；test_frame_source_lifecycle 3 项、test_stream_frame_source 清理用例已更新）。
@@ -81,9 +102,10 @@ minicap 帧流 + MaaTouch 触控（高效模式）与降级后的 ADB screencap 
 ## 未完成与下一步（按优先级）
 
 1. 真机自然复验（受控验证已通过）：正常多账号运行中"中断后再运行"是否毫秒级复用、不再报帧流不可用；严格不降级在高效方案真正故障时是否直接报错，需自然触发观察。
-2. 校验通过后推送本分支并开 MR；推送前需先合入最新 main（已含 MR !3/!4/!5）。
-3. `git stash@{0}`（wip-tasks-interrupts-while-validating-fallback）在切回 main 后 `stash pop` 恢复在制品。
-4. spec008 工作流侧 L1–L5（见 docs/performance-tuning.md）尚未做。
+2. 天罚 slot 界面自然复验：运行到天罚 slot 列表确认 `refresh_time_slot0_matched` 与测试一致（color_filter OCR 现走无损，应 matched=true）。
+3. 校验通过后推送本分支并开 MR；推送前需先合入最新 main（已含 MR !3/!4/!5）。
+4. `git stash@{0}`（wip-tasks-interrupts-while-validating-fallback）在切回 main 后 `stash pop` 恢复在制品。
+5. 工作流侧 L1–L5（见 docs/performance-tuning.md）尚未做；后续可评估"编译 4:4:4 minicap"进阶（见上文）。
 
 ## 决策记录
 
