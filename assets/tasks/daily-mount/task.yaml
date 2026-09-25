@@ -125,7 +125,7 @@ workflows:
       target:
         template: daily-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-entered
       type: wait-until
@@ -135,7 +135,7 @@ workflows:
       target:
         template: daily-dungeon
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-dungeon-selecteed
       type: wait-until
@@ -145,7 +145,7 @@ workflows:
       target:
         template: daily-dungeon-chal
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-udungeon-chal-selected
       type: wait-until
@@ -155,7 +155,7 @@ workflows:
       target:
         template: daily-mount-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-mount-selected
       type: wait-until
@@ -204,7 +204,7 @@ workflows:
         target:
           template: go-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-home-copy
         type: wait-until
@@ -240,7 +240,7 @@ workflows:
         target:
           template: go-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-home
         type: wait-until

@@ -205,7 +205,7 @@ workflows:
       target:
         template: boss-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-until
       type: wait-until
@@ -216,7 +216,7 @@ workflows:
         ocr: nation-boss-btn-ocr
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-national
       type: wait-until
@@ -226,7 +226,7 @@ workflows:
       target:
         template: boss-national-forbidden
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-forbidden
       type: wait-until
@@ -295,14 +295,14 @@ workflows:
         target:
           variable: refreshed_boss0
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: click-gointo
         type: click
         target:
           template: go-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-consume-popup
         type: wait-until
@@ -312,7 +312,7 @@ workflows:
         target:
           template: consume-scroll-ensure
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-3
         type: sleep
@@ -326,14 +326,14 @@ workflows:
           target:
             template: purchase-by-rs
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         - id: click-consume-ensure-copy
           type: click
           target:
             template: consume-scroll-ensure
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         else: []
       - id: wait-gointo-state
@@ -407,7 +407,7 @@ workflows:
             target:
               variable: going_to_kill_boss_in_scene
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
           - id: sleep
             type: sleep

@@ -254,7 +254,7 @@ workflows:
         target:
           template: daily-activity-dungeon-adventure-exp-purchase-count-button
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: call-purchase-go-times
         type: call-workflow
@@ -369,7 +369,7 @@ workflows:
           template: 
             daily-activity-dungeon-adventure-exp-purchase-count-popup-ensure-button
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: set-purchase-times-remain
         type: set
@@ -420,7 +420,7 @@ workflows:
       target:
         template: daily-activity-dungeon-adventure-exp-gointo
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-activity-dungeon-adventure-exp-gointo-finish-copy
       type: wait-until
@@ -475,7 +475,7 @@ workflows:
             target:
               template: exp-triple-purchase
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
           else:
           - id: if-purchase-double-exp-up-copy
@@ -487,7 +487,7 @@ workflows:
               target:
                 template: exp-double-purchase
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
             else:
             - id: click-exp-one-point-five-purchase-copy
@@ -495,7 +495,7 @@ workflows:
               target:
                 template: exp-one-point-five-purchase
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
             - id: sleep-copy
               type: sleep
@@ -520,7 +520,7 @@ workflows:
                 target:
                   template: batch-use-popup-ensure
                 retry:
-                  max_retries: 3
+                  max_retries: 10
                   interval_seconds: 1
               else: []
     interface:

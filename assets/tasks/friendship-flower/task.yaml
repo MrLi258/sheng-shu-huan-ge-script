@@ -319,7 +319,7 @@ workflows:
         target:
           template: cutie-entry
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       else: []
     - id: if-summon-entry-match
@@ -331,7 +331,7 @@ workflows:
         target:
           template: summon-entry
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-copy
         type: sleep
@@ -347,7 +347,7 @@ workflows:
         target:
           template: summon-entry
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       else: []
     - id: if-hero-entry-match
@@ -359,7 +359,7 @@ workflows:
         target:
           template: hero-entry
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-copy-copy
         type: sleep
@@ -375,7 +375,7 @@ workflows:
         target:
           template: hero-entry
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       else: []
   friendship-normal-flower-plant-and-water:
@@ -476,7 +476,7 @@ workflows:
           target:
             template: normal-water-self-btn
           retry:
-            max_retries: 5
+            max_retries: 10
             interval_seconds: 1
           on_error: skip-node
         - id: sleep-4-copy
@@ -526,7 +526,7 @@ workflows:
             selection:
               order: left-to-right
           retry:
-            max_retries: 5
+            max_retries: 10
             interval_seconds: 1
           on_error: skip-node
         - id: sleep-7
@@ -570,7 +570,7 @@ workflows:
       target:
         template: invite-normal-water-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-until-copy
       type: wait-until
@@ -584,7 +584,7 @@ workflows:
         target:
           template: invite-all-btn
         retry:
-          max_retries: 1
+          max_retries: 10
           interval_seconds: 1
         on_error: skip-node
       - id: sleep-2
@@ -596,7 +596,7 @@ workflows:
           ocr: help-guild-sub-entry
         condition: matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: match-which-one-could-help
         type: match
@@ -714,7 +714,7 @@ workflows:
                   target:
                     template: normal-center-water-btn
                   retry:
-                    max_retries: 3
+                    max_retries: 10
                     interval_seconds: 1
                   on_error: skip-node
                 else:
@@ -777,7 +777,7 @@ workflows:
             target:
               template: from-others-home-return-to-self
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
             on_error: skip-node
           else: []
@@ -1030,7 +1030,7 @@ workflows:
         target:
           template: return-to-home
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       else: []
     interface:
@@ -1130,7 +1130,7 @@ workflows:
           target:
             template: single-popup-close-btn
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         - id: return
           type: return
@@ -1256,7 +1256,7 @@ workflows:
           target:
             template: partner-water-self-btn
           retry:
-            max_retries: 5
+            max_retries: 10
             interval_seconds: 1
           on_error: skip-node
         - id: sleep-4-copy-copy-2
@@ -1308,7 +1308,7 @@ workflows:
             selection:
               order: left-to-right
           retry:
-            max_retries: 5
+            max_retries: 10
             interval_seconds: 1
           on_error: skip-node
         - id: sleep-7-copy-4
@@ -1334,7 +1334,7 @@ workflows:
         target:
           template: partner-flower-completed
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-7-copy-3-copy
         type: sleep
@@ -1355,7 +1355,7 @@ workflows:
       target:
         template: invite-normal-water-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-until-copy-copy
       type: wait-until
@@ -1369,7 +1369,7 @@ workflows:
         target:
           template: invite-all-btn
         retry:
-          max_retries: 1
+          max_retries: 10
           interval_seconds: 1
         on_error: skip-node
       - id: sleep-2-copy-2
@@ -1381,7 +1381,7 @@ workflows:
           ocr: help-guild-sub-entry
         condition: matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: match-which-one-could-help-copy
         type: match
@@ -1499,7 +1499,7 @@ workflows:
                   target:
                     template: partner-water-center-btn
                   retry:
-                    max_retries: 3
+                    max_retries: 10
                     interval_seconds: 1
                   on_error: skip-node
                 else:
@@ -1561,7 +1561,7 @@ workflows:
             target:
               template: from-others-home-return-to-self
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
             on_error: skip-node
           else: []
@@ -1571,7 +1571,7 @@ workflows:
           target:
             template: invite-popup-close-btn
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
       else: []
     - id: sleep-5-copy
@@ -1752,7 +1752,7 @@ workflows:
           ocr: login-reward-entry
         condition: matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-login-reward-entered
         type: wait-until
@@ -1782,7 +1782,7 @@ workflows:
                 selection:
                   order: top-to-bottom
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
             else:
             - id: break-3
@@ -1861,7 +1861,7 @@ workflows:
           ocr: reconnaissance-reward-entry
         condition: matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-reconnaissance-entered
         type: wait-until
@@ -1891,7 +1891,7 @@ workflows:
                 selection:
                   order: top-to-bottom
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
             else:
             - id: break-3-copy

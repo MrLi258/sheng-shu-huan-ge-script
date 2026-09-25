@@ -86,7 +86,7 @@ workflows:
       target:
         template: inventory-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: call-real-sort-inventory-process
       type: call-workflow
@@ -183,7 +183,7 @@ workflows:
         ocr: go-to-sort-star-core-btn
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-star-core-entered-copy
       type: wait-until
@@ -194,7 +194,7 @@ workflows:
         ocr: star-core-dismantle-all-btn
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-star-cor-dismantle-popup-copy
       type: wait-until
@@ -205,14 +205,14 @@ workflows:
         ocr: star-cor-ensure-to-dismantle-btn
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-return-btn-copy
       type: click
       target:
         template: return-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("return-btn")
   real-sort-inventory-process:
@@ -226,7 +226,7 @@ workflows:
         ocr: sort-all-btn
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-sort-all-popup-copy
       type: wait-until
@@ -237,7 +237,7 @@ workflows:
         ocr: use-all-btn
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: sleep-copy
       type: sleep
@@ -251,7 +251,7 @@ workflows:
         target:
           template: reward-notice-popup-ensure-btn
         retry:
-          max_retries: 7
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("reward-notice-popup-ensure-btn")
       else: []

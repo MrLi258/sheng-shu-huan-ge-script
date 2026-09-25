@@ -208,7 +208,7 @@ workflows:
       target:
         template: soc-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-soc-enterd
       type: wait-until
@@ -219,7 +219,7 @@ workflows:
         ocr: soc-guild-btn-ocr
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-guide-enterd
       type: wait-until
@@ -230,14 +230,14 @@ workflows:
         ocr: guild-overview-ocr
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-donate
       type: click
       target:
         template: donnate-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-don-popup
       type: wait-until
@@ -275,7 +275,7 @@ workflows:
         target:
           template: bargain-entry
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-barg-popup
         type: wait-until
@@ -321,7 +321,7 @@ workflows:
           target:
             ocr: bargain-btn-ocr
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
           condition: matched
         else:
@@ -376,14 +376,14 @@ workflows:
                 ocr: buy-btn
               condition: matched
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
             - id: click-out-point-copy
               type: click
               target:
                 template: out-point
               retry:
-                max_retries: 3
+                max_retries: 10
                 interval_seconds: 1
           else:
           - id: click-invite-to-bargain-btn
@@ -391,7 +391,7 @@ workflows:
             target:
               ocr: invite-to-bargain-btn-ocr
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
             condition: matched
             on_error: skip-node
@@ -400,7 +400,7 @@ workflows:
         target:
           template: out-point
         retry:
-          max_retries: 7
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("bargain-popup")
       - id: wait-return-soc
@@ -412,7 +412,7 @@ workflows:
       target:
         template: return-home-from-soc
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-to-home
       type: wait-until

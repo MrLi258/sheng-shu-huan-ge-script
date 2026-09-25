@@ -364,7 +364,7 @@ workflows:
         ocr: crs-boss-btn-ocr
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-cra-nat-selected
       type: wait-until
@@ -374,7 +374,7 @@ workflows:
       target:
         template: boss-crs-nat-elf
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-elf-selected
       type: wait-until
@@ -443,7 +443,7 @@ workflows:
           target:
             template: crystal-enry
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         - id: wait-go-draw-btn
           type: wait-until
@@ -453,7 +453,7 @@ workflows:
           target:
             template: crystal-go-draw-btn
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         - id: wait-gointo
           type: wait-until
@@ -481,7 +481,7 @@ workflows:
           target:
             template: goout-btn
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         - id: wait-go-out-popup
           type: wait-until
@@ -491,7 +491,7 @@ workflows:
           target:
             template: goout-ensure
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         else: []
       else: []
@@ -1268,7 +1268,7 @@ workflows:
       target:
         template: boss-go-times-purchase-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-until-times-purchase-popop
       type: wait-until
@@ -1317,7 +1317,7 @@ workflows:
         target:
           template: boss-times-purchase-ensure-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: set-purchse-remain-times
         type: set
@@ -1332,7 +1332,7 @@ workflows:
       target:
         template: boss-times-purchase-popup-close-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     interface:
       locals:
@@ -1373,7 +1373,7 @@ workflows:
       target:
         template: go-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-gointo-comfirmed
       type: wait-until
@@ -1449,7 +1449,7 @@ workflows:
       target:
         template: goout-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-out-popup
       type: wait-until
@@ -1482,7 +1482,7 @@ workflows:
       target:
         template: go-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-gointo-comfirmed-copy
       type: wait-until
@@ -1558,7 +1558,7 @@ workflows:
       target:
         template: goout-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-out-popup-copy
       type: wait-until
@@ -1591,7 +1591,7 @@ workflows:
       target:
         template: go-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-gointo-comfirmed-copy-2
       type: wait-until
@@ -1667,7 +1667,7 @@ workflows:
       target:
         template: goout-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-out-popup-copy-2
       type: wait-until
