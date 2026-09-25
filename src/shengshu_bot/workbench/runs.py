@@ -358,6 +358,7 @@ class RunManager:
                 if frame_source is not None and hasattr(frame_source,'close'):
                     try:frame_source.close()
                     except Exception:pass
+                context.frame_source=None
                 self.lease.release(session.id)
                 self.sink.publish("run-finished",run_id=session.id,status=session.status,result="[REDACTED]" if session.sensitive_values else str(session.result))
                 session.snapshot={**_redact(self.sink.snapshot(),session.sensitive_values),"current_node_id":session.current_node_id,"current_route":session.current_route,"lifecycle_trace":_redact(session.lifecycle_trace[-100:],session.sensitive_values)}
@@ -458,6 +459,7 @@ class RunManager:
                 if frame_source is not None and hasattr(frame_source,'close'):
                     try:frame_source.close()
                     except Exception:pass
+                context.frame_source=None
                 self.lease.release(session.id);self.sink.publish("run-finished",run_id=session.id,account_id=session.current_account_id,status=session.status,result="[REDACTED]");session.snapshot={**_redact(self.sink.snapshot(),session.sensitive_values),"current_node_id":session.current_node_id,"current_route":session.current_route,"lifecycle_trace":list(session.lifecycle_trace),"current_account_id":session.current_account_id,"account_runs":_redact(session.account_runs,session.sensitive_values)}
                 with self._lock:
                     if self._active==session.id:self._active=None

@@ -172,6 +172,7 @@ class DaemonManager:
                 if frame_source is not None and hasattr(frame_source,'close'):
                     try:frame_source.close()
                     except Exception:pass
+                context.frame_source=None
                 self.lease.release("daemon")
                 self.status="paused" if self.status=="pausing" else "stopped"
         self._thread=threading.Thread(target=work,name="workbench-daemon",daemon=True);self._thread.start()

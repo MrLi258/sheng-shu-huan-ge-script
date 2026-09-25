@@ -145,6 +145,7 @@ class AccountDaemonManager:
                     frame_source.close()
                 except Exception:  # noqa: BLE001
                     pass
+            self.context.frame_source = None
         self.status = "stopped"
 
     def snapshot(self):
