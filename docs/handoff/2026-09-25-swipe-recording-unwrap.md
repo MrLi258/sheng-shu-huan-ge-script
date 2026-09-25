@@ -41,6 +41,10 @@
   - 根因：保存确认按钮无防重，卡顿下双击让同一一次性 token 并发到达两次，第一次成功消费并保存、第二次取不到 token 误报
   - 改：前端 saving 状态 + savingRef 重入保护、提交期间禁用确认/取消按钮；后端 swipe_committed 记录成功 token（300s/容量16），重复 commit 同 token 且 kind/doc 匹配、资产指纹未变时幂等返回成功
   - 新增测试 test_swipe_commit_is_idempotent_on_duplicate_submit；pytest 590 全绿、前端 vitest 100 全绿、pnpm build 通过
+- 点击重试补全（提交 1b639fb，13 个 task.yaml）
+  - 背景：minicap 提速后节点响应变快，click 需要更多重试来抗波动。0baf53f 已把"已配 retry 且 max_retries<10"的 223 处统一为 10；本次把剩余**完全没配 retry 的 click** 补上 retry:{max_retries:10, interval_seconds:1}。
+  - 范围：HEAD 口径 45 个已跟踪 click（13 文件）；choose-serv 在制品 2 个、未跟踪新任务 character-equ-sort 1 个也在工作区补全（随各自在制品提交，本次不暂存）。
+  - 用 ruamel round-trip（indent mapping2/sequence2/offset0、width4096），顺带把历史上被宽度折行的 flow/长行展开为单行（188 增/142 删；删除行全部为折行展开、无语义变化），全量 pytest 通过。
 
 ## 验证状态
 
@@ -55,8 +59,9 @@
 ## 未完成与下一步（按优先级）
 
 1. **真机验证**：用户停掉 1418 旧实例 → 重启工作台（加载本分支）→ 点"测试滑动"确认能出帧；或由用户在方便时让我代验。
-2. 验证通过后，推送 fix/swipe-recording-unwrap 并开 MR 到 main（MR 准入：pytest 589 全绿、handoff 已更新、未改前端无需 build）。
-3. 另有并行分支 fix/doc-catalog-cache（工作台前端加载缓存优化，3 提交，pytest 587 全绿）也尚未推送/开 MR，两个分支相互独立。
+2. 推送 fix/swipe-recording-unwrap 并开 MR 到 main（本次进行；MR 准入：pytest 全绿、handoff 已更新）。
+3. 并行分支 fix/doc-catalog-cache（文档目录签名缓存，3 提交）同样推送并开 MR，两个分支相互独立。
+4. feat/fallback-policy-switch（降级开关，3 提交）暂不推送，待用户真机校验后再处理。
 
 ## 决策记录
 
