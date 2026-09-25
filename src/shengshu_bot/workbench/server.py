@@ -104,6 +104,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     swipe_tests=SwipeTests(device,lease,asset_service,swipe_source_factory)
     swipe_previews={}
     swipe_captures={}
+    swipe_committed={}
     def guard_interrupt(popup_id,old,new):
         if old.get('detection')!=new.get('detection') and old.get('detection',{}).get('file')==new.get('detection',{}).get('file') and (config.interrupts_path/popup_id/'interrupt.yaml').exists():
             raise ValueError('已绑定弹窗入口不允许原地修改识别参数；请上传新素材再绑定')
@@ -934,10 +935,21 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     async def commit_swipe(kind:str,document_id:str,request:Request):
         body=await request.json()
         if body.get('confirmed') is not True:raise ValueError('请确认保存预览')
-        saved=swipe_previews.pop(str(body.get('preview_token','')),None)
-        if not saved or saved[1:3]!=(kind,document_id) or time.monotonic()-saved[0]>1800:
-            raise ConflictError('保存预览已过期，请重新预览')
+        token_value=str(body.get('preview_token',''))
+        saved=swipe_previews.pop(token_value,None)
         with asset_service.lock:
+            repeat=False
+            if saved is None:
+                # 幂等兜底：同一 token 在成功提交后的短时间内重复到达（双击/网络重发）
+                committed=swipe_committed.get(token_value)
+                if committed is not None and committed[1:3]==(kind,document_id) and time.monotonic()-committed[0]<=300 and asset_service.fingerprint()==committed[4]:
+                    repeat=True
+                else:
+                    raise ConflictError('保存预览已过期，请重新预览')
+            elif saved[1:3]!=(kind,document_id) or time.monotonic()-saved[0]>1800:
+                raise ConflictError('保存预览已过期，请重新预览')
+            if repeat:
+                return asset_service.list(kind,document_id)
             if asset_service.fingerprint()!=saved[4]:raise ConflictError('素材或引用已变化，请重新预览')
             evidence_snapshot=saved[5] if len(saved)>5 else None
             if evidence_snapshot is not None:
@@ -950,6 +962,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             else:
                 _,updates=capture_preset(asset_service,kind,document_id,saved[3],swipe_tests)
             asset_service.write(kind,document_id,updates)
+            if len(swipe_committed)>=16:swipe_committed.pop(next(iter(swipe_committed)))
+            swipe_committed[token_value]=(time.monotonic(),kind,document_id,None,asset_service.fingerprint())
             return asset_service.list(kind,document_id)
 
     @app.post("/api/v1/capture/{capture_mode}/match")

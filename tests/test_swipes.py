@@ -129,6 +129,20 @@ def test_swipe_asset_copy_rename_references_and_rollback(tmp_path,monkeypatch):
     assert not (tmp_path/'tasks/demo/swipes/rollback.png').exists()
 
 
+def test_swipe_commit_is_idempotent_on_duplicate_submit(tmp_path):
+    client,image=client_image(tmp_path)
+    url='/api/v1/swipe-assets/task/demo'
+    body={**VALUES,'id':'scroll-up','image':image,'name':'向上滑动'}
+    preview=client.post(url+'/preview',json=body)
+    assert preview.status_code==200,preview.text
+    token=preview.json()['preview_token']
+    first=client.post(url+'/commit',json={'confirmed':True,'preview_token':token})
+    assert first.status_code==200,first.text
+    # 双击/网络重发同一 token：幂等返回成功，不报“保存预览已过期”
+    second=client.post(url+'/commit',json={'confirmed':True,'preview_token':token})
+    assert second.status_code==200,second.text
+
+
 @pytest.mark.parametrize('values',[{**VALUES,'duration_ms':0},{**VALUES,'start':{'x':720,'y':1}},{**VALUES,'end':VALUES['start']},{**VALUES,'duration_ms':True},*[{**VALUES,'end_hold_ms':v} for v in [-1,10001,True,1.5,'200']]])
 def test_invalid_coordinates(values):
     with pytest.raises(ValueError):parameters(values)
