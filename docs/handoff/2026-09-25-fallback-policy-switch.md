@@ -43,16 +43,24 @@ minicap 帧流 + MaaTouch 触控（高效模式）与降级后的 ADB screencap 
   - `build_frame_source` 透传 `unavailable_timeout`。
 - 新增测试（test_stream_frame_source.py，3 项）：不降级等待预算内延迟帧、预算耗尽才抛错（断言确有等待）、允许降级快速返回不等总预算。
 
+## 追加修复（2026-09-26，提交 4e2b0a4）：中断后复用死帧源
+
+现象：运行过程中报错中断后，再次启动运行连不上帧流；但重启工作台后恢复正常。
+
+- 根因：所有清理/停止路径（runs 普通 run finally、runs lifecycle finally、daemon work finally、account_daemon.stop）都调用 `frame_source.close()`，却**没有把 `context.frame_source` 重置为 None**。下次运行的创建守卫 `if context.frame_source is None` 判定为 False、不重建，复用 state=STOPPED 的死帧源；capture 对 STOPPED 帧源立即走兜底/抛错，表现为"连不上"。重启工作台则 context 重建、frame_source=None、重新 build，故能恢复。
+- 修复：四处清理路径在 close 后统一把 `context.frame_source` 置为 None，让下次运行守卫触发全新帧源（close 已彻底释放设备端 minicap 进程 / forward / socket）。
+- 新增测试（test_frame_source_lifecycle.py，1 项）：多账号 stop 后断言帧源被 close 且 context.frame_source is None。
+
 ## 验证状态
 
-- 后端 pytest：全量通过、无失败（含追加修复新增 3 用例）。
+- 后端 pytest：全量通过、无失败（含两次追加修复共新增 4 用例）。
 - 前端 vitest：100 passed（23 个测试文件）。
 - 前端 build：`pnpm build`（tsc -b && vite build）通过，static 产物已更新。
 - 真机验证：**未验证**。降级触发时机（minicap 断线、MaaTouch 注入失败）不可人为控制，无法稳定构造；仅做了只读监控与单元/组件级验证。需在后续自然运行中观察：关闭降级且高性能方案故障时是否如预期直接报错停止、写回并重启后开关状态是否正确。
 
 ## 未完成与下一步（按优先级）
 
-1. 真机校验：重启工作台已能正常跑多账号、冷启动不再误杀；严格不降级在高效方案真正故障时是否如预期直接报错，需自然触发观察。
+1. 真机校验：重启工作台已能正常跑多账号、冷启动不再误杀、中断后重新运行能重连帧源；严格不降级在高效方案真正故障时是否如预期直接报错，需自然触发观察。
 2. 校验通过后推送本分支并开 MR；本分支基于旧 main（636e299），推送前需先合入最新 main（已含 MR !3/!4/!5）。
 3. `git stash@{0}`（wip-tasks-interrupts-while-validating-fallback）在切回 main 后 `stash pop` 恢复在制品。
 4. spec008 工作流侧 L1–L5（见 docs/performance-tuning.md）尚未做。
