@@ -154,7 +154,7 @@ workflows:
       target:
         template: daily-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: sleep
       type: sleep
@@ -201,7 +201,7 @@ workflows:
           ocr: daily-arena-entry
         condition: matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: ocr-daily-arena-sub-entry
         type: ocr
@@ -267,7 +267,7 @@ workflows:
         ocr: daily-arena-god-bat-sub-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-god-bat-entered-copy
       type: wait-until
@@ -277,7 +277,7 @@ workflows:
       target:
         template: god-bat-reward-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("god-bat-reward-entry")
     - id: wait-god-bat-reward-popup
@@ -292,7 +292,7 @@ workflows:
         target:
           template: god-bat-reward-popup-like-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("god-bat-reward-popup-like-btn")
       - id: wait-draw-succ-popup
@@ -303,7 +303,7 @@ workflows:
         target:
           template: draw-succ-popup-ensure-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("draw-succ-popup-ensure-btn")
       - id: wait-return-god-bat-reward-popup
@@ -319,7 +319,7 @@ workflows:
         target:
           template: big-reward-draw-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-4
         type: sleep
@@ -330,7 +330,7 @@ workflows:
       target:
         template: god-bat-reward-popup-close-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("god-bat-reward-popup-close-btn")
     - id: sleep-3
@@ -346,7 +346,7 @@ workflows:
         ocr: glory-sub-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-glory-entered
       type: wait-until
@@ -356,7 +356,7 @@ workflows:
       target:
         template: glory-reward-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("glory-reward-entry")
     - id: wait-glory-reward-popup
@@ -371,7 +371,7 @@ workflows:
         target:
           template: god-bat-reward-popup-like-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("god-bat-reward-popup-like-btn")
       - id: wait-draw-succ-popup-copy
@@ -382,7 +382,7 @@ workflows:
         target:
           template: draw-succ-popup-ensure-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("draw-succ-popup-ensure-btn")
       - id: wait-return-glory-reward-popup-copy
@@ -398,7 +398,7 @@ workflows:
         target:
           template: big-reward-draw-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-4-copy
         type: sleep
@@ -409,7 +409,7 @@ workflows:
       target:
         template: god-bat-reward-popup-close-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("god-bat-reward-popup-close-btn")
     - id: sleep-2
@@ -425,7 +425,7 @@ workflows:
         ocr: peak-sub-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-peak-entered
       type: wait-until
@@ -435,7 +435,7 @@ workflows:
       target:
         template: peak-reward-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("peak-reward-entry")
     - id: wait-peak-reward-popup-copy
@@ -450,7 +450,7 @@ workflows:
         target:
           template: god-bat-reward-popup-like-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("god-bat-reward-popup-like-btn")
       - id: wait-draw-succ-popup-copy-copy
@@ -461,7 +461,7 @@ workflows:
         target:
           template: draw-succ-popup-ensure-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("draw-succ-popup-ensure-btn")
       - id: wait-return-peak-reward-popup-copy-copy
@@ -477,7 +477,7 @@ workflows:
         target:
           template: big-reward-draw-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-4-copy-2
         type: sleep
@@ -488,7 +488,7 @@ workflows:
       target:
         template: god-bat-reward-popup-close-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("god-bat-reward-popup-close-btn")
     - id: sleep-2-copy

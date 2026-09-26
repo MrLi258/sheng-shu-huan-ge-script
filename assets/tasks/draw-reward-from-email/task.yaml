@@ -74,7 +74,7 @@ workflows:
       target:
         template: soc-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("soc-entry")
     - id: click-soc-email-subentry
@@ -83,7 +83,7 @@ workflows:
         ocr: soc-email-subentry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-soc-email-entered
       type: wait-until
@@ -98,7 +98,7 @@ workflows:
         target:
           template: draw-all-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-2
         type: sleep
@@ -112,7 +112,7 @@ workflows:
           target:
             template: random-notice-popup-close-btn
           retry:
-            max_retries: 7
+            max_retries: 10
             interval_seconds: 1
             success_condition: not matches("random-notice-popup-close-btn")
         else: []
@@ -124,7 +124,7 @@ workflows:
         target:
           template: delete-drawd-all-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: if-have-no-email-to-draw
         type: if

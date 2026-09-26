@@ -148,6 +148,9 @@ workflows:
       type: click
       target:
         template: daily-entry
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: wait-daily
       type: wait-until
       condition: matches("daily-entered")
@@ -156,7 +159,7 @@ workflows:
       target:
         template: daily-dung
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-daily-dung-sel
       type: wait-until
@@ -166,7 +169,7 @@ workflows:
       target:
         template: dailly-dung-adv
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-dailly-dung-adv-sel
       type: wait-until
@@ -175,6 +178,9 @@ workflows:
       type: click
       target:
         template: daily-dungeon-adv-equip-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: wait-equip-click-succ
       type: wait-until
       condition: matches("daily-equip-selected")
@@ -219,7 +225,7 @@ workflows:
           target:
             template: equip-gointo-button
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         - id: while
           type: while
@@ -239,7 +245,7 @@ workflows:
                 target:
                   template: continue-chal
                 retry:
-                  max_retries: 3
+                  max_retries: 10
                   interval_seconds: 1
               else:
               - id: break
@@ -255,14 +261,14 @@ workflows:
         target:
           template: equip-gointo-button
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
     - id: click
       type: click
       target:
         template: return-btn
       retry:
-        max_retries: 8
+        max_retries: 10
         interval_seconds: 1
       on_error: skip-node
     - id: wait-to-home-copy

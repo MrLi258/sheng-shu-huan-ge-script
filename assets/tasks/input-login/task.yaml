@@ -144,6 +144,9 @@ workflows:
           ocr: acc-cleared-ocr
         condition: acc_cleared_ocr_matched
         recheck_ocr: false
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-2
         type: sleep
         seconds: 1
@@ -156,7 +159,7 @@ workflows:
         target:
           template: acc-input-box-clear
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep
         type: sleep
@@ -166,6 +169,9 @@ workflows:
         target:
           ocr: acc-cleared-ocr
         condition: matched
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-8
         type: sleep
         seconds: 1
@@ -213,6 +219,9 @@ workflows:
           ocr: pwd-cleared-ocr
         condition: pwd_cleared_ocr_matched
         recheck_ocr: false
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-4
         type: sleep
         seconds: 1
@@ -225,7 +234,7 @@ workflows:
         target:
           template: pwd-input-box-clear
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep-3
         type: sleep
@@ -235,6 +244,9 @@ workflows:
         target:
           ocr: pwd-cleared-ocr
         condition: matched
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-9
         type: sleep
         seconds: 1
@@ -248,6 +260,9 @@ workflows:
       type: click
       target:
         template: signin-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: wait-until-copy-copy
       type: wait-until
       condition: matches("start-game-page")

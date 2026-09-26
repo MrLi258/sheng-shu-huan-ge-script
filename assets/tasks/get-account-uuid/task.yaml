@@ -191,7 +191,7 @@ workflows:
       target:
         template: avatar
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: matches("avatar-setting")
     - id: wait-avatar-setting-popup-copy
@@ -203,7 +203,7 @@ workflows:
       target:
         template: avatar-setting-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: sleep-8
       type: sleep
@@ -272,7 +272,7 @@ workflows:
           target:
             variable: for_each_match_current
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
       - id: if-should-checkpoints-in-ui-sett-p
         type: if
@@ -283,7 +283,7 @@ workflows:
           target:
             template: should-checkpoints-in-ui-sett-p2
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         else: []
       - id: if-should-checkpoints-in-ui-sett-p3
@@ -295,7 +295,7 @@ workflows:
           target:
             template: should-checkpoints-in-ui-sett-p3
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         else: []
       else: []
@@ -303,6 +303,9 @@ workflows:
       type: click
       target:
         template: setting-popup-close-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     interface:
       locals:
         ocr_raw:
@@ -345,7 +348,7 @@ workflows:
       target:
         template: avatar
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: matches("avatar-setting")
     - id: wait-avatar-setting-popup-copy-2
@@ -357,7 +360,7 @@ workflows:
       target:
         template: avatar-setting-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-auto-bat-sett-copy
       type: click
@@ -365,7 +368,7 @@ workflows:
         ocr: auto-bat-sett
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: sleep-7
       type: sleep
@@ -414,7 +417,7 @@ workflows:
           target:
             template: screen-lock-if-open
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
         else: []
       else: []
@@ -422,6 +425,9 @@ workflows:
       type: click
       target:
         template: setting-popup-close-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     interface:
       locals:
         ocr_2_raw:
@@ -455,7 +461,7 @@ workflows:
       target:
         template: avatar
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: matches("avatar-setting")
     - id: wait-avatar-setting-popup-copy-2-copy
@@ -467,7 +473,7 @@ workflows:
       target:
         template: avatar-setting-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-redpot-noti-copy
       type: click
@@ -475,7 +481,7 @@ workflows:
         ocr: redpot-noti
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: sleep-9
       type: sleep
@@ -530,13 +536,16 @@ workflows:
           target:
             variable: for_each_match_2_current
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
       else: []
     - id: click-setting-popup-close-btn-copy-3
       type: click
       target:
         template: setting-popup-close-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: call-try-to-swip-pop-rp
       type: call-workflow
       workflow: try-to-swip-pop-rp
@@ -609,7 +618,7 @@ workflows:
       target:
         template: avatar
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: matches("avatar-setting")
     - id: wait-avatar-setting-popup-copy-2-copy-copy-copy
@@ -621,14 +630,14 @@ workflows:
       target:
         template: avatar-setting-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-return-signin-btn
       type: click
       target:
         template: return-signin-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: sleep-2
       type: sleep
@@ -670,7 +679,7 @@ workflows:
         target:
           template: return-sign-in-popup-ensure
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       else: []
     - id: wait-signin-page
@@ -713,7 +722,7 @@ workflows:
       target:
         template: avatar
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: matches("avatar-setting")
     - id: wait-avatar-setting-popup-copy-2-copy-copy
@@ -725,7 +734,7 @@ workflows:
       target:
         template: avatar-setting-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: sleep-5
       type: sleep
@@ -800,10 +809,12 @@ workflows:
         type: click
         target:
           template: setting-popup-close-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: if-account-uuid-matched
         type: if
-        condition: account_uuid_ocr_matched and target_uuid == 
-          account_uuid_ocr_uuid_text
+        condition: account_uuid_ocr_matched and target_uuid == account_uuid_ocr_uuid_text
         then:
         - id: return
           type: return
@@ -823,6 +834,9 @@ workflows:
         type: click
         target:
           template: setting-popup-close-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: return-3
         type: return
         value:

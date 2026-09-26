@@ -51,9 +51,11 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     from .scene_documents import SceneDocumentService
     scene_service=SceneDocumentService(config.scenes_path,config.tasks_path,config)
     scene_service._write_lock=service._write_lock
+    scene_service._sig_cache=service._sig_cache
     from .popup_documents import PopupDocumentService
     popup_service=PopupDocumentService(config.interrupts_path,config.tasks_path,config)
     popup_service._write_lock=service._write_lock
+    popup_service._sig_cache=service._sig_cache
     from .automation_documents import AutomationDocumentService
     automation_service=AutomationDocumentService(config)
     automation_service.lock=service._write_lock
@@ -104,6 +106,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     swipe_tests=SwipeTests(device,lease,asset_service,swipe_source_factory)
     swipe_previews={}
     swipe_captures={}
+    swipe_committed={}
     def guard_interrupt(popup_id,old,new):
         if old.get('detection')!=new.get('detection') and old.get('detection',{}).get('file')==new.get('detection',{}).get('file') and (config.interrupts_path/popup_id/'interrupt.yaml').exists():
             raise ValueError('已绑定弹窗入口不允许原地修改识别参数；请上传新素材再绑定')
@@ -646,8 +649,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         for kind,documents,entries in (('scene',scene_service,scene_service.list_scenes()),('popup',popup_service,popup_service.list_popups())):
             for entry in entries:
                 try:
-                    task=TaskDefinitionLoader().load_raw(documents.load(entry['id']).raw,documents._root(entry['id']),allow_static=False)
-                    output.extend({'document_kind':kind,'task':entry['id'],'task_name':entry.get('name') or entry['id'],'workflow':name,'interface':workflow.interface} for name,workflow in task.workflows.items())
+                    definition=documents._cached_definition(documents._root(entry['id'])/documents.filename)
+                    output.extend({'document_kind':kind,'task':entry['id'],'task_name':entry.get('name') or entry['id'],'workflow':name,'interface':workflow.interface} for name,workflow in definition.workflows.items())
                 except (ValueError,OSError) as exc:output.append({'document_kind':kind,'task':entry['id'],'error':str(exc)})
         return output
 
@@ -687,6 +690,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             if not current['can_commit'] or [(x.get('kind'),x.get('id'),x.get('trash_id'),x.get('fingerprint')) for x in current['items']]!=[(x.get('kind'),x.get('id'),x.get('trash_id'),x.get('fingerprint')) for x in item[2]['items']]:
                 raise ConflictError('文档、回收站或引用在预览后已变化，请重新预览')
             result=document_trash.commit(current)
+            service._sig_cache.invalidate()
             if daemon and result['operation'] in {'delete','restore'}:daemon.refresh_interrupts()
             return result
 
@@ -958,21 +962,44 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         with asset_service.lock:
             result,_=capture_preset(asset_service,kind,document_id,body,swipe_tests)
             key=secrets.token_hex(16)
-            if len(swipe_previews)>=8:swipe_previews.pop(next(iter(swipe_previews)))
-            swipe_previews[key]=(time.monotonic(),kind,document_id,body,result['revision'])
+            if len(swipe_previews)>=16:swipe_previews.pop(next(iter(swipe_previews)))
+            # 额外固化“已测试证据”快照，commit 重算时复用，避免测试会话窗口(约10分钟)过期连锁
+            swipe_previews[key]=(time.monotonic(),kind,document_id,body,result['revision'],result['raw'].get('test'))
             return {**result,'preview_token':key}
 
     @app.post('/api/v1/swipe-assets/{kind}/{document_id}/commit')
     async def commit_swipe(kind:str,document_id:str,request:Request):
         body=await request.json()
         if body.get('confirmed') is not True:raise ValueError('请确认保存预览')
-        saved=swipe_previews.pop(str(body.get('preview_token','')),None)
-        if not saved or saved[1:3]!=(kind,document_id) or time.monotonic()-saved[0]>600:
-            raise ConflictError('保存预览已过期，请重新预览')
+        token_value=str(body.get('preview_token',''))
+        saved=swipe_previews.pop(token_value,None)
         with asset_service.lock:
+            repeat=False
+            if saved is None:
+                # 幂等兜底：同一 token 在成功提交后的短时间内重复到达（双击/网络重发）
+                committed=swipe_committed.get(token_value)
+                if committed is not None and committed[1:3]==(kind,document_id) and time.monotonic()-committed[0]<=300 and asset_service.fingerprint()==committed[4]:
+                    repeat=True
+                else:
+                    raise ConflictError('保存预览已过期，请重新预览')
+            elif saved[1:3]!=(kind,document_id) or time.monotonic()-saved[0]>1800:
+                raise ConflictError('保存预览已过期，请重新预览')
+            if repeat:
+                return asset_service.list(kind,document_id)
             if asset_service.fingerprint()!=saved[4]:raise ConflictError('素材或引用已变化，请重新预览')
-            _,updates=capture_preset(asset_service,kind,document_id,saved[3],swipe_tests)
+            evidence_snapshot=saved[5] if len(saved)>5 else None
+            if evidence_snapshot is not None:
+                original_evidence=swipe_tests.evidence
+                swipe_tests.evidence=lambda *args,**kwargs:evidence_snapshot
+                try:
+                    _,updates=capture_preset(asset_service,kind,document_id,saved[3],swipe_tests)
+                finally:
+                    swipe_tests.evidence=original_evidence
+            else:
+                _,updates=capture_preset(asset_service,kind,document_id,saved[3],swipe_tests)
             asset_service.write(kind,document_id,updates)
+            if len(swipe_committed)>=16:swipe_committed.pop(next(iter(swipe_committed)))
+            swipe_committed[token_value]=(time.monotonic(),kind,document_id,None,asset_service.fingerprint())
             return asset_service.list(kind,document_id)
 
     @app.post("/api/v1/capture/{capture_mode}/match")
@@ -1117,6 +1144,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 asset_service.guard_document(kind,owner,documents.load(owner).raw,proposed)
                 asset_service.validate(proposed,root,updates)
             asset_service.write(kind,owner,updates)
+            service._sig_cache.invalidate()
             return {'file':file,'document':{**_document(documents.load(owner)),'kind':kind}}
     @app.post("/api/v1/recognize")
     async def recognize(request:Request):
@@ -1453,8 +1481,15 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
 
     @app.get('/api/v1/interrupts')
     def interrupt_documents():
-        from ..orchestration.interrupts import load_interrupts
-        return [{'id':key,**interrupt_service(key).load()} for key in load_interrupts(config.interrupts_path)]
+        sig=service._library_sig()
+        hit=service._list_cache.get("interrupt-keys")
+        if hit is not None and hit[0]==sig:
+            keys=hit[1]
+        else:
+            from ..orchestration.interrupts import load_interrupts
+            keys=list(load_interrupts(config.interrupts_path))
+            service._list_cache["interrupt-keys"]=(sig,keys)
+        return [{'id':key,**interrupt_service(key).load()} for key in keys]
 
     @app.get('/api/v1/interrupts/{popup_id}')
     def interrupt_document(popup_id:str):return interrupt_service(popup_id).load()
@@ -1492,7 +1527,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         body=await request.json();item=app.state.task_previews.pop(str(body.get('preview_token','')),None)
         expected=('interrupt:'+popup_id,str(body.get('source_revision','')),str(body.get('yaml_text','')))
         if body.get('confirmed') is not True or item is None or time.monotonic()-item[0]>600 or item[1:]!=expected:raise HTTPException(409,'弹窗定义预览已失效')
-        return interrupt_service(popup_id).commit(expected[1],expected[2])
+        committed=interrupt_service(popup_id).commit(expected[1],expected[2])
+        service._sig_cache.invalidate()
+        return committed
 
     @app.post('/api/v1/automation/preview')
     async def preview_automation(request:Request):

@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import io
+import time
 from threading import RLock
 from dataclasses import dataclass
 from datetime import datetime
@@ -51,6 +52,40 @@ def revision(text: str) -> str:
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _file_sig(path: Path):
+    """文件签名 (mtime_ns,size)；不存在返回 None。"""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (stat.st_mtime_ns, stat.st_size)
+
+
+def _library_signature(config) -> str:
+    """聚合任务/场景/弹窗全部文档签名，任一文档变化即变化。纯 stat，不读内容。"""
+    if config is None:
+        return "no-config"
+    roots_patterns = (
+        (getattr(config, "tasks_path", None), ("*/task.yaml",)),
+        (getattr(config, "scenes_path", None), ("**/scene.yaml", "**/workflows.yaml")),
+        (getattr(config, "interrupts_path", None), ("*/interrupt.yaml", "*/workflows.yaml")),
+    )
+    entries: list[str] = []
+    for root, patterns in roots_patterns:
+        if not root:
+            continue
+        resolved_root = root.resolve()
+        for pattern in patterns:
+            for candidate in resolved_root.glob(pattern):
+                try:
+                    rel = candidate.resolve().relative_to(resolved_root).as_posix()
+                except ValueError:
+                    rel = "<outside>"
+                entries.append(f"{resolved_root.name}/{rel}:{_file_sig(candidate)}")
+    entries.sort()
+    return hashlib.sha256("\n".join(entries).encode("utf-8")).hexdigest()
+
+
 def preserve_comments(current: str, proposed: str) -> str:
     """按节点 ID 合并，保留原 YAML 注释；任务业务内容仍完全来自新草稿。"""
     strict_load(current)
@@ -74,6 +109,29 @@ def preserve_comments(current: str, proposed: str) -> str:
     output=io.StringIO();parser.dump(merge(original,incoming),output);return output.getvalue()
 
 
+class _SignatureCache:
+    """共享的全库签名缓存：TTL 兜底外部改动，写后可主动失效。"""
+    def __init__(self, config, ttl_seconds: float = 1.0):
+        self._config = config
+        self._ttl = ttl_seconds
+        self._value: str | None = None
+        self._expires = 0.0
+        self._lock = RLock()
+
+    def get(self) -> str:
+        now = time.monotonic()
+        with self._lock:
+            if self._value is None or now >= self._expires:
+                self._value = _library_signature(self._config)
+                self._expires = now + self._ttl
+            return self._value
+
+    def invalidate(self) -> None:
+        with self._lock:
+            self._value = None
+            self._expires = 0.0
+
+
 class TaskDocumentService:
     kind = "task"
     filename = "task.yaml"
@@ -82,6 +140,30 @@ class TaskDocumentService:
         self.config=config
         self.tasks_root = tasks_root.resolve()
         self._write_lock = RLock()
+        # 只读记忆化缓存：键固定、按文件签名(mtime_ns,size)惰性失效，内容变化即自动重算并覆盖
+        self._def_cache: dict[str, tuple[Any, Any]] = {}
+        self._doc_cache: dict[str, tuple[Any, Any]] = {}
+        self._list_cache: dict[str, tuple[Any, Any]] = {}
+        self._sig_cache = _SignatureCache(config)
+
+    def _library_sig(self) -> str:
+        return self._sig_cache.get()
+
+    def invalidate_catalog_cache(self) -> None:
+        self._sig_cache.invalidate()
+
+    def _cached_definition(self, path: Path):
+        path = path.resolve()
+        key = str(path)
+        sig = _file_sig(path)
+        with self._write_lock:
+            hit = self._def_cache.get(key)
+            if hit is not None and hit[0] == sig:
+                return hit[1]
+        definition = TaskDefinitionLoader().load_file(path)
+        with self._write_lock:
+            self._def_cache[key] = (sig, definition)
+        return definition
 
     def _workflow_library(self,overrides=None):
         return WorkflowLibrary(getattr(self,"library_root",self.tasks_root),overrides,scenes_root=getattr(self.config,'scenes_path',None),popups_root=getattr(self.config,'interrupts_path',None))
@@ -97,6 +179,17 @@ class TaskDocumentService:
         return root
 
     def list_tasks(self) -> list[dict[str, Any]]:
+        sig = self._library_sig()
+        with self._write_lock:
+            hit = self._list_cache.get("tasks")
+            if hit is not None and hit[0] == sig:
+                return hit[1]
+        result = self._list_tasks_uncached()
+        with self._write_lock:
+            self._list_cache["tasks"] = (sig, result)
+        return result
+
+    def _list_tasks_uncached(self) -> list[dict[str, Any]]:
         output = []
         if not self.tasks_root.exists():
             return output
@@ -109,6 +202,24 @@ class TaskDocumentService:
         return output
 
     def load(self, task_id: str) -> TaskDocument:
+        try:
+            root = self._root(task_id)
+            path = root / self.filename
+            layout_path = root / self.layout_filename
+            key_sig = (_file_sig(path), _file_sig(layout_path), self._library_sig())
+        except (ValueError, OSError):
+            # 让 _load_uncached 抛出与原来一致的异常
+            return self._load_uncached(task_id)
+        with self._write_lock:
+            hit = self._doc_cache.get(task_id)
+            if hit is not None and hit[0] == key_sig:
+                return hit[1]
+        document = self._load_uncached(task_id)
+        with self._write_lock:
+            self._doc_cache[task_id] = (key_sig, document)
+        return document
+
+    def _load_uncached(self, task_id: str) -> TaskDocument:
         root = self._root(task_id)
         path = root / self.filename
         if not path.resolve().is_relative_to(root):raise ValueError('流程文档路径越界')
@@ -118,7 +229,7 @@ class TaskDocumentService:
             raise TaskValidationError(['文档必须包含 workflows 映射'])
         diagnostics=()
         try:
-            definition=TaskDefinitionLoader().load_file(path)
+            definition=self._cached_definition(path)
             self._workflow_library({definition.id:definition,(self.kind,task_id):definition}).validate(definition)
         except (ValueError,OSError) as exc:diagnostics=tuple(getattr(exc,"errors",[str(exc)]))
         layout_path = root / self.layout_filename
@@ -153,6 +264,7 @@ class TaskDocumentService:
             "screen": {"width": 720, "height": 1280}, "variables": {}, "templates": {},
             "workflows": {"main": {"steps": []}}}, allow_unicode=True, sort_keys=False)
         (root / self.filename).write_text(text, encoding="utf-8")
+        self._sig_cache.invalidate()
         return self.load(task_id)
 
     def duplicate(self, source_id: str, target_id: str, name: str) -> TaskDocument:
@@ -171,6 +283,7 @@ class TaskDocumentService:
         layout = target / "task.workflow.json"
         if layout.exists():
             layout.unlink()
+        self._sig_cache.invalidate()
         return self.load(target_id)
 
     def _validate(self, root: Path, yaml_text: str) -> None:
@@ -222,7 +335,7 @@ class TaskDocumentService:
         output = []
         for entry in self.list_tasks():
             try:
-                task = TaskDefinitionLoader().load(self._root(entry['id']))
+                task = self._cached_definition(self._root(entry['id']) / self.filename)
                 for name, workflow in task.workflows.items():
                     output.append({'task': task.id, 'task_name': task.name, 'workflow': name, 'interface': workflow.interface})
             except (ValueError, OSError) as exc:
@@ -345,6 +458,7 @@ class TaskDocumentService:
             os.replace(task_temp, task_path)
             replaced=True
             os.replace(layout_temp, layout_path)
+            self._sig_cache.invalidate()
             return self.load(task_id)
         except Exception:
             if replaced:

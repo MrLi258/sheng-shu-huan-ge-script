@@ -178,7 +178,7 @@ workflows:
       target:
         template: daily-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("daily-entry")
     - id: sleep
@@ -190,7 +190,7 @@ workflows:
         ocr: daily-dungeon-entry
       condition: matched
       retry:
-        max_retries: 6
+        max_retries: 10
         interval_seconds: 1
     - id: click-dungeon-team-adv-entry
       type: click
@@ -198,7 +198,7 @@ workflows:
         ocr: dungeon-team-adv-entry
       condition: matched
       retry:
-        max_retries: 6
+        max_retries: 10
         interval_seconds: 1
     - id: click-team-adv-star-core
       type: click
@@ -206,7 +206,7 @@ workflows:
         ocr: team-adv-star-core
       condition: matched
       retry:
-        max_retries: 6
+        max_retries: 10
         interval_seconds: 1
     - id: wait-star-core-entered
       type: wait-until
@@ -254,7 +254,7 @@ workflows:
         target:
           template: go-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 3
           success_condition: not matches("go-btn")
       - id: while-2
@@ -268,7 +268,7 @@ workflows:
             ocr: begin-to-dig
           condition: matched
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 2
           on_error: skip-node
         - id: sleep-2
@@ -333,10 +333,9 @@ workflows:
             target:
               template: dig-star-core-succ-popup-ensure-btn
             retry:
-              max_retries: 3
+              max_retries: 10
               interval_seconds: 1
-              success_condition: not 
-                matches("dig-star-core-succ-popup-ensure-btn")
+              success_condition: not matches("dig-star-core-succ-popup-ensure-btn")
             on_error: skip-node
           - id: break-2
             type: break
@@ -367,8 +366,7 @@ workflows:
         - id: regex-2
           type: regex
           input: remain_times_in_scene_ocr_raw
-          pattern: 
-            (?P<remain_times_in_scene>\s*\d+\s*)/(?P<total_times_in_scene>\s*\d+\s*)
+          pattern: (?P<remain_times_in_scene>\s*\d+\s*)/(?P<total_times_in_scene>\s*\d+\s*)
           matched_output: remain_times_in_scene_ocr_matched
           groups:
             remain_times_in_scene:
@@ -380,21 +378,23 @@ workflows:
           on_error: skip-node
         - id: if-remain-times-in-scene-lt10
           type: if
-          condition: remain_times_in_scene_ocr_matched and 
-            int(remain_times_in_scene_ocr_remain_times_in_scene_text) < 10
+          condition: remain_times_in_scene_ocr_matched and int(remain_times_in_scene_ocr_remain_times_in_scene_text) < 10
           then:
           - id: click-remain-times-in-scene-ocr
             type: click
             target:
               ocr: remain-times-in-scene-ocr
             condition: matched
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
       - id: click-out-btn
         type: click
         target:
           template: out-btn
         retry:
-          max_retries: 6
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("out-btn")
       - id: click-out-popup-ensure-btn
@@ -402,7 +402,7 @@ workflows:
         target:
           template: out-popup-ensure-btn
         retry:
-          max_retries: 6
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("out-popup-ensure-btn")
       else:

@@ -68,7 +68,7 @@ workflows:
       target:
         template: job-change-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("job-change-entry")
     - id: click-home-sub-entry
@@ -77,7 +77,7 @@ workflows:
         ocr: home-sub-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-home-visit-sub-entry
       type: click
@@ -85,7 +85,7 @@ workflows:
         ocr: home-visit-sub-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-home-visit-bandit-sub-entry
       type: click
@@ -93,7 +93,7 @@ workflows:
         ocr: home-visit-bandit-sub-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-bandit-entered
       type: wait-until
@@ -141,7 +141,7 @@ workflows:
         target:
           template: go-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
           success_condition: not matches("go-btn")
       - id: wait-over

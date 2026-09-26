@@ -162,7 +162,7 @@ workflows:
       target:
         template: welfare-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: ocr
       type: ocr
@@ -205,7 +205,7 @@ workflows:
         ocr: fate-goddess-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-wish-entry
       type: click
@@ -213,7 +213,7 @@ workflows:
         ocr: wish-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-fate-goddess-entered
       type: wait-until
@@ -255,6 +255,9 @@ workflows:
         target:
           ocr: wish-free-btn
         condition: matched
+        retry:
+          max_retries: 10
+          interval_seconds: 1
       - id: sleep-2
         type: sleep
         seconds: 1
@@ -265,7 +268,7 @@ workflows:
         ocr: draw-fortune-sub-entry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-draw-fortune-entered
       type: wait-until
@@ -312,7 +315,7 @@ workflows:
         target:
           template: draw-fortune-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: sleep
         type: sleep
@@ -357,7 +360,7 @@ workflows:
           target:
             template: outside-close-btn
           retry:
-            max_retries: 7
+            max_retries: 10
             interval_seconds: 1
           on_error: skip-node
         else: []

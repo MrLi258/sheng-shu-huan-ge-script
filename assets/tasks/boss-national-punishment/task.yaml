@@ -240,7 +240,7 @@ workflows:
       target:
         template: boss-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-boss
       type: wait-until
@@ -251,7 +251,7 @@ workflows:
         ocr: nation-boss-btn-ocr
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-national
       type: wait-until
@@ -261,7 +261,7 @@ workflows:
       target:
         template: punishment-btn
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-punishment
       type: wait-until
@@ -324,7 +324,7 @@ workflows:
       target:
         template: purchase-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: wait-purchase-popup
       type: wait-until
@@ -371,7 +371,7 @@ workflows:
           target:
             template: goddess-times-purchase-btn
           retry:
-            max_retries: 3
+            max_retries: 10
             interval_seconds: 1
           on_error: skip-node
         - id: sleep-6
@@ -405,8 +405,7 @@ workflows:
             one_click_consu:
               output: goddess_times_ocr_one_click_consu_text
               default: '0'
-        condition: goddess_times_ocr_matched and 
-          int(goddess_times_ocr_remain_times_text) >0
+        condition: goddess_times_ocr_matched and int(goddess_times_ocr_remain_times_text) >0
       else: []
     - id: click-popup-close
       type: click
@@ -516,14 +515,14 @@ workflows:
           ocr: refresh-time-slot0
         condition: not matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: click-gointo
         type: click
         target:
           template: gointo-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-gointo-succ
         type: wait-until
@@ -597,6 +596,9 @@ workflows:
             type: click
             target:
               template: purchase-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
         - id: if-slot0-over
           type: if
@@ -610,7 +612,7 @@ workflows:
         target:
           template: go-out
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-popup
         type: wait-until
@@ -620,7 +622,7 @@ workflows:
         target:
           template: go-out-ensure
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: return
         type: return
@@ -678,14 +680,14 @@ workflows:
           ocr: refresh-time-slot1
         condition: not matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: click-gointo-copy
         type: click
         target:
           template: gointo-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-gointo-succ-copy
         type: wait-until
@@ -703,6 +705,9 @@ workflows:
             type: click
             target:
               template: purchase-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
         - id: sleep-for-punish-over-copy
           type: sleep
@@ -773,7 +778,7 @@ workflows:
         target:
           template: go-out
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-popup-copy
         type: wait-until
@@ -783,7 +788,7 @@ workflows:
         target:
           template: go-out-ensure
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: return-2
         type: return
@@ -841,14 +846,14 @@ workflows:
           ocr: refresh-time-slot2
         condition: not matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: click-gointo-copy-copy
         type: click
         target:
           template: gointo-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-gointo-succ-copy-copy
         type: wait-until
@@ -866,6 +871,9 @@ workflows:
             type: click
             target:
               template: purchase-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
         - id: sleep-for-punish-over-copy-copy
           type: sleep
@@ -935,7 +943,7 @@ workflows:
         target:
           template: go-out
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-popup-copy-copy
         type: wait-until
@@ -945,7 +953,7 @@ workflows:
         target:
           template: go-out-ensure
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: return-2-copy
         type: return
@@ -1003,14 +1011,14 @@ workflows:
           ocr: refresh-time-slot3
         condition: not matched
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: click-gointo-copy-copy-copy
         type: click
         target:
           template: gointo-btn
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-gointo-succ-copy-copy-copy
         type: wait-until
@@ -1028,6 +1036,9 @@ workflows:
             type: click
             target:
               template: purchase-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
           else: []
         - id: sleep-for-punish-over-copy-copy-copy
           type: sleep
@@ -1098,7 +1109,7 @@ workflows:
         target:
           template: go-out
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: wait-popup-copy-copy-copy
         type: wait-until
@@ -1108,7 +1119,7 @@ workflows:
         target:
           template: go-out-ensure
         retry:
-          max_retries: 3
+          max_retries: 10
           interval_seconds: 1
       - id: return-2-copy-copy
         type: return
