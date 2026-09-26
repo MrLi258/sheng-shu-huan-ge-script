@@ -109,6 +109,104 @@ def preserve_comments(current: str, proposed: str) -> str:
     output=io.StringIO();parser.dump(merge(original,incoming),output);return output.getvalue()
 
 
+TEMPLATE_ASSET_DIRS = ("states", "actions")
+
+
+def _template_asset_files(root: Path) -> set[str]:
+    """可作为模板匹配的 PNG：任务目录 states/ 与 actions/ 顶层。
+
+    anchors/ 下是场景/弹窗锚点，其注册位置（scene.yaml/interrupt.yaml 的 anchors）
+    与 raw.templates 不同，故不纳入此处对账，避免把锚点误登记成工作流模板。
+    """
+    files: set[str] = set()
+    for dirname in TEMPLATE_ASSET_DIRS:
+        directory = root / dirname
+        if not directory.is_dir():
+            continue
+        for path in directory.glob("*.png"):
+            if path.is_file():
+                files.add(path.relative_to(root).as_posix())
+    return files
+
+
+def _asset_template_entry(root: Path, file: str) -> dict[str, Any]:
+    """为已采集、尚未登记的 PNG 生成模板注册项；优先沿用采集时写入元数据的识别参数。"""
+    meta: dict[str, Any] = {}
+    meta_path = root / "assets.metadata.json"
+    if meta_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8")).get(file, {}) or {}
+        except (OSError, json.JSONDecodeError):
+            meta = {}
+    entry: dict[str, Any] = {"file": file, "threshold": float(meta.get("threshold", 0.86))}
+    region = meta.get("region")
+    if isinstance(region, dict) and set(region) == {"x", "y", "width", "height"}:
+        entry["region"] = region
+    offset = meta.get("offset")
+    if isinstance(offset, dict) and set(offset) == {"x", "y"}:
+        entry["offset"] = offset
+    return entry
+
+
+def reconcile_templates_raw(root: Path, raw: dict[str, Any]) -> bool:
+    """以磁盘 states/actions 下 PNG 为权威，双向对账 raw.templates：
+
+    - PNG 存在但没有任何模板登记指向它 -> 自动登记（id 默认取文件名 stem，冲突则加后缀）；
+    - 模板登记的 file 已不在磁盘 -> 删除登记（删图即删注册）；
+    - 已登记且文件仍在 -> 原样保留用户自定义的 id/threshold/region/offset。
+    返回 raw 是否被修改。
+    """
+    existing = raw.get("templates")
+    templates = dict(existing) if isinstance(existing, dict) else {}
+    covered_files: set[str] = set()
+    for spec in templates.values():
+        if isinstance(spec, dict) and isinstance(spec.get("file"), str):
+            covered_files.add(spec["file"])
+
+    changed = False
+    # 反注册：登记项指向的文件已从磁盘消失。直接以“文件是否存在”判断，不受目录枚举口径影响。
+    root_resolved = root.resolve()
+    for name, spec in list(templates.items()):
+        file_ref = spec.get("file") if isinstance(spec, dict) else None
+        if not isinstance(file_ref, str):
+            continue
+        candidate = root / file_ref
+        try:
+            still_exists = candidate.resolve().is_relative_to(root_resolved) and candidate.is_file()
+        except (OSError, ValueError):
+            still_exists = False
+        if not still_exists:
+            del templates[name]
+            covered_files.discard(file_ref)
+            changed = True
+
+    # 补注册：states/actions 顶层有 PNG、但没有任何登记指向它。
+    on_disk = _template_asset_files(root)
+    used_ids = set(templates)
+    for file in sorted(on_disk - covered_files):
+        stem = Path(file).stem
+        new_id = stem
+        suffix = 2
+        while new_id in used_ids:
+            new_id = f"{stem}-{suffix}"
+            suffix += 1
+        templates[new_id] = _asset_template_entry(root, file)
+        used_ids.add(new_id)
+        changed = True
+
+    if changed:
+        raw["templates"] = templates
+    return changed
+
+
+def reconcile_template_assets(root: Path, yaml_text: str) -> str:
+    """保存前对 YAML 文本做模板-素材对账并保留注释；若引用的图确实缺失，随后由校验报“未知模板”。"""
+    raw = strict_load(yaml_text)
+    if not isinstance(raw, dict) or not reconcile_templates_raw(root, raw):
+        return yaml_text
+    return preserve_comments(yaml_text, yaml.safe_dump(raw, allow_unicode=True, sort_keys=False))
+
+
 class _SignatureCache:
     """共享的全库签名缓存：TTL 兜底外部改动，写后可主动失效。"""
     def __init__(self, config, ttl_seconds: float = 1.0):
@@ -227,6 +325,8 @@ class TaskDocumentService:
         raw = strict_load(text) or {}
         if not isinstance(raw,dict) or not isinstance(raw.get('workflows'),dict):
             raise TaskValidationError(['文档必须包含 workflows 映射'])
+        # 读取即对账：已采集的 states/actions PNG 直接出现在 raw.templates（内存视图，磁盘在下次保存时固化）。
+        reconcile_templates_raw(root, raw)
         diagnostics=()
         try:
             definition=self._cached_definition(path)
@@ -347,7 +447,9 @@ class TaskDocumentService:
         if current.revision != source_revision:
             raise ConflictError("task.yaml 已被外部修改，请重新加载")
         yaml_text=preserve_comments(current.yaml_text,yaml_text)
-        self._validate(self._root(task_id), yaml_text)
+        root=self._root(task_id)
+        yaml_text=reconcile_template_assets(root, yaml_text)
+        self._validate(root, yaml_text)
         guard=getattr(self,'mutation_guard',None)
         if guard:guard(task_id,current.raw,strict_load(yaml_text))
         diff = "".join(difflib.unified_diff(current.yaml_text.splitlines(True), yaml_text.splitlines(True),
