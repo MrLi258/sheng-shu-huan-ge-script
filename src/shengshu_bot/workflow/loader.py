@@ -126,6 +126,7 @@ class TaskDefinitionLoader:
             if not isinstance(items, list): errors.append(f"{label} 必须是列表"); return ()
             output = []
             for index, item in enumerate(items):
+                mark_start = len(errors)
                 here = f"{label}[{index}]"; item = mapping(item,here); node_id, kind = str(item.get("id", "")), str(item.get("type", ""))
                 if not _ID.fullmatch(node_id): errors.append(f"{here}.id 无效")
                 if node_id in seen: errors.append(f"节点 ID 重复: {node_id}")
@@ -321,6 +322,15 @@ class TaskDefinitionLoader:
                     if "retry_after_seconds" in value:
                         try:ExpressionEvaluator.validate(value["retry_after_seconds"],variables,set(templates))
                         except ExpressionError as exc:errors.append(f"节点 {node_id}.value.retry_after_seconds: {exc}")
+                loc = f"任务「{task_id}」工作流「{workflow}」节点「{node_id}」"
+                for i in range(mark_start, len(errors)):
+                    message = errors[i]
+                    if message.startswith("任务「"):
+                        continue
+                    token = f"节点 {node_id}"
+                    if node_id and message.startswith(token):
+                        message = message[len(token):].lstrip(".:： ")
+                    errors[i] = f"{loc}: {message}"
                 output.append(NodeDefinition(node_id, kind, data, children))
             return tuple(output)
 
@@ -444,7 +454,13 @@ class TaskDefinitionLoader:
             for target in call_edges.get(name, ()): visit(target, (*stack, name))
         for workflow_name in workflows: visit(workflow_name)
         forbidden = tuple(item for i, value in enumerate(raw.get("forbidden_regions") or []) if (item := region(value, f"forbidden_regions[{i}]")) is not None)
-        if errors: raise TaskValidationError(errors)
+
+        def finalize_errors() -> list[str]:
+            task_prefix = f"任务「{task_id}」"
+            return [message if message.startswith("任务「") else f"{task_prefix}: {message}"
+                    for message in errors]
+
+        if errors: raise TaskValidationError(finalize_errors())
         user_parameters=mapping(raw.get('user_parameters'),'user_parameters')
         bindings=set()
         from .parameters import SCALARS, user_values, valid_variable_name
@@ -477,10 +493,10 @@ class TaskDefinitionLoader:
             if metric_operator not in {'lte','gte','eq'}:errors.append(f'{context}.operator 必须为 lte、gte 或 eq')
             completion_metric={'variable':metric_variable,'label':metric_label.strip() if isinstance(metric_label,str) else '',
                                'cast':metric_cast,'operator':metric_operator}
-        if errors:raise TaskValidationError(errors)
+        if errors:raise TaskValidationError(finalize_errors())
         task=TaskDefinition(task_id, name, width, height, variables, templates, workflows, forbidden, root,user_parameters,completion_metric,expected_definitions)
         try: user_values(task,validate_only=True)
-        except (ValueError,TypeError) as exc: raise TaskValidationError([str(exc)]) from exc
+        except (ValueError,TypeError) as exc: raise TaskValidationError([f"任务「{task_id}」: {exc}"]) from exc
         return task
 
 
