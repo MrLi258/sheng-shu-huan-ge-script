@@ -1,0 +1,10 @@
+{
+  "source_revision": "sha256:3bb762b19439773d86b8b87acb9ff79353209134c2b2d72c78a49875f8839caf",
+  "nodes": {
+    "ocr-material-count": {
+      "ocr_recipe": "material-count"
+    }
+  },
+  "schema_version": 1,
+  "task_id": "character-equ-sort"
+}

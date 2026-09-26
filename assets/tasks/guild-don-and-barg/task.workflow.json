@@ -1,5 +1,5 @@
 {
-  "source_revision": "sha256:a00e311de6173ed0f6fb070ca9f4e9148327a007b4f9007251937641f8949e43",
+  "source_revision": "sha256:818fe1553ca0dd1b5e64bff0b513bd4fa465fbff35197d23e291db7218993366",
   "nodes": {
     "click-soc": {
       "x": -330.35714244996103,
@@ -82,6 +82,12 @@
     "click-out-point-copy": {
       "detailsCollapsed": true,
       "structureCollapsed": true
+    },
+    "swipe": {
+      "swipe_source": {
+        "file": "swipes/subentry-right-scroll.yaml",
+        "version": "2766ad019653002bad512c2184dcbf4e3d353b73844e244165195652cc147720"
+      }
     }
   },
   "schema_version": 1,

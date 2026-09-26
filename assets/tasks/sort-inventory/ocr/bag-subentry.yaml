@@ -1,0 +1,56 @@
+schema_version: 2
+id: bag-subentry
+name: bag-subentry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  bag_subentry_raw:
+    type: string
+    default: ''
+  bag_subentry_confidence:
+    type: float
+    default: 0.0
+  bag_subentry_accepted:
+    type: boolean
+    default: false
+  bag_subentry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-bag-subentry
+      type: ocr
+      region:
+        x: 64
+        y: 1108
+        width: 70
+        height: 44
+      output: bag_subentry_raw
+      confidence_output: bag_subentry_confidence
+      accepted_output: bag_subentry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-bag-subentry
+      type: regex
+      input: bag_subentry_raw
+      pattern: (背\s*包)
+      matched_output: bag_subentry_matched
+      groups: {}
+capture_sample:
+  text: 背包
+  confidence: 0.99989
+  matched: true
+  groups: {}

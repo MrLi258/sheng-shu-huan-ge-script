@@ -224,6 +224,20 @@ workflows:
     - id: wait-guide-enterd
       type: wait-until
       condition: matches("guide-enterd")
+    - id: swipe
+      type: swipe
+      start:
+        x: 201
+        y: 1131
+      end:
+        x: 533
+        y: 1131
+      duration_ms: 200
+      tap_at_end: false
+      end_hold_ms: 0
+    - id: sleep
+      type: sleep
+      seconds: 3
     - id: click-guild-overview-ocr
       type: click
       target:

@@ -1,5 +1,5 @@
 {
-  "source_revision": "sha256:28e1fd9001b05a0b8ea6cad2900aad5727eb6b5424c53c4f73710c56e5454ae4",
+  "source_revision": "sha256:403accacdd89372c0b63314e2a51589053667e5da5ee3bf1ebcdfddd94974e11",
   "nodes": {
     "ocr": {
       "ocr_recipe": "ui-sett-entered-ocr"

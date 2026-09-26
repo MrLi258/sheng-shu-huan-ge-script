@@ -1,0 +1,27 @@
+schema_version: 2
+id: inventory-space-not-enough-smelt-low-equ-popup
+name: 背包空间不足熔炼装备处理流程
+screen:
+  width: 720
+  height: 1280
+variables: {}
+templates:
+  ensure-btn:
+    file: actions/ensure-btn.png
+    threshold: 0.97
+    region:
+      x: 297
+      y: 681
+      width: 121
+      height: 51
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: ensure-btn
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        success_condition: not matches("ensure-btn")

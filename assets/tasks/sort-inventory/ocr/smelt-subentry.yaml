@@ -1,0 +1,56 @@
+schema_version: 2
+id: smelt-subentry
+name: smelt-subentry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  smelt_subentry_raw:
+    type: string
+    default: ''
+  smelt_subentry_confidence:
+    type: float
+    default: 0.0
+  smelt_subentry_accepted:
+    type: boolean
+    default: false
+  smelt_subentry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-smelt-subentry
+      type: ocr
+      region:
+        x: 446
+        y: 1103
+        width: 75
+        height: 47
+      output: smelt_subentry_raw
+      confidence_output: smelt_subentry_confidence
+      accepted_output: smelt_subentry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-smelt-subentry
+      type: regex
+      input: smelt_subentry_raw
+      pattern: (熔\s*炼)
+      matched_output: smelt_subentry_matched
+      groups: {}
+capture_sample:
+  text: 熔炼
+  confidence: 0.99882
+  matched: true
+  groups: {}

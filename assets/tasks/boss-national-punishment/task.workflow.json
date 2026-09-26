@@ -1,5 +1,5 @@
 {
-  "source_revision": "sha256:c1508828445522b04ac216ae83905e0be427cab2412017ba08a2fb1c17ce9994",
+  "source_revision": "sha256:8e1f91316948cd008b8523a0093daac0037bcd1076b7677afbf6da20c70b2bef",
   "schema_version": 1,
   "task_id": "boss-national-punishment",
   "nodes": {
@@ -54,7 +54,9 @@
     "ocr-slot0-refresh-time-in-scene": {
       "ocr_recipe": "slot0-refresh-time-in-scene"
     },
-    "if-slot1-over-copy": {},
+    "if-slot1-over-copy": {
+      "structureCollapsed": false
+    },
     "wait-popup-copy": {},
     "click-ensure-copy": {},
     "click-punishment-boss-copy-copy": {},
@@ -100,11 +102,7 @@
         "version": "193afeeebf1331825fc61a0c4a781bafdc431d48921d624ce62365dbec4af49d"
       }
     },
-    "ocr-slot2-refresh-time-in-scene-copy": {
-      "ocr_recipe": "slot3-refresh-time-in-scene"
-    },
     "regex-4-copy-copy-copy": {},
-    "if-slot2-over-copy-copy-copy": {},
     "break-copy-copy-copy": {},
     "click-go-out-copy-copy-copy": {},
     "wait-popup-copy-copy-copy": {},
@@ -119,7 +117,7 @@
       "collapsedBranches": []
     },
     "if-purchase-popup-close-btn-copy": {
-      "structureCollapsed": true
+      "structureCollapsed": false
     },
     "click-purchase-popup-close-btn-copy": {},
     "if-purchase-popup-close-btn-copy-2": {
@@ -136,6 +134,10 @@
     "ocr-purchase-times-copy": {
       "ocr_recipe": "goddess-times-ocr"
     },
-    "regex-2-copy": {}
+    "regex-2-copy": {},
+    "if-slot3-over-copy-copy-copy": {},
+    "ocr-slot3-refresh-time-in-scene-copy": {
+      "ocr_recipe": "slot3-refresh-time-in-scene"
+    }
   }
 }

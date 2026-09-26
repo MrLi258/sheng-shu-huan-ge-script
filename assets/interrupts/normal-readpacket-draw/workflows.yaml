@@ -33,9 +33,11 @@ workflows:
         max_retries: 6
         interval_seconds: 2
         success_condition: not matches("normal-redpacket-btn")
+      on_error: skip-node
     - id: wait-until
       type: wait-until
       condition: matches("close-btn")
+      on_error: skip-node
     - id: click-close-btn
       type: click
       target:

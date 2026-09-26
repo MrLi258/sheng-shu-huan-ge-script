@@ -70,6 +70,12 @@ templates:
       y: 294
       width: 19
       height: 51
+  red-packet-float1:
+    file: states/red-packet-float1.png
+    threshold: 0.86
+  red-packet-float2:
+    file: states/red-packet-float2.png
+    threshold: 0.86
 workflows:
   main:
     steps: []
@@ -111,24 +117,37 @@ workflows:
       locals: {}
   try-to-swip-pop-rp:
     steps:
-    - id: click-3-copy-copy
-      type: click
-      target:
-        template: hide-rp
-      retry:
-        max_retries: 20
-        interval_seconds: 0.1
-      on_error: skip-node
-    - id: swipe-copy-copy
-      type: swipe
-      start:
-        x: 655
-        y: 316
-      end:
-        x: 664
-        y: 23
-      duration_ms: 200
-      tap_at_end: false
-      end_hold_ms: 0
-
-      on_error: skip-node
+    - id: while
+      type: while
+      max_iterations: 100
+      max_duration_seconds: 10000
+      body:
+      - id: click-3-copy-copy
+        type: click
+        target:
+          template: hide-rp
+        on_error: skip-node
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+      - id: if-2
+        type: if
+        condition: matches("red-packet-float1") or matches("red-packet-float2")
+        then:
+        - id: swipe-copy-copy
+          type: swipe
+          start:
+            x: 655
+            y: 316
+          end:
+            x: 664
+            y: 23
+          duration_ms: 200
+          tap_at_end: false
+          end_hold_ms: 0
+          on_error: skip-node
+        - id: break
+          type: break
+        else: []
+    interface:
+      locals: {}

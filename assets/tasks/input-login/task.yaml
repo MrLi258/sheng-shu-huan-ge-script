@@ -142,8 +142,7 @@ workflows:
         type: click
         target:
           ocr: acc-cleared-ocr
-        condition: acc_cleared_ocr_matched
-        recheck_ocr: false
+        condition: matched
         retry:
           max_retries: 10
           interval_seconds: 1
@@ -217,8 +216,7 @@ workflows:
         type: click
         target:
           ocr: pwd-cleared-ocr
-        condition: pwd_cleared_ocr_matched
-        recheck_ocr: false
+        condition: matched
         retry:
           max_retries: 10
           interval_seconds: 1

@@ -1,0 +1,169 @@
+schema_version: 2
+id: character-equ-sort
+name: 角色装备整理
+screen:
+  width: 720
+  height: 1280
+variables:
+  ocr_raw:
+    type: string
+    default: ''
+  ocr_confidence:
+    type: float
+    default: 0.0
+  ocr_accepted:
+    type: boolean
+    default: false
+  ocr_matched:
+    type: boolean
+    default: false
+  material_count_raw:
+    type: string
+    default: ''
+  material_count_confidence:
+    type: float
+    default: 0.0
+  material_count_accepted:
+    type: boolean
+    default: false
+  material_count_matched:
+    type: boolean
+    default: false
+  material_count_material_count_text:
+    type: string
+    default: '0'
+  character_equ_sort_over:
+    type: boolean
+    static: true
+templates:
+  forge-entry:
+    file: actions/forge-entry.png
+    threshold: 0.97
+    region:
+      x: 322
+      y: 1181
+      width: 72
+      height: 74
+  put-material-in-btn:
+    file: actions/put-material-in-btn.png
+    threshold: 0.97
+    region:
+      x: 267
+      y: 945
+      width: 166
+      height: 50
+  merge-btn:
+    file: actions/merge-btn.png
+    threshold: 0.97
+    region:
+      x: 520
+      y: 933
+      width: 138
+      height: 69
+  return-btn:
+    file: actions/return-btn.png
+    threshold: 0.97
+    region:
+      x: 613
+      y: 1180
+      width: 92
+      height: 81
+workflows:
+  main:
+    steps:
+    - id: click
+      type: click
+      target:
+        template: forge-entry
+      retry:
+        max_retries: 10
+        interval_seconds: 1
+        success_condition: not matches("forge-entry")
+    - id: click-equ-merge-subentry
+      type: click
+      target:
+        ocr: forge-equ-merge-subentry
+      condition: matched
+      retry:
+        max_retries: 10
+        interval_seconds: 1
+    - id: sleep
+      type: sleep
+      seconds: 1
+    - id: while
+      type: while
+      max_iterations: 100
+      max_duration_seconds: 1000
+      body:
+      - id: ocr-material-count
+        type: ocr
+        output: material_count_raw
+        confidence_output: material_count_confidence
+        accepted_output: material_count_accepted
+        region:
+          x: 268
+          y: 894
+          width: 173
+          height: 43
+        minimum_confidence: 0.8
+        preprocess:
+          grayscale: true
+          scale: 2
+          threshold: otsu
+          invert: false
+          color_filter:
+            enabled: false
+            r: 255
+            g: 255
+            b: 255
+            tolerance: 25
+      - id: regex
+        type: regex
+        input: material_count_raw
+        pattern: 可用材料\s*[:：]\s*(?P<material_count>\d+)\s*
+        matched_output: material_count_matched
+        groups:
+          material_count:
+            output: material_count_material_count_text
+            default: '0'
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          until: material_count_matched
+      - id: if
+        type: if
+        condition: int(material_count_material_count_text) >= 5
+        then: []
+        else:
+        - id: break
+          type: break
+      - id: click-put-material-in-btn
+        type: click
+        target:
+          template: put-material-in-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
+          success_condition: matches("merge-btn")
+      - id: click-merge-btn
+        type: click
+        target:
+          template: merge-btn
+        retry:
+          max_retries: 10
+          interval_seconds: 1
+          success_condition: not matches("merge-btn")
+      - id: sleep-2
+        type: sleep
+        seconds: 1
+    - id: set
+      type: set
+      variable: character_equ_sort_over
+      value: 'true'
+    - id: click-return-btn
+      type: click
+      target:
+        template: return-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1

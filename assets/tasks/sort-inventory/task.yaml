@@ -4,7 +4,11 @@ name: 整理背包
 screen:
   width: 720
   height: 1280
-variables: {}
+variables:
+  inventory_sort_over:
+    type: boolean
+    static: true
+    default: false
 templates:
   inventory-entry:
     file: actions/inventory-entry.png
@@ -78,6 +82,9 @@ templates:
       y: 660
       width: 327
       height: 273
+  smelt-btn:
+    file: states/smelt-btn.png
+    threshold: 0.86
 workflows:
   main:
     steps:
@@ -88,6 +95,13 @@ workflows:
       retry:
         max_retries: 10
         interval_seconds: 1
+    - id: call-workflow
+      type: call-workflow
+      workflow: smelt-low-equ
+      task: sort-inventory
+      document_kind: task
+      inputs: {}
+      outputs: {}
     - id: call-real-sort-inventory-process
       type: call-workflow
       workflow: real-sort-inventory-process
@@ -95,6 +109,10 @@ workflows:
       document_kind: task
       inputs: {}
       outputs: {}
+    - id: set
+      type: set
+      variable: inventory_sort_over
+      value: 'true'
   sort-star-core:
     steps:
     - id: ocr-star-cor-inventory-notice
@@ -217,6 +235,14 @@ workflows:
         success_condition: not matches("return-btn")
   real-sort-inventory-process:
     steps:
+    - id: click-2
+      type: click
+      target:
+        ocr: bag-subentry
+      condition: matched
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: wait-inventory-entered-copy
       type: wait-until
       condition: matches("inventory-entered")
@@ -242,16 +268,49 @@ workflows:
     - id: sleep-copy
       type: sleep
       seconds: 1
-    - id: if-reward-notice-popup-copy
-      type: if
-      condition: matches("reward-notice-popup")
-      then:
-      - id: click-reward-notice-popup-ensure-btn-copy
-        type: click
-        target:
-          template: reward-notice-popup-ensure-btn
-        retry:
-          max_retries: 10
-          interval_seconds: 1
-          success_condition: not matches("reward-notice-popup-ensure-btn")
-      else: []
+    interface:
+      locals: {}
+  close-reward-notice-popup:
+    steps:
+    - id: click-reward-notice-popup-ensure-btn-copy-copy
+      type: click
+      target:
+        template: reward-notice-popup-ensure-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
+        success_condition: not matches("reward-notice-popup-ensure-btn")
+  smelt-low-equ:
+    steps:
+    - id: click
+      type: click
+      target:
+        ocr: smelt-subentry
+      condition: matched
+      retry:
+        max_retries: 10
+        interval_seconds: 1
+    - id: wait-until
+      type: wait-until
+      condition: matches("smelt-btn")
+    - id: click-smelt-btn
+      type: click
+      target:
+        template: smelt-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
+    interface:
+      locals: {}
+expected_popups:
+  reward-notice-popup:
+    name: 奖励弹窗
+    anchors:
+    - file: states/reward-notice-popup.png
+      threshold: 0.9
+    anchor_mode: all
+    dismiss_workflow: close-reward-notice-popup
+    stable_hits: 1
+    priority: 100
+    cooldown_seconds: 1
+    timeout_seconds: 30

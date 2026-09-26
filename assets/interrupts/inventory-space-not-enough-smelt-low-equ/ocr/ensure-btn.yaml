@@ -1,0 +1,56 @@
+schema_version: 2
+id: ensure-btn
+name: ensure-btn OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  ensure_btn_raw:
+    type: string
+    default: ''
+  ensure_btn_confidence:
+    type: float
+    default: 0.0
+  ensure_btn_accepted:
+    type: boolean
+    default: false
+  ensure_btn_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-ensure-btn
+      type: ocr
+      region:
+        x: 173
+        y: 552
+        width: 376
+        height: 37
+      output: ensure_btn_raw
+      confidence_output: ensure_btn_confidence
+      accepted_output: ensure_btn_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-ensure-btn
+      type: regex
+      input: ensure_btn_raw
+      pattern: (装备背包格子不足\s*，\s*是否一键熔炼)
+      matched_output: ensure_btn_matched
+      groups: {}
+capture_sample:
+  text: 装备背包格子不足， 是否一键熔炼
+  confidence: 0.99929
+  matched: true
+  groups: {}
