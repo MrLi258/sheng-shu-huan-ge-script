@@ -1,5 +1,5 @@
 {
-  "source_revision": "sha256:4f763c76cf7b9657a721ae141dc56676ace5c6ceec6bbcca523d0e64b14c16e4",
+  "source_revision": "sha256:86b46bba7d269d477d93ff0c890c8387dfb16e7a3bed8c7a2483a26a172ed059",
   "nodes": {
     "if-cutie-entry-match": {
       "structureCollapsed": false,
@@ -30,7 +30,10 @@
     "click-draw-water-reward-btn-copy": {},
     "set-normal-self-water-remain-times-copy": {},
     "match-scend-entry-copy": {},
-    "if-match-second-entry-copy": {},
+    "if-match-second-entry-copy": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    },
     "click-match-seconde-ntry-copy": {},
     "sleep-2-copy": {},
     "ocr-friendship-entry-copy-2": {

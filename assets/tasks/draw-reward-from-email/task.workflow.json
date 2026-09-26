@@ -1,6 +1,22 @@
 {
-  "source_revision": "sha256:42075026d9e26b0bab429a9c53e920b894f889af7dc459b01dc3e21c4fe387c3",
-  "nodes": {},
+  "source_revision": "sha256:9c05af1dc9ae8d413ce68ed428b4b2c9057890359617bdc76d26671f4c649fbc",
+  "nodes": {
+    "if-have-no-email-to-draw": {
+      "structureCollapsed": false
+    },
+    "while": {
+      "structureCollapsed": false
+    },
+    "if-2": {
+      "structureCollapsed": false
+    },
+    "if-random-notice-popup-close-btn": {
+      "structureCollapsed": true
+    },
+    "if": {
+      "structureCollapsed": false
+    }
+  },
   "schema_version": 1,
   "task_id": "draw-reward-from-email"
 }

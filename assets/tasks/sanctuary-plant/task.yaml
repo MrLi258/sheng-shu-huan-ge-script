@@ -298,9 +298,6 @@ workflows:
         target:
           variable: match_sow_logo
         candidate_validation: none
-        retry:
-          max_retries: 10
-          interval_seconds: 1
       - id: call-choose-seed-to-sow-copy
         type: call-workflow
         workflow: choose-seed-to-sow

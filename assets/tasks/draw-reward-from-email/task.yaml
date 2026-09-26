@@ -17,6 +17,10 @@ variables:
   ocr_matched:
     type: boolean
     default: false
+  email_draw_over:
+    type: boolean
+    static: true
+    default: false
 templates:
   soc-entry:
     file: actions/soc-entry.png
@@ -69,67 +73,90 @@ templates:
 workflows:
   main:
     steps:
-    - id: click
-      type: click
-      target:
-        template: soc-entry
-      retry:
-        max_retries: 10
-        interval_seconds: 1
-        success_condition: not matches("soc-entry")
-    - id: click-soc-email-subentry
-      type: click
-      target:
-        ocr: soc-email-subentry
-      condition: matched
-      retry:
-        max_retries: 10
-        interval_seconds: 1
-    - id: wait-soc-email-entered
-      type: wait-until
-      condition: matches("soc-email-entered")
-    - id: while
+    - id: while-2
       type: while
-      max_iterations: 10
-      max_duration_seconds: 300
+      max_iterations: 100
+      max_duration_seconds: 1000
       body:
-      - id: click-draw-all-btn
+      - id: click
         type: click
         target:
-          template: draw-all-btn
+          template: soc-entry
         retry:
           max_retries: 10
           interval_seconds: 1
-      - id: sleep-2
-        type: sleep
-        seconds: 3
-      - id: if-random-notice-popup-close-btn
-        type: if
-        condition: matches("random-notice-popup-close-btn")
-        then:
-        - id: click-random-notice-popup-close-btn
+          success_condition: not matches("soc-entry")
+      - id: click-soc-email-subentry
+        type: click
+        target:
+          ocr: soc-email-subentry
+        condition: matched
+        retry:
+          max_retries: 10
+          interval_seconds: 1
+      - id: wait-soc-email-entered
+        type: wait-until
+        condition: matches("soc-email-entered")
+      - id: while
+        type: while
+        max_iterations: 10
+        max_duration_seconds: 300
+        body:
+        - id: click-draw-all-btn
           type: click
           target:
-            template: random-notice-popup-close-btn
+            template: draw-all-btn
           retry:
             max_retries: 10
             interval_seconds: 1
-            success_condition: not matches("random-notice-popup-close-btn")
-        else: []
-      - id: sleep
-        type: sleep
-        seconds: 3
-      - id: click-delete-drawd-all-btn
-        type: click
-        target:
-          template: delete-drawd-all-btn
-        retry:
-          max_retries: 10
-          interval_seconds: 1
-      - id: if-have-no-email-to-draw
+        - id: sleep-2
+          type: sleep
+          seconds: 3
+        - id: sleep
+          type: sleep
+          seconds: 3
+        - id: if
+          type: if
+          condition: scene_is("scene.home")
+          then:
+          - id: break-2
+            type: break
+          else: []
+        - id: if-random-notice-popup-close-btn
+          type: if
+          condition: matches("random-notice-popup-close-btn")
+          then:
+          - id: click-random-notice-popup-close-btn
+            type: click
+            target:
+              template: random-notice-popup-close-btn
+            retry:
+              max_retries: 10
+              interval_seconds: 1
+              success_condition: not matches("random-notice-popup-close-btn")
+          else: []
+        - id: click-delete-drawd-all-btn
+          type: click
+          target:
+            template: delete-drawd-all-btn
+          retry:
+            max_retries: 10
+            interval_seconds: 1
+        - id: if-have-no-email-to-draw
+          type: if
+          condition: not matches("have-email-to-draw")
+          then:
+          - id: break
+            type: break
+          else: []
+      - id: if-2
         type: if
-        condition: not matches("have-email-to-draw")
+        condition: matches("soc-email-entered")
         then:
-        - id: break
+        - id: break-3
           type: break
         else: []
+    - id: set
+      type: set
+      variable: email_draw_over
+      value: 'true'

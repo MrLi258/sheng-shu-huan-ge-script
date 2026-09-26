@@ -1,0 +1,21 @@
+schema_version: 2
+id: inventory-space-not-enough-smelt-low-equ
+name: 背包空间不足熔炼装备
+anchors:
+- file: anchors/template-anchor.png
+  threshold: 0.97
+  region:
+    x: 166
+    y: 538
+    width: 391
+    height: 61
+- ocr: ensure-btn
+  condition: accepted and matched
+anchor_mode: all
+workflow: main
+stable_hits: 1
+cooldown_seconds: 1
+timeout_seconds: 60
+max_depth: 8
+priority: 1000
+stackable: false

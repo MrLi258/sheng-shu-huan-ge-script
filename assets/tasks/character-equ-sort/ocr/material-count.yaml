@@ -1,0 +1,63 @@
+schema_version: 2
+id: material-count
+name: material-count OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  material_count_raw:
+    type: string
+    default: ''
+  material_count_confidence:
+    type: float
+    default: 0.0
+  material_count_accepted:
+    type: boolean
+    default: false
+  material_count_matched:
+    type: boolean
+    default: false
+  material_count_material_count_text:
+    type: string
+    default: '0'
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-material-count
+      type: ocr
+      region:
+        x: 268
+        y: 894
+        width: 173
+        height: 43
+      output: material_count_raw
+      confidence_output: material_count_confidence
+      accepted_output: material_count_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-material-count
+      type: regex
+      input: material_count_raw
+      pattern: 可用材料\s*[:：]\s*(?P<material_count>\d+)\s*
+      matched_output: material_count_matched
+      groups:
+        material_count:
+          output: material_count_material_count_text
+          default: '0'
+capture_sample:
+  text: 可用材料： 70
+  confidence: 0.99971
+  matched: true
+  groups:
+    material_count: '70'

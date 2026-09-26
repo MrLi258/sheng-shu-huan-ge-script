@@ -1,0 +1,56 @@
+schema_version: 2
+id: forge-equ-merge-subentry
+name: forge-equ-merge-subentry OCR 配方
+screen:
+  width: 720
+  height: 1280
+variables:
+  forge_equ_merge_subentry_raw:
+    type: string
+    default: ''
+  forge_equ_merge_subentry_confidence:
+    type: float
+    default: 0.0
+  forge_equ_merge_subentry_accepted:
+    type: boolean
+    default: false
+  forge_equ_merge_subentry_matched:
+    type: boolean
+    default: false
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-forge-equ-merge-subentry
+      type: ocr
+      region:
+        x: 342
+        y: 1238
+        width: 111
+        height: 42
+      output: forge_equ_merge_subentry_raw
+      confidence_output: forge_equ_merge_subentry_confidence
+      accepted_output: forge_equ_merge_subentry_accepted
+      minimum_confidence: 0.8
+      preprocess:
+        grayscale: true
+        scale: 2
+        threshold: otsu
+        invert: false
+        color_filter:
+          enabled: false
+          r: 255
+          g: 255
+          b: 255
+          tolerance: 25
+    - id: extract-forge-equ-merge-subentry
+      type: regex
+      input: forge_equ_merge_subentry_raw
+      pattern: (装\s*备\s*合\s*成)
+      matched_output: forge_equ_merge_subentry_matched
+      groups: {}
+capture_sample:
+  text: 装备合成
+  confidence: 0.9999
+  matched: true
+  groups: {}

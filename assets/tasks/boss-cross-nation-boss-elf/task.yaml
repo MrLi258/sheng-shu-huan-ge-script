@@ -596,8 +596,8 @@ workflows:
           type: click
           target:
             ocr: boss-slot0-refreshed-ocr
-          condition: boss_slot0_refreshed_ocr_matched
-          recheck_ocr: false
+          condition: matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1
@@ -652,8 +652,8 @@ workflows:
           type: click
           target:
             ocr: boss-slot1-refreshed-ocr
-          condition: boss_slot1_refreshed_ocr_matched
-          recheck_ocr: false
+          condition: matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1
@@ -708,8 +708,8 @@ workflows:
           type: click
           target:
             ocr: boss-slot2-refreshed-ocr
-          condition: boss_slot2_refreshed_ocr_matched
-          recheck_ocr: false
+          condition: matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1
@@ -833,8 +833,8 @@ workflows:
           type: click
           target:
             ocr: crystal1-go-ocr
-          condition: crystal1_go_ocr_matched
-          recheck_ocr: false
+          condition: matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1
@@ -1016,8 +1016,8 @@ workflows:
           type: click
           target:
             ocr: crystal2-go-ocr
-          condition: crystal2_go_ocr_accepted and crystal2_go_ocr_matched
-          recheck_ocr: false
+          condition: matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1
@@ -1199,8 +1199,8 @@ workflows:
           type: click
           target:
             ocr: crystal3-go-ocr
-          condition: crystal3_go_ocr_matched
-          recheck_ocr: false
+          condition: matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1
@@ -1459,8 +1459,8 @@ workflows:
           type: click
           target:
             ocr: slot0-over-inscene
-          condition: not slot0_over_inscene_matched
-          recheck_ocr: false
+          condition: not matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1
@@ -1571,8 +1571,8 @@ workflows:
           type: click
           target:
             ocr: slot1-over-inscene
-          condition: not slot1_over_inscene_matched
-          recheck_ocr: false
+          condition: not matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1
@@ -1683,8 +1683,8 @@ workflows:
           type: click
           target:
             ocr: slot2-over-inscene
-          condition: not slot2_over_inscene_matched
-          recheck_ocr: false
+          condition: not matched
+          recheck_ocr: true
           retry:
             max_retries: 10
             interval_seconds: 1

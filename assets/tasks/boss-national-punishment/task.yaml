@@ -361,6 +361,10 @@ workflows:
           one_click_consu:
             output: goddess_times_ocr_one_click_consu_text
             default: '0'
+        retry:
+          max_retries: 3
+          interval_seconds: 1
+          until: goddess_times_ocr_matched
       - id: while-purchase-over
         type: while
         max_iterations: 20
@@ -464,7 +468,7 @@ workflows:
       end_hold_ms: 0
     - id: sleep
       type: sleep
-      seconds: 1
+      seconds: 2
     - id: ocr-punishment-slot0-refresh
       type: ocr
       output: refresh_time_slot0_raw
@@ -505,6 +509,10 @@ workflows:
         sec:
           output: refresh_time_slot0_sec_text
           default: '0'
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        until: refresh_time_slot0_matched
     - id: if-slot0-refreshed
       type: if
       condition: refresh_time_slot0_matched == false
@@ -606,7 +614,13 @@ workflows:
           then:
           - id: break
             type: break
-          else: []
+          else:
+          - id: click-3
+            type: click
+            target:
+              ocr: slot0-refresh-time-in-scene
+            condition: not matched
+            on_error: skip-node
       - id: click-go-out
         type: click
         target:
@@ -670,6 +684,10 @@ workflows:
         sec:
           output: refresh_time_slot1_sec_text
           default: '0'
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        until: refresh_time_slot1_matched
     - id: if-slot1-refreshed
       type: if
       condition: refresh_time_slot1_matched == false
@@ -772,7 +790,13 @@ workflows:
           then:
           - id: break-copy
             type: break
-          else: []
+          else:
+          - id: click
+            type: click
+            target:
+              ocr: slot1-refresh-time-in-scene
+            condition: not matched
+            on_error: skip-node
       - id: click-go-out-copy
         type: click
         target:
@@ -836,6 +860,10 @@ workflows:
         sec:
           output: refresh_time_slot2_sec_text
           default: '0'
+      retry:
+        max_retries: 3
+        interval_seconds: 1
+        until: refresh_time_slot2_matched
     - id: if-slot2-refreshed
       type: if
       condition: refresh_time_slot2_matched == false
@@ -937,7 +965,13 @@ workflows:
           then:
           - id: break-copy-copy
             type: break
-          else: []
+          else:
+          - id: click-2
+            type: click
+            target:
+              ocr: slot2-refresh-time-in-scene
+            condition: not matched
+            on_error: skip-node
       - id: click-go-out-copy-copy
         type: click
         target:
@@ -1057,7 +1091,7 @@ workflows:
         - id: sleep-5
           type: sleep
           seconds: 1
-        - id: ocr-slot2-refresh-time-in-scene-copy
+        - id: ocr-slot3-refresh-time-in-scene-copy
           type: ocr
           output: slot3_refresh_time_in_scene_raw
           confidence_output: slot3_refresh_time_in_scene_confidence
@@ -1097,13 +1131,19 @@ workflows:
             sec:
               output: slot3_refresh_time_in_scene_sec_text
               default: '0'
-        - id: if-slot2-over-copy-copy-copy
+        - id: if-slot3-over-copy-copy-copy
           type: if
           condition: slot3_refresh_time_in_scene_matched
           then:
           - id: break-copy-copy-copy
             type: break
-          else: []
+          else:
+          - id: click-4
+            type: click
+            target:
+              ocr: refresh-time-slot3
+            condition: not matched
+            on_error: skip-node
       - id: click-go-out-copy-copy-copy
         type: click
         target:

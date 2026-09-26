@@ -58,10 +58,10 @@ templates:
     file: actions/setting-popup-close-btn.png
     threshold: 0.97
     region:
-      x: 668
-      y: 120
-      width: 37
-      height: 38
+      x: 660
+      y: 122
+      width: 41
+      height: 42
   return-signin-btn:
     file: actions/return-signin-btn.png
     threshold: 0.97
@@ -306,6 +306,7 @@ workflows:
       retry:
         max_retries: 10
         interval_seconds: 1
+        success_condition: not matches("setting-popup-close-btn")
     interface:
       locals:
         ocr_raw:
@@ -428,6 +429,7 @@ workflows:
       retry:
         max_retries: 10
         interval_seconds: 1
+        success_condition: not matches("setting-popup-close-btn")
     interface:
       locals:
         ocr_2_raw:
@@ -535,9 +537,6 @@ workflows:
           type: click
           target:
             variable: for_each_match_2_current
-          retry:
-            max_retries: 10
-            interval_seconds: 1
       else: []
     - id: click-setting-popup-close-btn-copy-3
       type: click
@@ -546,6 +545,7 @@ workflows:
       retry:
         max_retries: 10
         interval_seconds: 1
+        success_condition: not matches("setting-popup-close-btn")
     - id: call-try-to-swip-pop-rp
       type: call-workflow
       workflow: try-to-swip-pop-rp
@@ -812,9 +812,11 @@ workflows:
         retry:
           max_retries: 10
           interval_seconds: 1
+          success_condition: not matches("setting-popup-close-btn")
       - id: if-account-uuid-matched
         type: if
-        condition: account_uuid_ocr_matched and target_uuid == account_uuid_ocr_uuid_text
+        condition: account_uuid_ocr_matched and target_uuid == 
+          account_uuid_ocr_uuid_text
         then:
         - id: return
           type: return
@@ -837,6 +839,7 @@ workflows:
         retry:
           max_retries: 10
           interval_seconds: 1
+          success_condition: not matches("setting-popup-close-btn")
       - id: return-3
         type: return
         value:

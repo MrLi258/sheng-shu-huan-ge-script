@@ -1,0 +1,18 @@
+{
+  "actions/forge-entry.png": {
+    "kind": "task-template",
+    "name": "forge-entry"
+  },
+  "actions/put-material-in-btn.png": {
+    "kind": "task-template",
+    "name": "put-material-in-btn"
+  },
+  "actions/merge-btn.png": {
+    "kind": "task-template",
+    "name": "merge-btn"
+  },
+  "actions/return-btn.png": {
+    "kind": "task-template",
+    "name": "return-btn"
+  }
+}

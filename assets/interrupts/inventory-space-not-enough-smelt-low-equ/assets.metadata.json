@@ -1,0 +1,24 @@
+{
+  "anchors/template-anchor.png": {
+    "kind": "popup-anchor",
+    "name": "template-anchor",
+    "threshold": 0.97,
+    "region": {
+      "x": 166,
+      "y": 538,
+      "width": 391,
+      "height": 61
+    }
+  },
+  "actions/ensure-btn.png": {
+    "kind": "popup-template",
+    "name": "ensure-btn",
+    "threshold": 0.97,
+    "region": {
+      "x": 297,
+      "y": 681,
+      "width": 121,
+      "height": 51
+    }
+  }
+}

@@ -64,6 +64,9 @@ workflows:
       target:
         ocr: deal-btn
       condition: matched
+      retry:
+        max_retries: 10
+        interval_seconds: 1
     - id: call-real-deal-process
       type: call-workflow
       workflow: real-deal-process
@@ -78,6 +81,7 @@ workflows:
     - id: wait-elf-euq-page-entered
       type: wait-until
       condition: matches("elf-euq-page-entered")
+      on_error: skip-node
     - id: click-elf-euq-page-strong-subentry
       type: click
       target:
@@ -138,7 +142,7 @@ workflows:
       - id: sleep
         type: sleep
         seconds: 1
-      condition: matches("have-equ-could-merge")
+      condition: matches("merge-btn")
     - id: click-return-from-merge-page
       type: click
       target:
