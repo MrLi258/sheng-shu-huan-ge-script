@@ -70,7 +70,8 @@ def _device(config: AppConfig, serial: str | None) -> AndroidDevice:
         backend = MaaTouchBackend(
             target, config.adb_path, width=config.width, height=config.height,
             assets_dir=config.touch_assets_path)
-    return SynchronizedDevice(FastTouchDevice(adb, backend))
+    return SynchronizedDevice(FastTouchDevice(adb, backend,
+                                              allow_fallback=config.allow_runtime_fallback))
 
 
 def _fast(device: AndroidDevice) -> FastTouchDevice | None:
@@ -85,6 +86,9 @@ def _start_touch(device: AndroidDevice) -> None:
     try:
         fast.start()
     except DeviceError as exc:
+        if not getattr(fast, "allow_fallback", False):
+            # 不接受降级：常驻触控部署/握手失败直接上抛，不静默回退 adb input
+            raise
         # 常驻触控部署/握手失败：降级为纯 adb input，不阻断使用
         print(f"[WARN] 常驻触控启动失败，回退 adb input: {exc}")
         fast.backend = None
@@ -101,14 +105,23 @@ def _close_touch(device: AndroidDevice) -> None:
 
 
 def bind_device_events(device: AndroidDevice, event_sink) -> None:
-    """事件通道就绪后，把常驻触控后端的状态/回退/不确定事件接入（可观测，spec008）。
+    """事件通道就绪后，把常驻触控后端与共享帧源的状态/回退/重连事件接入（可观测，spec008）。
 
-    触控后端在设备构建阶段就已创建（彼时事件通道尚不存在），故需在 context 的
-    event_sink 就绪后调用本函数补绑；未启用常驻触控或无 sink 时为空操作。
+    触控后端与帧源在设备构建 / 首个 context 阶段就已创建（彼时事件通道尚不存在），
+    故需在 context 的 event_sink 就绪后调用本函数补绑；无 sink 时为空操作。
     """
+    if event_sink is None:
+        return
+    # 共享帧源事件：把当前 sink 注册到设备，帧源经设备级转发 sink 动态上报
+    try:
+        from .frame import _SHARED_FRAME_EVENT_TARGET_ATTR
+        setattr(device, _SHARED_FRAME_EVENT_TARGET_ATTR, event_sink)
+    except Exception:  # noqa: BLE001
+        pass
+    # 触控后端事件
     fast = _fast(device)
     backend = getattr(fast, "backend", None) if fast else None
-    if backend is None or event_sink is None or not hasattr(backend, "_on_event"):
+    if backend is None or not hasattr(backend, "_on_event"):
         return
 
     def _on_touch(event: str, payload: dict) -> None:
@@ -140,6 +153,8 @@ def _context(config: AppConfig, device: AndroidDevice, mode: RunMode) -> TaskCon
     )
     if config.scenes_path.exists() and any(scene_manifest_paths(config.scenes_path)):
         context.scene_matcher = SceneRecognizer(context.vision, config.scenes_path, config.width, config.height, context.ocr_service)
+    from .frame import get_shared_frame_source
+    context.frame_source = get_shared_frame_source(device, config=config)
     return context
 
 

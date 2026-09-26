@@ -193,14 +193,16 @@ class SynchronizedDevice(AndroidDevice):
 class FastTouchDevice(AndroidDevice):
     """触控加速装饰器（spec 008 US1）。
 
-    tap/swipe 优先走常驻触控后端；后端在写入前不可用（TouchUnavailable）则回退 inner；
-    写入中途结果不确定（TouchInjectionError）则直接上抛——不回退、不重试，避免重复点击。
+    tap/swipe 优先走常驻触控后端；后端在写入前不可用（TouchUnavailable）时，仅当
+    allow_fallback=True 才回退 inner(adb)，allow_fallback=False（默认）则直接上抛；
+    写入中途结果不确定（TouchInjectionError）则一律直接上抛——不回退、不重试，避免重复点击。
     backend 为 None 时完全等同 inner。
     """
 
-    def __init__(self, device: AndroidDevice, backend=None):
+    def __init__(self, device: AndroidDevice, backend=None, allow_fallback: bool = False):
         self.device = device
         self.backend = backend
+        self.allow_fallback = allow_fallback
         self.serial = getattr(device, "serial", device.__class__.__name__)
 
     def start(self) -> "FastTouchDevice":
@@ -222,6 +224,8 @@ class FastTouchDevice(AndroidDevice):
         try:
             self.backend.tap(x, y)
         except TouchUnavailable:
+            if not self.allow_fallback:
+                raise
             self.device.tap(x, y)
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None:
@@ -231,6 +235,8 @@ class FastTouchDevice(AndroidDevice):
         try:
             self.backend.swipe(x1, y1, x2, y2, duration_ms)
         except TouchUnavailable:
+            if not self.allow_fallback:
+                raise
             self.device.swipe(x1, y1, x2, y2, duration_ms)
 
     def input_text(self, value: str, clear_existing: bool = True, submit: str = "none") -> None:

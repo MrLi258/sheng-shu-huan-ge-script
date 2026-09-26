@@ -48,7 +48,7 @@ def test_case_a_backend_healthy_single_injection():
 
 def test_case_b_unavailable_falls_back_single_injection():
     inner, backend = _inner(), _ScriptedBackend("unavailable")
-    FastTouchDevice(inner, backend).tap(10, 20)
+    FastTouchDevice(inner, backend, allow_fallback=True).tap(10, 20)
     assert backend.taps == [(10, 20)]
     assert inner.actions == [("tap", 10, 20)]
 
@@ -68,7 +68,7 @@ def test_backend_none_delegates():
 
 def test_swipe_falls_back_when_unavailable():
     inner, backend = _inner(), _ScriptedBackend("unavailable")
-    FastTouchDevice(inner, backend).swipe(0, 0, 10, 10, 100)
+    FastTouchDevice(inner, backend, allow_fallback=True).swipe(0, 0, 10, 10, 100)
     assert inner.actions == [("swipe", 0, 0, 10, 10, 100)]
 
 

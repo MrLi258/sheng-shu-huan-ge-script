@@ -132,6 +132,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             swipe_tests.close()
             if runs:runs.close()
             if daemon:daemon.stop()
+            if device is not None:
+                from ..frame import close_shared_frame_source
+                close_shared_frame_source(device)
 
     app=FastAPI(title="圣树唤歌可视化工作台", docs_url=None, redoc_url=None, lifespan=lifespan)
     from fastapi.responses import JSONResponse
@@ -207,7 +210,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     @app.get("/api/v1/environment")
     def environment():
         import sys
-        return {"python":sys.version.split()[0],"opencv":cv2.__version__,"adb":config.adb_path,"serial":config.serial,"screen":{"width":config.width,"height":config.height},
+        return {"python":sys.version.split()[0],"opencv":cv2.__version__,"adb":config.adb_path,"serial":config.serial,"screen":{"width":config.width,"height":config.height},"frame_source":config.frame_source,"touch_source":config.touch_source,"allow_runtime_fallback":config.allow_runtime_fallback,
                 "package":config.package_name,"paths":{"tasks":str(config.tasks_path),"scenes":str(config.scenes_path),
                 "logs":str(config.logs_path),"failures":str(config.failure_path)}}
 
@@ -252,6 +255,9 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         try:
             candidate=SynchronizedDevice(AdbDevice(item[2],config.adb_path))
             if not candidate.is_online() or candidate.display_size()!=(720,1280):raise ValueError("目标设备不在线或分辨率不是720×1280")
+            if device is not None:
+                from ..frame import close_shared_frame_source
+                close_shared_frame_source(device)
             device=candidate
             swipe_tests.device=candidate
             swipe_captures.clear()
@@ -263,6 +269,20 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             return environment()
         except Exception as exc:return failure(exc)
         finally:lease.release("device-switch")
+
+    @app.post("/api/v1/environment/fallback-policy")
+    def fallback_policy(body:dict):
+        if not isinstance(body.get("allow_fallback"), bool):
+            raise HTTPException(400, detail={"message": "allow_fallback 必须为布尔值"})
+        target_path = getattr(config, "config_path", None)
+        if target_path is None:
+            raise HTTPException(400, detail={"message": "当前配置未关联 config 文件，无法写回"})
+        try:
+            from .config_writer import write_fallback_policy
+            write_fallback_policy(target_path, body["allow_fallback"])
+        except (OSError, ValueError) as exc:
+            raise HTTPException(400, detail={"message": f"写回降级策略失败: {exc}"})
+        return {**environment(), "restart_required": True}
 
     @app.get("/api/v1/tasks")
     def tasks(): return service.list_tasks()
@@ -865,6 +885,19 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
         else:raise ValueError("必须提供本地图片或连接 ADB 设备")
         if screen is None or tuple(screen.shape[1::-1])!=(config.width,config.height):raise ValueError("采集图片必须为 720x1280")
         return screen
+    def runtime_screen(body, needs_lossless=False):
+        """测试即运行：取工作流同一共享帧源当前帧；上传图仍用原图。
+
+        needs_lossless=True（配方启用窄容差 color_filter）时走无损 screencap，
+        与运行时 OCR 节点的取帧选择一致。
+        """
+        if body.get("image"):
+            return capture_screen(body)
+        from ..frame import get_shared_frame_source
+        frame_source = get_shared_frame_source(device, config=config)
+        if needs_lossless:
+            return frame_source.capture_lossless().screen
+        return frame_source.capture().screen
 
     def image_url(screen):
         ok,encoded=cv2.imencode(".png",screen)
@@ -1117,7 +1150,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
     async def recognize(request:Request):
         body=await request.json(); task_id=str(body.get("document_id") or body.get("task"))
         kind=str(body.get("document_kind","task"));target=body.get("target")
-        screen=capture_screen(body)
+        screen=(None if (target or {}).get("type")=="ocr-recipe" else capture_screen(body))
         from ..vision import VisionEngine,TemplateSpec
         from ..workflow.executor import _template_spec
         from ..geometry import PixelRegion,NormalizedRegion
@@ -1138,6 +1171,8 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             region_data=body.get('region',ocr_node.get('region') or {'x':0,'y':0,'width':config.width,'height':config.height})
             region=PixelRegion(**region_data);region.validate(config.width,config.height)
             preprocess=body.get('preprocess',ocr_node.get('preprocess') or {})
+            needs_lossless=bool(((preprocess.get('color_filter') or {}).get('enabled')))
+            screen=runtime_screen(body, needs_lossless)
             result=ocr_service.recognize(screen,region,preprocess)
             minimum=float(body.get('threshold',ocr_node.get('minimum_confidence',.8)))
             pattern=body.get('pattern',regex_node.get('pattern','') if regex_node else '')
@@ -1147,7 +1182,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             from ..ocr.service import preprocess_image
             annotated=screen.copy();cv2.rectangle(annotated,(region.x,region.y),(region.x+region.width-1,region.y+region.height-1),(0,165,255),3)
             ok,encoded=cv2.imencode('.png',annotated)
-            return {'ocr':{'text':result.text,'confidence':result.confidence,'accepted':result.confidence>=minimum,'regex_configured':bool(pattern.strip()),'matched':match is not None,'groups':match.groupdict() if match else {}},'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,'region':{'x':region.x,'y':region.y,'width':region.width,'height':region.height},'crop':image_url(crop),'processed':image_url(preprocess_image(crop,preprocess))}
+            return {'ocr':{'text':result.text,'confidence':result.confidence,'accepted':result.confidence>=minimum,'regex_configured':bool(pattern.strip()),'matched':match is not None,'groups':match.groupdict() if match else {}},'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,'region':{'x':region.x,'y':region.y,'width':region.width,'height':region.height},'crop':image_url(crop),'processed':image_url(preprocess_image(crop,preprocess)),'capture':('upload' if body.get('image') else ('lossless' if needs_lossless else 'frame-source'))}
         specs={name:_template_spec(task_def,name) for name in task_def.templates}
         if target and target.get('type')=='anchor':
             if kind=='task':raise HTTPException(400,"普通任务没有识别锚点")

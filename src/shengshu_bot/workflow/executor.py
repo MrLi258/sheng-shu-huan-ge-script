@@ -122,6 +122,11 @@ class WorkflowExecutor:
         if self.context.last_screen is not None:return self.context.last_screen
         return self._screen()
 
+    def _lossless_screen(self) -> np.ndarray:
+        # 颜色敏感 OCR：取无损 screencap，绕过帧源 JPEG 恒为 4:2:0 的色度子采样
+        screen = self.context.screenshot_lossless()
+        self.context.vision.validate_screen(screen); return screen
+
     def _matches(self, screen: np.ndarray, template_id: str, region: PixelRegion | None = None) -> list[MatchResult]:
         if template_id not in self.task.templates: raise WorkflowError(f"未知模板: {template_id}")
         search=(region.x,region.y,region.x+region.width,region.y+region.height) if region is not None else None
@@ -261,7 +266,10 @@ class WorkflowExecutor:
                 region=ocr.data["region"]
                 return ScreenPoint(region.x+region.width//2,region.y+region.height//2,self.context.screen_revision)
             if self.context.ocr_service is None:raise WorkflowError("未配置 OCR 服务")
-            result=self.context.ocr_service.recognize(self._screen(),ocr.data["region"],ocr.data.get("preprocess") or {})
+            ocr_pre=ocr.data.get("preprocess") or {}
+            need_lossless=bool(((ocr_pre.get("color_filter") or {}).get("enabled")))
+            ocr_screen=self._lossless_screen() if need_lossless else self._screen()
+            result=self.context.ocr_service.recognize(ocr_screen,ocr.data["region"],ocr_pre)
             accepted=result.confidence>=float(ocr.data.get("minimum_confidence",.8))
             matched=bool(regex and re.search(str(regex.data["pattern"]),result.text))
             definitions={name:VariableDefinition(name,ValueType.BOOLEAN,value) for name,value in {"accepted":accepted,"matched":matched}.items()}
@@ -365,11 +373,14 @@ class WorkflowExecutor:
             return
         if kind == "ocr":
             if self.context.ocr_service is None: raise WorkflowError("未配置 OCR 服务")
+            ocr_preprocess = node.data.get("preprocess") or {}
+            needs_lossless = bool(((ocr_preprocess.get("color_filter") or {})
+                                   .get("enabled")))
             raw_region=node.data.get("region")
             if isinstance(raw_region,dict) and "match" in raw_region:
-                match=self._candidate(str(raw_region["match"]),str(node.data.get("candidate_validation","recheck")),int(node.data.get("candidate_relocalize_radius_pixels",24)));screen=self._current_screen();ocr_region=self._match_region(match)
-            else:screen=self._screen();ocr_region=raw_region
-            result = self.context.ocr_service.recognize(screen, ocr_region, node.data.get("preprocess") or {})
+                match=self._candidate(str(raw_region["match"]),str(node.data.get("candidate_validation","recheck")),int(node.data.get("candidate_relocalize_radius_pixels",24)));screen=self._lossless_screen() if needs_lossless else self._current_screen();ocr_region=self._match_region(match)
+            else:screen=self._lossless_screen() if needs_lossless else self._screen();ocr_region=raw_region
+            result = self.context.ocr_service.recognize(screen, ocr_region, ocr_preprocess)
             if self.context.event_sink:
                 self.context.event_sink.publish("ocr", node_id=node.id, text=result.text, confidence=result.confidence)
             self.context.variables.set(str(node.data["output"]), result.text)

@@ -5,12 +5,16 @@
 """
 from __future__ import annotations
 
+import threading
 import time
 
 import numpy as np
 
 from shengshu_bot.device import DeviceError, FakeDevice
 from shengshu_bot.frame import (
+    STREAM_STATE_HEALTHY,
+    STREAM_STATE_RECONNECTING,
+    STREAM_STATE_STARTING,
     FrameSnapshot,
     OnDemandFrameSource,
     StreamFrameSource,
@@ -181,18 +185,20 @@ def test_frame_timing_counts_inflight_gap():
 
 
 def test_cleanup_swallows_adb_failure(monkeypatch):
-    """adb server 假死（命令超时）时清理仍不抛、端口/套接字复位，避免 close exit=1。"""
+    """adb server 假死（命令超时）时清理仍不抛、套接字/forward 复位，避免 close exit=1。"""
     clock = FakeClock()
     source = source_with_clock(clock)
     source._sock = socket.socket()
     source._bound_port = 1234
+    source._forward_established = True
 
     def boom(*a, **k):
         raise subprocess.TimeoutExpired("adb", 1)
 
     monkeypatch.setattr(subprocess, "run", boom)
     source._cleanup_connection()  # 不抛
-    assert source._sock is None and source._bound_port is None
+    assert source._sock is None
+    assert source._forward_established is False  # forward 已清理、标记复位
 
 
 def test_receive_loop_counts_empty_and_corrupt_frames():
@@ -224,3 +230,85 @@ def test_receive_loop_counts_empty_and_corrupt_frames():
     assert health.bad_frames == 2
     assert health.frames_received == 1
     assert source._latest is not None
+
+
+# ---- 不降级模式：等待帧流冷启动/重连恢复（20s 总预算），而非 0.5s 即误杀 ----
+
+def test_capture_without_fallback_waits_for_late_start_frame():
+    """帧流冷启动（STARTING）后在预算内出帧：capture 等到帧、不抛错、不计兜底。"""
+    clock = FakeClock()
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=clock,
+        fallback=None, auto_deploy=False, wait_timeout=0.05,
+        unavailable_timeout=1.0)
+    with source._cond:
+        source._health.state = STREAM_STATE_STARTING
+        source._cond.notify_all()
+
+    def inject():
+        time.sleep(0.15)  # 冷启动延迟，落在 1s 预算内
+        with source._cond:
+            source._revision += 1
+            source._latest = FrameSnapshot(
+                blank((4, 5, 6)), source._revision, clock())
+            source._health.state = STREAM_STATE_HEALTHY
+            source._cond.notify_all()
+
+    threading.Thread(target=inject, daemon=True).start()
+    snap = source.capture()
+    assert np.array_equal(snap.screen, blank((4, 5, 6)))
+    assert source.health().fallback_count == 0
+
+
+def test_capture_without_fallback_raises_after_budget():
+    """帧流持续无帧超过总预算（高效方案确实不可用）：等待预算后才抛 DeviceError。"""
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=FakeClock(),
+        fallback=None, auto_deploy=False, wait_timeout=0.05,
+        unavailable_timeout=0.3)
+    with source._cond:
+        source._health.state = STREAM_STATE_RECONNECTING
+    started = time.perf_counter()
+    with pytest.raises(DeviceError):
+        source.capture()
+    assert time.perf_counter() - started >= 0.25  # 确实等了预算，而非立即抛
+
+
+def test_capture_with_fallback_returns_quickly_during_reconnect():
+    """允许降级时行为不变：重连期间仅等 wait_timeout 即 screencap 兜底，不等总预算。"""
+    device = FakeDevice([blank((8, 8, 8))])
+    fallback = OnDemandFrameSource(device, clock=FakeClock())
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=FakeClock(),
+        fallback=fallback, auto_deploy=False, wait_timeout=0.05,
+        unavailable_timeout=5.0)
+    with source._cond:
+        source._health.state = STREAM_STATE_RECONNECTING
+    started = time.perf_counter()
+    snap = source.capture()
+    assert time.perf_counter() - started < 1.0
+    assert np.array_equal(snap.screen, blank((8, 8, 8)))
+
+
+# ---- 显式无损取帧（颜色敏感 OCR 绕过 minicap JPEG 4:2:0）----
+
+def test_capture_lossless_uses_dedicated_lossless_source():
+    """capture_lossless 走独立无损帧源，不经过 fallback_count / frame-fallback。"""
+    device = FakeDevice([blank((11, 22, 33))])
+    lossless = OnDemandFrameSource(device, clock=FakeClock())
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=FakeClock(),
+        fallback=None, lossless=lossless, auto_deploy=False, wait_timeout=0.05)
+    snap = source.capture_lossless()
+    assert np.array_equal(snap.screen, blank((11, 22, 33)))
+    # 无损取帧是业务显式要求，不计入"自动降级"计数
+    assert source.health().fallback_count == 0
+
+
+def test_capture_lossless_without_source_raises():
+    """未配置无损通道时 capture_lossless 抛 DeviceError（fail-closed）。"""
+    source = StreamFrameSource(
+        "adb", "emulator-test", WIDTH, HEIGHT, clock=FakeClock(),
+        fallback=None, lossless=None, auto_deploy=False, wait_timeout=0.05)
+    with pytest.raises(DeviceError):
+        source.capture_lossless()

@@ -61,14 +61,7 @@ class DaemonManager:
         self._context=context;context.confirm=self._confirm or self.confirmation.request;context.event_sink=self.sink
         if not self._confirm:context.choose_scene=self.confirmation.choose_scene
         arbiter=RuntimeArbiter(context.preemption);self._arbiter=arbiter
-        if context.frame_source is None:
-            from ..frame import build_frame_source
-            context.frame_source=build_frame_source(
-                context.device,frame_mode=self.config.frame_source,
-                adb_path=self.config.adb_path,serial=self.config.serial,
-                width=self.config.width,height=self.config.height,
-                assets_dir=self.config.stream_assets_path,
-                event_sink=getattr(context,'event_sink',None))
+        # 帧源为设备级共享单例（_context 已注入），daemon 不自建/关闭。
         from ..cli import bind_device_events
         bind_device_events(context.device, getattr(context, 'event_sink', None))
         recognizer=PopupRecognizer(context.vision); recognizer.ocr_service=context.ocr_service
@@ -167,10 +160,7 @@ class DaemonManager:
             except Exception as exc:self.error=str(exc)
             finally:
                 if self._monitor:self._monitor.stop()
-                frame_source=getattr(context,'frame_source',None)
-                if frame_source is not None and hasattr(frame_source,'close'):
-                    try:frame_source.close()
-                    except Exception:pass
+                # 共享帧源跟随设备，daemon 结束不关闭。
                 self.lease.release("daemon")
                 self.status="paused" if self.status=="pausing" else "stopped"
         self._thread=threading.Thread(target=work,name="workbench-daemon",daemon=True);self._thread.start()

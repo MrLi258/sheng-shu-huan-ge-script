@@ -66,6 +66,8 @@ class FrameSource(Protocol):
 
     def capture(self) -> FrameSnapshot: ...
 
+    def capture_lossless(self) -> FrameSnapshot: ...
+
     def stats(self) -> FrameSourceStats: ...
 
 
@@ -119,6 +121,10 @@ class OnDemandFrameSource:
                 return self._latest
         return self.capture()
 
+    def capture_lossless(self) -> FrameSnapshot:
+        # 按需帧源本就是无损 PNG，无损取帧等同强制新截
+        return self.capture()
+
     def stats(self) -> FrameSourceStats:
         with self._lock:
             ordered = sorted(self._latencies)
@@ -140,13 +146,23 @@ STREAM_STATE_HEALTHY = "healthy"
 STREAM_STATE_RECONNECTING = "reconnecting"
 
 _SOCKET_IDLE_TIMEOUT = 2.0
-_MAX_RECONNECT_BACKOFF = 30.0
 # 帧龄看门狗：正常帧间隔 p95≈32ms、max≈125ms。健康连接超过 3s 无新帧即判定
 # 帧流静默卡死（TCP 未断但 minicap/forward 停推），主动 tear down 重连。
 _STALE_FRAME_SECONDS = 3.0
 # 连接建立后第一帧的宽限（部署/首帧比稳态慢），超过仍无帧也重连。
 _FIRST_FRAME_GRACE_SECONDS = 15.0
 _CLEANUP_ADB_TIMEOUT = 8.0
+# minicap 进程启动到监听 localabstract 的就绪窗口（单次连接轮询、就绪即提前）。
+_SERVER_READY_TIMEOUT = 2.0
+# 连接/banner 阶段失败（server 进程仍存活）时，保留 server、只重连 socket 的快速重试次数。
+_CONNECT_FAST_RETRIES = 5
+# socket 快速重试起始间隔（秒），逐次轻微增长。
+_FAST_RECONNECT_BASE = 0.3
+# server 级重启 backoff 封顶（原 30s 偏长，坏状态自愈过慢）。
+_MAX_RECONNECT_BACKOFF = 10.0
+# 不允许降级时，等待帧流从冷启动/重连恢复的总预算：冷启动约 2-3s、若干快速
+# 重连；超过该预算仍无帧才判定高效方案确实不可用。
+_UNAVAILABLE_DEFAULT_TIMEOUT = 20.0
 
 
 @dataclass
@@ -196,7 +212,10 @@ class StreamFrameSource:
         auto_deploy: bool = True,
         wait_timeout: float = 0.5,
         connect_timeout: float = 15.0,
+        unavailable_timeout: float = _UNAVAILABLE_DEFAULT_TIMEOUT,
         socket_name: str = "minicap",
+        jpeg_quality: int = 100,
+        lossless=None,
         on_event: Callable[[str, dict], None] | None = None,
     ):
         self.adb_path = adb_path
@@ -210,7 +229,10 @@ class StreamFrameSource:
         self.auto_deploy = auto_deploy
         self.wait_timeout = wait_timeout
         self.connect_timeout = connect_timeout
+        self.unavailable_timeout = unavailable_timeout
         self.socket_name = socket_name
+        self.jpeg_quality = int(jpeg_quality)
+        self._lossless = lossless
         self._on_event = on_event
 
         self._cond = threading.Condition()
@@ -229,13 +251,17 @@ class StreamFrameSource:
         self._deployed = False
         self._server: subprocess.Popen | None = None
         self._sock: socket.socket | None = None
-        self._bound_port: int | None = None
+        self._bound_port: int | None = port
+        self._forward_established = False
+        self._connect_fail_streak = 0
 
     # ---- 生命周期 ----
     def start(self) -> "StreamFrameSource":
         if self._thread is not None:
             return self
         self._stop.clear()
+        if self._bound_port is None:
+            self._bound_port = _pick_free_port()
         self._set_state(STREAM_STATE_STARTING)
         self._thread = threading.Thread(
             target=self._run, name=f"stream-frame-{self.serial}", daemon=True)
@@ -279,25 +305,41 @@ class StreamFrameSource:
 
     def capture(self) -> FrameSnapshot:
         started = time.perf_counter()
-        need_fallback = False
+        # 允许降级：仅等一个快速窗口(wait_timeout)，无帧即 screencap 兜底（行为不变）。
+        # 不允许降级：在不可用总预算(unavailable_timeout)内等待帧流冷启动/重连恢复，
+        # 新帧到达立即返回；只有持续超过预算仍无帧（高效方案确实不可用）才抛错。
+        budget = (self.wait_timeout if self._fallback is not None
+                  else self.unavailable_timeout)
+        active_states = (STREAM_STATE_HEALTHY, STREAM_STATE_STARTING,
+                         STREAM_STATE_RECONNECTING)
         with self._cond:
             base = self._revision
-            if self._health.state in (STREAM_STATE_HEALTHY,
-                                     STREAM_STATE_STARTING):
+            while self._revision == base:
+                if self._health.state not in active_states:
+                    break  # stopped：帧流未运行
+                remaining = started + budget - time.perf_counter()
+                if remaining <= 0:
+                    break
                 self._cond.wait_for(
                     lambda: self._revision > base
-                    or self._health.state not in (
-                        STREAM_STATE_HEALTHY, STREAM_STATE_STARTING),
-                    self.wait_timeout)
-                if self._revision > base:
-                    self.captures += 1
-                    self._latencies.append(
-                        (time.perf_counter() - started) * 1000.0)
-                    return self._latest
-            need_fallback = True
-        if need_fallback:
-            return self._fallback_capture()
-        raise AssertionError("unreachable")  # pragma: no cover
+                    or self._health.state not in active_states,
+                    min(self.wait_timeout, max(0.001, remaining)))
+            if self._revision > base:
+                self.captures += 1
+                self._latencies.append(
+                    (time.perf_counter() - started) * 1000.0)
+                return self._latest
+        return self._fallback_capture()
+
+    def capture_lossless(self) -> FrameSnapshot:
+        """显式无损取帧：绕过 minicap JPEG（恒 4:2:0），走 screencap 无损帧源。
+
+        供启用窄容差 color_filter 的 OCR 使用；这是业务主动要求的精确帧，不计入
+        fallback_count / frame-fallback（语义与"自动降级"不同）。
+        """
+        if self._lossless is None:
+            raise DeviceError("帧源未配置无损通道")
+        return self._lossless.capture()
 
     def stats(self) -> FrameSourceStats:
         with self._cond:
@@ -359,65 +401,142 @@ class StreamFrameSource:
                               {"reason": "stream_unavailable"})
             return wrapped
 
-    # ---- 内部：接收线程 ----
+    # ---- 内部：接收线程 / 重连状态机 ----
     def _run(self) -> None:
-        attempt = 0
+        server_restarts = 0
         while not self._stop.is_set():
             try:
                 self._open_connection()
-                with self._cond:
-                    self._health.state = STREAM_STATE_HEALTHY
-                    self._health.connected_at = self._clock()
-                    self._health.last_error = None
-                    self._cond.notify_all()
-                    self._emit_locked("stream-connected", {})
-                attempt = 0
-                self._receive_loop(self._sock)
             except Exception as exc:  # noqa: BLE001
                 if self._stop.is_set():
                     break
-                attempt += 1
-                with self._cond:
-                    self._health.reconnects += 1
-                    self._health.state = STREAM_STATE_RECONNECTING
-                    self._health.last_error = str(exc)[:200]
-                    self._health.last_frame_at = 0.0
-                    self._cond.notify_all()
-                    self._emit_locked("stream-reconnecting",
-                                      {"error": str(exc)[:200],
-                                       "attempt": attempt})
-                self._cleanup_connection()
-                backoff = min(_MAX_RECONNECT_BACKOFF,
-                              float(2 ** min(attempt, 5)))
-                self._stop.wait(backoff)
-            else:
-                self._cleanup_connection()
+                # 快速 socket 重试也失败：重启 minicap server（forward 保留复用）
+                self._restart_server(exc, server_restarts)
+                server_restarts += 1
+                continue
+            server_restarts = 0
+            with self._cond:
+                self._health.state = STREAM_STATE_HEALTHY
+                self._health.connected_at = self._clock()
+                self._health.last_error = None
+                self._cond.notify_all()
+                self._emit_locked("stream-connected", {})
+            receive_error = None
+            try:
+                self._receive_loop(self._sock)
+            except Exception as exc:  # noqa: BLE001
+                receive_error = exc
+            if self._stop.is_set():
+                break
+            # receive 阶段失败（连接关闭/帧流静默）：关闭坏 socket、重启 server。
+            # 帧流静默（TCP 未断但不推帧）无法靠重连恢复，必须重启 minicap。
+            self._close_socket()
+            self._restart_server(
+                receive_error or ConnectionError("minicap 连接结束"),
+                server_restarts)
+            server_restarts += 1
 
     def _open_connection(self) -> None:
+        """确保 minicap server 运行，并建立一条读满 banner 的连接。
+
+        server 进程与 forward 在本帧源生命周期内只创建一次并复用；连接或 banner
+        失败时只重连 socket（快速、有上限），不杀 server、不动 forward。
+        """
         if self.auto_deploy and not self._deployed:
             self._deploy()
+        self._ensure_server()
+        self._ensure_forward()
+        last_exc: Exception | None = None
+        for fast_attempt in range(_CONNECT_FAST_RETRIES + 1):
+            if self._stop.is_set():
+                raise DeviceError("帧流启动被中止")
+            self._close_socket()
+            sock = None
+            try:
+                sock = socket.create_connection(
+                    ("127.0.0.1", self._bound_port), timeout=1.0)
+                sock.settimeout(_SOCKET_IDLE_TIMEOUT)
+                banner = self._recvn(sock, 24)
+                (_v, _h, _pid, rw, rh, vw, vh, _o,
+                 _q) = struct.unpack("<2B I 4I 2B", banner)
+                if (rw, rh) != (self.width, self.height):
+                    raise DeviceError(
+                        f"minicap 分辨率 {rw}x{rh} 与配置 {self.width}x{self.height} 不符")
+                self._sock = sock
+                return
+            except (OSError, ConnectionError, DeviceError) as exc:
+                last_exc = exc
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+                self._ensure_server()  # server 若已退出则补启动，否则保留
+                if fast_attempt < _CONNECT_FAST_RETRIES:
+                    with self._cond:
+                        self._health.reconnects += 1
+                        self._health.state = STREAM_STATE_STARTING
+                        self._health.last_error = str(exc)[:200]
+                        self._cond.notify_all()
+                    self._stop.wait(_FAST_RECONNECT_BASE + 0.15 * fast_attempt)
+        raise DeviceError(
+            f"minicap 连续 {_CONNECT_FAST_RETRIES + 1} 次连接无 banner: {last_exc}") from last_exc
+
+    def _ensure_server(self) -> None:
+        """minicap server 进程不在则启动；活进程不重复启动、不 pkill。"""
+        if self._server is not None and self._server.poll() is None:
+            return
+        if self._server is not None:
+            try:
+                self._server.kill()
+            except OSError:
+                pass
+            self._server = None
         self._adb("shell", "pkill", "-f", "minicap", check=False)
         projection = (f"{self.width}x{self.height}@"
                       f"{self.width}x{self.height}/0")
+        quality = max(1, min(100, int(self.jpeg_quality)))
         self._server = subprocess.Popen(
             [self.adb_path, "-s", self.serial, "shell",
              f"LD_LIBRARY_PATH=/data/local/tmp /data/local/tmp/minicap "
-             f"-P {projection}"],
+             f"-P {projection} -Q {quality}"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        port = self.port or _pick_free_port()
-        self._bound_port = port
-        self._stop.wait(2.0)
-        self._adb("forward", f"tcp:{port}",
+
+    def _ensure_forward(self) -> None:
+        if self._forward_established:
+            return
+        self._adb("forward", f"tcp:{self._bound_port}",
                   f"localabstract:{self.socket_name}")
-        self._sock = socket.create_connection(("127.0.0.1", port),
-                                              timeout=self.connect_timeout)
-        self._sock.settimeout(_SOCKET_IDLE_TIMEOUT)
-        banner = self._recvn(self._sock, 24)
-        (_v, _h, _pid, rw, rh, vw, vh, _o,
-         _q) = struct.unpack("<2B I 4I 2B", banner)
-        if (rw, rh) != (self.width, self.height):
-            raise DeviceError(
-                f"minicap 分辨率 {rw}x{rh} 与配置 {self.width}x{self.height} 不符")
+        self._forward_established = True
+
+    def _close_socket(self) -> None:
+        sock = self._sock
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+            self._sock = None
+
+    def _restart_server(self, exc, restart_count: int) -> None:
+        """server 级重启：杀进程、pkill，forward 保留复用；指数 backoff（有封顶）。"""
+        with self._cond:
+            self._health.reconnects += 1
+            self._health.state = STREAM_STATE_RECONNECTING
+            self._health.last_error = str(exc)[:200]
+            self._health.last_frame_at = 0.0
+            self._cond.notify_all()
+            self._emit_locked("stream-reconnecting",
+                              {"error": str(exc)[:200],
+                               "server_restart": restart_count + 1})
+        self._cleanup_server()
+        backoff = min(_MAX_RECONNECT_BACKOFF,
+                      float(2 ** min(restart_count + 1, 4)))
+        self._stop.wait(backoff)
 
     def _receive_loop(self, sock: socket.socket) -> None:
         buf = bytearray()
@@ -512,18 +631,8 @@ class StreamFrameSource:
             remaining -= len(chunk)
         return b"".join(chunks)
 
-    def _cleanup_connection(self) -> None:
-        """兜底清理当前连接；每步独立吞异常，绝不因 adb 假死而中断或抛出。"""
-        if self._sock is not None:
-            try:
-                self._sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            try:
-                self._sock.close()
-            except OSError:
-                pass
-            self._sock = None
+    def _cleanup_server(self) -> None:
+        """杀 minicap server 进程并 pkill（不动 forward，供重连复用）。"""
         if self._server is not None:
             try:
                 self._server.terminate()
@@ -534,10 +643,15 @@ class StreamFrameSource:
                 except OSError:
                     pass
             self._server = None
-        if self._bound_port is not None:
-            self._safe_adb("forward", "--remove", f"tcp:{self._bound_port}")
-            self._bound_port = None
         self._safe_adb("shell", "pkill", "-f", "minicap")
+
+    def _cleanup_connection(self) -> None:
+        """全量清理（close 用）：socket、server、forward，每步独立吞异常。"""
+        self._close_socket()
+        self._cleanup_server()
+        if self._forward_established and self._bound_port is not None:
+            self._safe_adb("forward", "--remove", f"tcp:{self._bound_port}")
+            self._forward_established = False
 
     def _safe_adb(self, *args: str) -> None:
         """清理专用 adb：短超时、吞掉一切异常（含 adb server 假死）。"""
@@ -567,11 +681,16 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
                        width: int = 720, height: int = 1280,
                        assets_dir: Path | str = Path("assets/runtime/minicap"),
                        event_sink=None,
+                       allow_fallback: bool = False,
+                       unavailable_timeout: float = _UNAVAILABLE_DEFAULT_TIMEOUT,
+                       jpeg_quality: int = 100,
                        clock: Callable[[], float] = time.monotonic):
     """帧源单一构造点（spec 007 T035）：按 frame_mode 返回 OnDemand 或 Stream。
 
     - on-demand：ADB screencap 按需截图（阶段一，默认）。
-    - stream：minicap 常驻帧流，自动以 OnDemand(screencap) 作为断流降级兜底；
+    - stream：minicap 常驻帧流。allow_fallback=True 时以 OnDemand(screencap) 作为断流
+      降级兜底；allow_fallback=False（默认）时不配置兜底，帧流不可用即抛 DeviceError，
+      避免在未察觉的降级模式下跑出与高效模式不同的结果。
       帧流连接/重连/降级事件经 event_sink 上报（写入 message，可进日志）。
     装配层只应通过本函数构造帧源，业务/检测/门禁对两种实现零感知。
     """
@@ -579,7 +698,8 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
     if mode in ("ondemand", "on-demand", "screencap"):
         return OnDemandFrameSource(device, clock=clock)
     if mode in ("stream", "minicap"):
-        fallback = OnDemandFrameSource(device, clock=clock)
+        on_demand = OnDemandFrameSource(device, clock=clock)
+        fallback = on_demand if allow_fallback else None
         on_event = None
         if event_sink is not None:
             def on_event(event: str, payload: dict) -> None:
@@ -589,8 +709,71 @@ def build_frame_source(device, *, frame_mode: str = "on-demand",
                     message=f"帧源 {event} {detail}".strip()[:200])
         return StreamFrameSource(
             adb_path, serial, width, height, assets_dir=assets_dir,
-            clock=clock, fallback=fallback, on_event=on_event).start()
+            clock=clock, fallback=fallback, lossless=on_demand,
+            on_event=on_event,
+            unavailable_timeout=unavailable_timeout,
+            jpeg_quality=jpeg_quality).start()
     raise ValueError(f"未知帧源模式: {frame_mode}")
+
+
+# ---- 设备级共享帧源单例（工作台全程复用，spec008 治本）----
+_SHARED_FRAME_SOURCE_ATTR = "_shengshu_shared_frame_source"
+_SHARED_FRAME_EVENT_TARGET_ATTR = "_shengshu_shared_frame_event_target"
+
+
+class _DeviceFrameEventSink:
+    """把共享帧源事件转发给设备上当前注册的事件 sink（manager 就绪后绑定）。"""
+
+    def __init__(self, device):
+        self._device = device
+
+    def publish(self, event_type, **payload):
+        target = getattr(self._device, _SHARED_FRAME_EVENT_TARGET_ATTR, None)
+        if target is not None:
+            target.publish(event_type, **payload)
+
+
+def get_shared_frame_source(device, *, config,
+                            clock: Callable[[], float] = time.monotonic):
+    """设备级共享帧源单例：跨 run / 跨账号复用同一帧源。
+
+    minicap 进程与 forward 只创建一次，避免每个 run 结束都 kill/重启 minicap 而高频
+    触发"连接中断 / 无 banner"故障。context 工厂应调用本函数，把同一帧源注入每个 context。
+    帧源事件经设备级转发 sink 上报，manager 的事件通道就绪后由 bind_device_events 绑定。
+    """
+    frame_source = getattr(device, _SHARED_FRAME_SOURCE_ATTR, None)
+    if frame_source is None:
+        frame_source = build_frame_source(
+            device,
+            frame_mode=config.frame_source,
+            adb_path=config.adb_path,
+            serial=config.serial,
+            width=config.width,
+            height=config.height,
+            assets_dir=config.stream_assets_path,
+            event_sink=_DeviceFrameEventSink(device),
+            allow_fallback=config.allow_runtime_fallback,
+            jpeg_quality=config.minicap_jpeg_quality,
+            clock=clock)
+        try:
+            setattr(device, _SHARED_FRAME_SOURCE_ATTR, frame_source)
+        except Exception:  # noqa: BLE001
+            pass
+    return frame_source
+
+
+def close_shared_frame_source(device) -> None:
+    """关闭并清除设备级共享帧源（工作台关闭 / 设备切换时调用）。"""
+    frame_source = getattr(device, _SHARED_FRAME_SOURCE_ATTR, None)
+    if frame_source is not None:
+        try:
+            frame_source.close()
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        setattr(device, _SHARED_FRAME_SOURCE_ATTR, None)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @dataclass(eq=False)
