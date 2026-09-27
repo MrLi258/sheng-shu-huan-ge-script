@@ -433,6 +433,63 @@ class WorkflowExecutor:
             else:value=matches[index]
             self.context.variables.set(name,value)
             return
+        if kind == "ocr-search":
+            if self.context.ocr_service is None: raise WorkflowError("未配置 OCR 服务")
+            from .loader import TaskDefinitionLoader
+            recipe_id = str(node.data["recipe"])
+            recipe = TaskDefinitionLoader().load_file(self.task.root/"ocr"/f"{recipe_id}.yaml")
+            rsteps = recipe.workflows["main"].steps
+            recipe_ocr = next((s for s in rsteps if s.type=="ocr"), None)
+            recipe_regex = next((s for s in rsteps if s.type=="regex"), None)
+            if recipe_ocr is None or recipe_regex is None:
+                raise WorkflowError(f"节点 {node.id} OCR 配方必须包含 OCR 与 Regex 节点")
+            pattern = str(recipe_regex.data.get("pattern", ""))
+            pre = recipe_ocr.data.get("preprocess") or {}
+            min_confidence = float(recipe_ocr.data.get("minimum_confidence", .8))
+            search_region = node.data.get("search_region")  # PixelRegion 或 None（全屏）
+            need_lossless = bool((pre.get("color_filter") or {}).get("enabled"))
+            screen = self._lossless_screen() if need_lossless else self._screen()
+            boxes = self.context.ocr_service.detect_boxes(screen, search_region, pre, min_confidence)
+            pairs = []
+            for box in boxes:
+                m = re.search(pattern, box.text)
+                if not m: continue
+                x1,y1,x2,y2 = box.bounds
+                mr = MatchResult(recipe_id, box.confidence, ((x1+x2)//2,(y1+y2)//2),
+                                 box.bounds, "ocr", self.context.screen_revision, source="ocr")
+                pairs.append((mr, m))
+            selection = node.data.get("selection") or {}
+            order = str(selection.get("order","confidence-desc"))
+            index = int(selection.get("index",0))
+            by_obj = {id(mr): m for mr,m in pairs}
+            ordered = [(mr, by_obj[id(mr)]) for mr in self._sort([mr for mr,_ in pairs], order)]
+            out_name = str(node.data["output"])
+            vtype = self.context.variables.definitions[out_name].type
+            ready = bool(ordered) if vtype==ValueType.MATCH_LIST else index < len(ordered)
+            retry = node.data.get("retry")
+            attempt = self._retry_attempts.get(node.id,0)
+            if not ready and retry and self._retry(node, attempt, f"当前命中 {len(ordered)} 块，需要索引 {index}"):
+                self.context.invalidate_visual_state(); self._retry_attempts[node.id]=attempt+1
+                try: return self._execute_node(node, loop_depth)
+                finally: self._retry_attempts.pop(node.id,None)
+            if vtype==ValueType.MATCH_LIST: value = tuple(mr for mr,_ in ordered)
+            elif not ordered and index==0: value=None
+            elif not 0<=index<len(ordered): raise WorkflowError(f"节点 {node.id} 匹配索引越界: {index}/{len(ordered)}")
+            else: value = ordered[index][0]
+            self.context.variables.set(out_name, value)
+            self.context.variables.set(str(node.data["matched_output"]), bool(ordered))
+            selected = ordered[index] if index < len(ordered) else None
+            for group, spec in (node.data.get("groups") or {}).items():
+                spec = spec or {}
+                group_value = selected[1].group(group) if selected else None
+                if group_value is None:
+                    if "default" not in spec: raise WorkflowError(f"节点 {node.id} 捕获组 {group} 无值且没有 default")
+                    group_value = str(spec["default"])
+                self.context.variables.set(str(spec["output"]), str(group_value))
+            if self.context.event_sink:
+                self.context.event_sink.publish("ocr-search", node_id=node.id, recipe=recipe_id,
+                                                hits=[asdict(mr) for mr,_ in ordered])
+            return
         if kind == "call":
             if self.context.extension_registry is None: raise WorkflowError("未配置视觉扩展注册表")
             screen = self._screen(); registration = self.context.extension_registry.get(self.task.id, str(node.data["function"]))

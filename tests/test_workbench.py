@@ -27,7 +27,7 @@ def task_yaml(task_id: str = "demo") -> str:
 
 def test_every_runtime_node_has_complete_descriptor():
     registry = NodeTypeRegistry()
-    expected = {"set", "ocr", "regex", "match", "click", "input-text", "swipe", "sleep", "assert", "wait-until",
+    expected = {"set", "ocr", "regex", "match", "ocr-search", "click", "input-text", "swipe", "sleep", "assert", "wait-until",
                 "if", "while", "for-each-match", "break", "continue", "call-workflow", "call", "return", "fail", "noop"}
     assert {item.type for item in registry.list()} == expected
     for node in registry.public():

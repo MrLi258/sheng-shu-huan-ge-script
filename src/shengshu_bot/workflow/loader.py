@@ -157,7 +157,7 @@ class TaskDefinitionLoader:
                     retry=item.get("retry")
                     if retry is not None:
                         retry=mapping(retry,f"节点 {node_id}.retry")
-                        if kind not in {"click","match","regex"}:errors.append(f"节点 {node_id}.retry 不适用于 {kind}")
+                        if kind not in {"click","match","regex","ocr-search"}:errors.append(f"节点 {node_id}.retry 不适用于 {kind}")
                         allowed_retry={"max_retries","interval_seconds","until"} if kind=="regex" else {"max_retries","interval_seconds"}
                         if kind=="click": allowed_retry.add("success_condition")
                         if set(retry)-allowed_retry:errors.append(f"节点 {node_id}.retry 包含未知参数")
@@ -205,6 +205,32 @@ class TaskDefinitionLoader:
                     for group, spec in mapping(item.get("groups"),f"节点 {node_id}.groups").items():
                         spec = mapping(spec,f"捕获组 {group}"); require_var(spec.get("output"), f"节点 {node_id}.groups.{group}.output", ValueType.STRING)
                         if "default" in spec and not isinstance(spec["default"],str):errors.append(f"节点 {node_id}.groups.{group}.default 必须是字符串")
+                        if compiled is not None and group not in compiled.groupindex: errors.append(f"节点 {node_id} 正则缺少命名组: {group}")
+                elif kind == "ocr-search":
+                    require_var(item.get("output"), f"节点 {node_id}.output")
+                    require_var(item.get("matched_output"), f"节点 {node_id}.matched_output", ValueType.BOOLEAN)
+                    data["search_region"] = region(item.get("search_region"), f"节点 {node_id}.search_region")
+                    recipe_id = str(item.get("recipe", ""))
+                    recipe_path = (root/"ocr"/f"{recipe_id}.yaml").resolve()
+                    compiled = None
+                    if not _ID.fullmatch(recipe_id) or recipe_path.parent != (root/"ocr").resolve() or (not recipe_path.is_file() and recipe_path not in pending_files):
+                        errors.append(f"节点 {node_id} 引用未知 OCR 配方: {recipe_id}")
+                    else:
+                        try: recipe = TaskDefinitionLoader().load_file(recipe_path)
+                        except TaskValidationError as exc: errors.append(f"节点 {node_id} OCR 配方无效: {exc}")
+                        else:
+                            rsteps = recipe.workflows["main"].steps
+                            recipe_ocr = next((n for n in rsteps if n.type=="ocr"), None)
+                            recipe_regex = next((n for n in rsteps if n.type=="regex"), None)
+                            if recipe_ocr is None or recipe_regex is None:
+                                errors.append(f"节点 {node_id} OCR 配方必须同时包含 OCR 与 Regex 节点")
+                            else:
+                                try: compiled = re.compile(str(recipe_regex.data.get("pattern", "")))
+                                except re.error as exc: errors.append(f"节点 {node_id} OCR 配方正则无效: {exc}")
+                    for group, spec in mapping(item.get("groups"), f"节点 {node_id}.groups").items():
+                        spec = mapping(spec, f"捕获组 {group}")
+                        require_var(spec.get("output"), f"节点 {node_id}.groups.{group}.output", ValueType.STRING)
+                        if "default" in spec and not isinstance(spec["default"], str): errors.append(f"节点 {node_id}.groups.{group}.default 必须是字符串")
                         if compiled is not None and group not in compiled.groupindex: errors.append(f"节点 {node_id} 正则缺少命名组: {group}")
                 elif kind in {"match", "click"}:
                     target = mapping(item.get("target"),f"节点 {node_id}.target")
