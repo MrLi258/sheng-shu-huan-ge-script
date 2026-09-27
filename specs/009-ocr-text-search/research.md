@@ -56,3 +56,24 @@
   - https://github.com/MaaXYZ/MaaFramework/blob/main/source/MaaFramework/Vision/OCRer.cpp
   - https://docs.maa.plus/en-us/protocol/task-schema.html
   - https://www.paddleocr.ai/main/en/version2.x/ppocr/quick_start.html
+
+---
+
+## 性能实测备注（纯 CPU / onnxruntime，墙钟 perf_counter，已预热）
+
+对同一画面三种区域：
+
+| 方案 | 小（单按钮 6.5k px） | 中（宽扁条带 85k px） | 大（全屏 921k px） |
+| --- | --- | --- | --- |
+| 一体：灰度+scale2 后整体识别 | ~0.35s | ~0.83s | ~1.3s |
+| 分离：det 原图、rec 才放大 | ~0.30s | ~1.6s | ~0.65s |
+
+观察：
+- 一体方案耗时随区域像素数 / 文字块数近似单调，结果可预测。
+- 分离方案全屏快约 40%，但对**极宽/极扁条带**，检测器内部 resize 会把长边放大到近万像素（实测 resized 宽约 9824），det 反而更慢；收益强依赖区域宽高比，波动大。
+
+决策：
+- **实现先用可预测的一体方案**（D2 的 `/scale + 偏移` 坐标换算）。
+- det/rec 分离（检测不放大）列为**后续可选优化**：待真机确认 OCR 找字确成瓶颈，并能按真实区域宽高比调整 det 的 `max_side_len / width_height_ratio` 后再做。
+- 使用准则：搜索区域收紧到目标可能出现的最小范围，**避免全屏与极宽/极扁条带**，区域内无关文字尽量少；位置固定的目标继续用固定 OCR/模板。
+- OCR 非动作主路径（动作以模板毫秒级为主），OCR 节点仅在少数文字判断处使用；且搜索通常替代「固定区识别不到 → 数秒重试/超时」的更差情形，净延迟多为正收益。
