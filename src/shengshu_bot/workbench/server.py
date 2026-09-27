@@ -1128,6 +1128,46 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                     "crop":image_url(crop),"processed":image_url(preprocess_image(crop,body.get("preprocess")))}
         except Exception as exc:return failure(exc)
 
+    @app.post("/api/v1/capture/ocr-search-test")
+    def ocr_search_test(body:dict):
+        import re as _re
+        from ..geometry import PixelRegion
+        try:
+            preprocess=body.get("preprocess") or {}
+            needs_lossless=bool(((preprocess.get('color_filter') or {}).get('enabled')))
+            screen=runtime_screen(body,needs_lossless)
+            raw_region=body.get("region")
+            if raw_region is None:
+                region=None
+            else:
+                x1,y1,x2,y2=map(int,raw_region)
+                if not (0<=x1<x2<=config.width and 0<=y1<y2<=config.height):
+                    raise ValueError("搜索区域越界或为空")
+                region=PixelRegion(x1,y1,x2-x1,y2-y1)
+            minimum=float(body.get("minimum_confidence",.8))
+            pattern=body.get("pattern","")
+            if not isinstance(pattern,str):raise ValueError("Python 正则必须是字符串")
+            with ocr_lock:
+                boxes=ocr_service.detect_boxes(screen,region,preprocess,minimum)
+            box_data=[{"bounds":list(b.bounds),"text":b.text,"confidence":b.confidence} for b in boxes]
+            hits=[]
+            if pattern.strip():
+                for b in boxes:
+                    m=_re.search(pattern,b.text)
+                    if m:hits.append({"bounds":list(b.bounds),"text":b.text,"confidence":b.confidence,"groups":m.groupdict()})
+            annotated=screen.copy()
+            for b in boxes:
+                bx1,by1,bx2,by2=b.bounds
+                cv2.rectangle(annotated,(bx1,by1),(bx2-1,by2-1),(160,160,160),2)
+            for h in hits:
+                hx1,hy1,hx2,hy2=h["bounds"]
+                cv2.rectangle(annotated,(hx1,hy1),(hx2-1,hy2-1),(0,176,80),3)
+            ok,encoded=cv2.imencode('.png',annotated)
+            return {"matched":bool(hits),"boxes":box_data,"hits":hits,
+                    "count":len(boxes),"hit_count":len(hits),
+                    "screen":('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None}
+        except Exception as exc:return failure(exc)
+
     @app.post("/api/v1/capture/commit")
     async def capture_commit(request:Request):
         from ..collector import ManifestEditor,CaptureWriter

@@ -411,6 +411,13 @@ code,pre,.yaml-preview,.module pre{font-family:var(--area-code-font,var(--mono))
 .compact-field-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr)); gap:6px; align-items:start; }
 .compact-field-row>* { min-width:0; }
 .compact-field-row input:not([type=checkbox]),.compact-field-row select { width:100%; min-width:0; padding:6px; }
+
+.ocr-search-editor fieldset { margin:8px 0; }
+.ocr-search-editor .compact-field-row { margin-top:6px; }
+.ocr-search-group { margin:6px 0; padding:6px; border:1px solid var(--border,#ddd); border-radius:6px; }
+.ocr-search-result { margin-top:8px; }
+.ocr-search-annotated { width:100%; max-width:340px; height:auto; border:1px solid var(--border,#ddd); border-radius:6px; }
+.ocr-search-hit { font-size:12px; word-break:break-all; }
 .compact-check { display:flex!important; align-items:center; gap:5px; font-size:12px; }
 .compact-check input[type=checkbox] { flex:0 0 auto; width:16px; height:16px; }
 .compact-check .parameter-help { margin-left:auto; flex-shrink:0; }
