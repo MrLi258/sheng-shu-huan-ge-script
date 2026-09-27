@@ -1,5 +1,5 @@
 {
-  "source_revision": "sha256:8d8d94941946a8785a18620ae81e2bc186647b050eabd04ba46cf48e01367fe2",
+  "source_revision": "sha256:b75468566b902b4edab0ec784d421c96bebe9e2dc31f36e749097c1008572dde",
   "nodes": {
     "ocr-crystal": {
       "ocr_recipe": "elf-crystal-ocr"

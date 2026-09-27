@@ -4,7 +4,8 @@ name: 魔王-跨国-精灵
 screen:
   width: 720
   height: 1280
-completion_metric: {variable: elf_boss_ocr_boss_remain_text, label: 剩余次数, cast: integer, operator: lte}
+completion_metric: {variable: elf_boss_ocr_boss_remain_text, label: 剩余次数, cast: 
+    integer, operator: lte}
 variables:
   elf_crystal_ocr_raw:
     type: string
@@ -1723,7 +1724,7 @@ user_parameters:
   if_puchase_go_times:
     variable: if_puchase_go_times
     label: if_puchase_go_times
-    default: true
+    default: false
     description: 是否购买精灵秘境挑战次数
     required: true
     choices:

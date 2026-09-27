@@ -1,5 +1,5 @@
 {
-  "source_revision": "sha256:86b46bba7d269d477d93ff0c890c8387dfb16e7a3bed8c7a2483a26a172ed059",
+  "source_revision": "sha256:b6ad71217c3c34d37a1d996a34769572a40ce3d827430e81368798ff04fdb626",
   "nodes": {
     "if-cutie-entry-match": {
       "structureCollapsed": false,
@@ -211,6 +211,12 @@
     "click-reconnaissance-reward-could-draw-copy": {},
     "call-draw-reconnaissance-reward": {
       "detailsCollapsed": true
+    },
+    "if-match-flowers-could-pick-by-helped-gt0": {
+      "structureCollapsed": true
+    },
+    "if-normal-flower-completed": {
+      "structureCollapsed": true
     }
   },
   "schema_version": 1,
