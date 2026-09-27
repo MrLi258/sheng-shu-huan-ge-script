@@ -61,3 +61,12 @@ cd web; pnpm test; pnpm build; cd ..
 ## 真机验证状态记录
 
 > 实现完成后在此如实标注：哪些场景已由真机验证、哪些仅自动化验证；未验证不得声称通过。
+
+**自动化验证（已完成，2026-09-27）**
+
+- 后端全量 `pytest` 全绿（含 test_ocr_detect / test_ocr_search_node / test_ocr_match_click）。
+- 前端 `pnpm test` 全部用例（含新增 OcrSearchEditor）通过；`pnpm build` 通过并已提交 static 产物。
+
+**真机验证（未完成）**
+
+- 第 2 节（只读定位底部导航「锻造」）与第 3 节（dry-run → confirm → execute 点击闭环）需在可控真机上执行后回填；回填前不声称真机点击闭环已通过。
