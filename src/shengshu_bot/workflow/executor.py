@@ -30,6 +30,8 @@ class _SkipTask(Exception): pass
 
 # 动作前门禁（spec 007 US1）单节点最多连续中断次数，超过即 fail-closed，杜绝画面长期不干净时死循环
 ACTION_GATE_MAX_ATTEMPTS = 10
+# OCR 命中块点击前复核：在原框四周外扩的像素边距，容忍文字框检测抖动，避免框线切字
+OCR_RECHECK_MARGIN = 12
 
 
 def _template_spec(task: TaskDefinition, template_id: str) -> TemplateSpec:
@@ -197,6 +199,8 @@ class WorkflowExecutor:
         if validation == "none": return value
         if value.screen_revision == self.context.screen_revision and self.context.last_screen is not None:
             return value
+        if value.source == "ocr":
+            return self._candidate_ocr(name, value, validation, radius, self._loop_for(name))
         loop=self._loop_for(name)
         if validation == "relocalize":
             if loop is not None:
@@ -227,6 +231,71 @@ class WorkflowExecutor:
     def _match_region(value: MatchResult) -> PixelRegion:
         x1,y1,x2,y2=value.bounds
         return PixelRegion(x1,y1,x2-x1,y2-y1)
+
+    def _load_ocr_recipe(self, recipe_id: str):
+        if not hasattr(self, "_recipe_cache"): self._recipe_cache = {}
+        if recipe_id not in self._recipe_cache:
+            from .loader import TaskDefinitionLoader
+            recipe = TaskDefinitionLoader().load_file(self.task.root/"ocr"/f"{recipe_id}.yaml")
+            steps = recipe.workflows["main"].steps
+            self._recipe_cache[recipe_id] = (
+                next((s for s in steps if s.type=="ocr"), None),
+                next((s for s in steps if s.type=="regex"), None),
+            )
+        return self._recipe_cache[recipe_id]
+
+    def _ocr_screen(self, recipe_ocr) -> np.ndarray:
+        pre = recipe_ocr.data.get("preprocess") or {}
+        if (pre.get("color_filter") or {}).get("enabled"): return self._lossless_screen()
+        return self._screen()
+
+    def _clipped_region(self, x1, y1, x2, y2) -> PixelRegion:
+        x1, y1 = max(0, x1), max(0, y1)
+        x2, y2 = min(self.task.width, x2), min(self.task.height, y2)
+        if x2 <= x1 or y2 <= y1: raise WorkflowError("OCR 复核区域为空")
+        return PixelRegion(x1, y1, x2-x1, y2-y1)
+
+    def _ocr_matches_in_region(self, screen, recipe_id: str, region):
+        recipe_ocr, recipe_regex = self._load_ocr_recipe(recipe_id)
+        if recipe_ocr is None or recipe_regex is None:
+            raise WorkflowError(f"OCR 配方 {recipe_id} 必须包含 OCR 与 Regex 节点")
+        pre = recipe_ocr.data.get("preprocess") or {}
+        min_confidence = float(recipe_ocr.data.get("minimum_confidence", .8))
+        pattern = str(recipe_regex.data.get("pattern", ""))
+        pairs = []
+        for box in self.context.ocr_service.detect_boxes(screen, region, pre, min_confidence):
+            m = re.search(pattern, box.text)
+            if not m: continue
+            x1,y1,x2,y2 = box.bounds
+            mr = MatchResult(recipe_id, box.confidence, ((x1+x2)//2,(y1+y2)//2),
+                             box.bounds, "ocr", self.context.screen_revision, source="ocr")
+            pairs.append((mr, m))
+        return pairs
+
+    def _candidate_ocr(self, name, value, validation, radius, loop):
+        recipe_id = value.template_name
+        recipe_ocr, _ = self._load_ocr_recipe(recipe_id)
+        cx, cy = value.center
+        if validation == "relocalize":
+            region = self._clipped_region(cx-radius, cy-radius, cx+radius, cy+radius)
+            message = f"候选 {name} 在中心半径 {radius} 像素内未重新定位到匹配文字"
+        else:
+            x1,y1,x2,y2 = value.bounds
+            region = self._clipped_region(x1-OCR_RECHECK_MARGIN, y1-OCR_RECHECK_MARGIN,
+                                          x2+OCR_RECHECK_MARGIN, y2+OCR_RECHECK_MARGIN)
+            message = f"候选 {name} 原位置未再识别出匹配文字"
+        screen = self._ocr_screen(recipe_ocr)
+        pairs = self._ocr_matches_in_region(screen, recipe_id, region)
+        candidates = [mr for mr,_ in pairs]
+        new = min(candidates, key=lambda mr:(mr.center[0]-cx)**2+(mr.center[1]-cy)**2) if candidates else None
+        if new is None:
+            if loop is None: raise WorkflowError(message)
+            raise _CandidateMissing(message)
+        self.context.variables.set(name, new)
+        if self.context.event_sink and loop is not None and validation=="relocalize":
+            self.context.event_sink.publish("candidate-relocalized", node_id=loop.node_id,
+                index=loop.active_index, total=len(loop.source), bounds=new.bounds, confidence=new.confidence)
+        return new
 
     def _point(self, node: NodeDefinition) -> ScreenPoint:
         self._last_target_match=self._last_ocr_target=None
@@ -437,27 +506,12 @@ class WorkflowExecutor:
             if self.context.ocr_service is None: raise WorkflowError("未配置 OCR 服务")
             from .loader import TaskDefinitionLoader
             recipe_id = str(node.data["recipe"])
-            recipe = TaskDefinitionLoader().load_file(self.task.root/"ocr"/f"{recipe_id}.yaml")
-            rsteps = recipe.workflows["main"].steps
-            recipe_ocr = next((s for s in rsteps if s.type=="ocr"), None)
-            recipe_regex = next((s for s in rsteps if s.type=="regex"), None)
+            recipe_ocr, recipe_regex = self._load_ocr_recipe(recipe_id)
             if recipe_ocr is None or recipe_regex is None:
                 raise WorkflowError(f"节点 {node.id} OCR 配方必须包含 OCR 与 Regex 节点")
-            pattern = str(recipe_regex.data.get("pattern", ""))
-            pre = recipe_ocr.data.get("preprocess") or {}
-            min_confidence = float(recipe_ocr.data.get("minimum_confidence", .8))
             search_region = node.data.get("search_region")  # PixelRegion 或 None（全屏）
-            need_lossless = bool((pre.get("color_filter") or {}).get("enabled"))
-            screen = self._lossless_screen() if need_lossless else self._screen()
-            boxes = self.context.ocr_service.detect_boxes(screen, search_region, pre, min_confidence)
-            pairs = []
-            for box in boxes:
-                m = re.search(pattern, box.text)
-                if not m: continue
-                x1,y1,x2,y2 = box.bounds
-                mr = MatchResult(recipe_id, box.confidence, ((x1+x2)//2,(y1+y2)//2),
-                                 box.bounds, "ocr", self.context.screen_revision, source="ocr")
-                pairs.append((mr, m))
+            screen = self._ocr_screen(recipe_ocr)
+            pairs = self._ocr_matches_in_region(screen, recipe_id, search_region)
             selection = node.data.get("selection") or {}
             order = str(selection.get("order","confidence-desc"))
             index = int(selection.get("index",0))
