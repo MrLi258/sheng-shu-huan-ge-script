@@ -619,7 +619,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                         groups.setdefault(name,{"output":f"{prefix}_{name}_text","default":"0"})
                         variables.setdefault(f"{prefix}_{name}_text",{"type":"string","default":"0"})
                     regex_data["groups"]=groups
-                    recipes.append({"id":recipe_id,"file":path.relative_to(root).as_posix(),"ocr":{key:value for key,value in ocr.items() if key not in {"id","type"}},"regex":regex_data,"variables":variables})
+                    recipes.append({"id":recipe_id,"file":path.relative_to(root).as_posix(),"ocr":{key:value for key,value in ocr.items() if key not in {"id","type"}},"regex":regex_data,"variables":variables,"search_region":recipe.get("search_region")})
             managed=asset_service.list(kind,task_id)
             return {"templates":doc.raw.get("templates") or {},"images":images,"ocr_recipes":recipes,**managed}
         except Exception as exc:return failure(exc)
@@ -1076,7 +1076,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 diff=editor.preview_scene_template(screen,str(body["scene"]),cap)
             elif capture_mode=="ocr-region":
                 pattern=str(data.get("pattern","")) or "(?!)"
-                cap=OcrRegionCapture(str(data["recipe_id"]),tuple(data["region"]),float(data.get("minimum_confidence",.8)),data.get("preprocess") or {},pattern,data.get("defaults") or {},str(data.get("sample_text","")),float(data.get("sample_confidence",0)),bool(data.get("sample_matched",False)),data.get("sample_groups") or {},str(data.get("task_name","")))
+                cap=OcrRegionCapture(str(data["recipe_id"]),tuple(data["region"]),float(data.get("minimum_confidence",.8)),data.get("preprocess") or {},pattern,data.get("defaults") or {},str(data.get("sample_text","")),float(data.get("sample_confidence",0)),bool(data.get("sample_matched",False)),data.get("sample_groups") or {},str(data.get("task_name","")),tuple(data["search_region"]) if data.get("search_region") else None)
                 doc=documents.load(owner)
                 recipe=writer._ocr_documents(doc.raw['id'],cap,source=doc.raw)[4]
                 TaskDefinitionLoader().load_raw(recipe,root)

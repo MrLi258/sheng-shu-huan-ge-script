@@ -15,14 +15,19 @@ export function OcrSearchEditor({node,raw,ocrRecipes,api,onChange}:{node:any,raw
  const [error,setError]=useState('');
  const sr=node.search_region;
  const recipe=ocrRecipes.find((r:any)=>r.id===node.recipe);
+ const recipeRegion=recipe?.search_region;
  const selection=node.selection||{};
  const variableNames=Object.keys(raw.variables||{});
- const patch=(changes:any)=>onChange({...node,...changes});
  const setSearchRegion=(next:any)=>onChange({...node,search_region:next});
  const declaredGroups=Object.keys(recipe?.regex?.groups||{});
  const groups=node.groups||{};
  const setGroup=(name:string,spec:any)=>onChange({...node,groups:{...groups,[name]:spec}});
  const removeGroup=(name:string)=>{const next={...groups};delete next[name];onChange({...node,groups:next})};
+
+ function chooseRecipe(id:string){
+  const r=ocrRecipes.find((x:any)=>x.id===id);
+  onChange({...node,recipe:id||undefined,search_region:r?.search_region?{...r.search_region}:undefined});
+ }
 
  async function runTest(){
   if(!recipe){setError('请先选择 OCR 素材配方');return;}
@@ -42,19 +47,21 @@ export function OcrSearchEditor({node,raw,ocrRecipes,api,onChange}:{node:any,raw
 
  return <section className="ocr-search-editor">
   <label>OCR 素材配方
-   <select aria-label="OCR 素材配方" value={node.recipe||''} onChange={e=>patch({recipe:e.target.value||undefined})}>
+   <select aria-label="OCR 素材配方" value={node.recipe||''} onChange={e=>chooseRecipe(e.target.value)}>
     <option value="">选择配方</option>
     {ocrRecipes.map((r:any)=><option key={r.id} value={r.id}>{r.id}</option>)}
    </select></label>
   <fieldset><legend>搜索区域</legend>
+   {recipeRegion&&<small>配方「{recipe.id}」自带搜索区域，选择配方时已自动填充；可手动修改或改回整屏。</small>}
    <label>区域来源
-    <select aria-label="搜索区域来源" value={sr?'fixed':'full'} onChange={e=>setSearchRegion(e.target.value==='full'?undefined:{x:0,y:600,width:720,height:400})}>
+    <select aria-label="搜索区域来源" value={sr?'fixed':'full'} onChange={e=>setSearchRegion(e.target.value==='full'?undefined:recipeRegion?{...recipeRegion}:{x:0,y:600,width:720,height:400})}>
      <option value="full">整张屏幕</option><option value="fixed">固定区域</option>
     </select></label>
    {sr&&<div className="compact-field-row">
     {(['x','y','width','height'] as const).map(key=><label key={key}>{key}
      <input aria-label={'搜索区域 '+key} type="number" min={key==='x'||key==='y'?0:1} value={sr?.[key]??0}
       onChange={e=>setSearchRegion({...sr,[key]:Number(e.target.value)})}/></label>)}</div>}
+   {recipeRegion&&<button type="button" onClick={()=>setSearchRegion({...recipeRegion})}>恢复为配方搜索区域</button>}
   </fieldset>
   <fieldset><legend>候选选择</legend>
    <label>排序方式
