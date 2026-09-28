@@ -1208,21 +1208,49 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             ocr_node=next((node for _,node in nodes(recipe) if node.get('type')=='ocr'),None)
             regex_node=next((node for _,node in nodes(recipe) if node.get('type')=='regex'),None)
             if ocr_node is None:raise HTTPException(400,"OCR 配方缺少 OCR 节点")
-            region_data=body.get('region',ocr_node.get('region') or {'x':0,'y':0,'width':config.width,'height':config.height})
-            region=PixelRegion(**region_data);region.validate(config.width,config.height)
             preprocess=body.get('preprocess',ocr_node.get('preprocess') or {})
             needs_lossless=bool(((preprocess.get('color_filter') or {}).get('enabled')))
             screen=runtime_screen(body, needs_lossless)
-            result=ocr_service.recognize(screen,region,preprocess)
             minimum=float(body.get('threshold',ocr_node.get('minimum_confidence',.8)))
             pattern=body.get('pattern',regex_node.get('pattern','') if regex_node else '')
             if not isinstance(pattern,str):raise HTTPException(400,"Python 正则必须是字符串")
+            capture_kind=('upload' if body.get('image') else ('lossless' if needs_lossless else 'frame-source'))
+            from ..ocr.service import preprocess_image
+            search_data=body.get('search_region',recipe.get('search_region'))
+            if search_data is not None:
+                # 搜索模式：在大搜索区内逐块检测，用 regex 命中目标文字块（ocr-search 语义）
+                sregion=PixelRegion(**search_data);sregion.validate(config.width,config.height)
+                with ocr_lock:
+                    boxes=ocr_service.detect_boxes(screen,sregion,preprocess,minimum)
+                hit=None
+                if pattern.strip():
+                    for b in boxes:
+                        m=re.search(pattern,b.text)
+                        if m:hit=(b,m);break
+                annotated=screen.copy()
+                cv2.rectangle(annotated,(sregion.x,sregion.y),(sregion.x+sregion.width-1,sregion.y+sregion.height-1),(255,165,0),3)
+                for b in boxes:
+                    bx1,by1,bx2,by2=b.bounds
+                    cv2.rectangle(annotated,(bx1,by1),(bx2-1,by2-1),(160,160,160),2)
+                if hit:
+                    hb0=hit[0]
+                    cv2.rectangle(annotated,(hb0.bounds[0],hb0.bounds[1]),(hb0.bounds[2]-1,hb0.bounds[3]-1),(0,176,80),3)
+                ok,encoded=cv2.imencode('.png',annotated)
+                hb=hit[0] if hit else None;hm=hit[1] if hit else None
+                scrop=screen[sregion.y:sregion.y+sregion.height,sregion.x:sregion.x+sregion.width]
+                return {'ocr':{'text':hb.text if hb else '','confidence':hb.confidence if hb else 0.0,'accepted':bool(hit),'regex_configured':bool(pattern.strip()),'matched':hit is not None,'groups':hm.groupdict() if hm else {}},
+                        'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,
+                        'region':{'x':sregion.x,'y':sregion.y,'width':sregion.width,'height':sregion.height},
+                        'crop':image_url(scrop),'processed':None,'capture':capture_kind}
+            # 固定区模式：在小识别区做普通 OCR 后 regex
+            region_data=body.get('region',ocr_node.get('region') or {'x':0,'y':0,'width':config.width,'height':config.height})
+            region=PixelRegion(**region_data);region.validate(config.width,config.height)
+            result=ocr_service.recognize(screen,region,preprocess)
             match=re.search(pattern,result.text) if pattern.strip() else None
             crop=screen[region.y:region.y+region.height,region.x:region.x+region.width]
-            from ..ocr.service import preprocess_image
             annotated=screen.copy();cv2.rectangle(annotated,(region.x,region.y),(region.x+region.width-1,region.y+region.height-1),(0,165,255),3)
             ok,encoded=cv2.imencode('.png',annotated)
-            return {'ocr':{'text':result.text,'confidence':result.confidence,'accepted':result.confidence>=minimum,'regex_configured':bool(pattern.strip()),'matched':match is not None,'groups':match.groupdict() if match else {}},'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,'region':{'x':region.x,'y':region.y,'width':region.width,'height':region.height},'crop':image_url(crop),'processed':image_url(preprocess_image(crop,preprocess)),'capture':('upload' if body.get('image') else ('lossless' if needs_lossless else 'frame-source'))}
+            return {'ocr':{'text':result.text,'confidence':result.confidence,'accepted':result.confidence>=minimum,'regex_configured':bool(pattern.strip()),'matched':match is not None,'groups':match.groupdict() if match else {}},'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,'region':{'x':region.x,'y':region.y,'width':region.width,'height':region.height},'crop':image_url(crop),'processed':image_url(preprocess_image(crop,preprocess)),'capture':capture_kind}
         specs={name:_template_spec(task_def,name) for name in task_def.templates}
         if target and target.get('type')=='anchor':
             if kind=='task':raise HTTPException(400,"普通任务没有识别锚点")

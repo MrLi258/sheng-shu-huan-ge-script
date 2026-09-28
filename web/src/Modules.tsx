@@ -110,12 +110,12 @@ export function Recognize({api,task,documentKind='task'}:{api:Api,task?:string,d
     if(!task||!item||!source)return;
     const version=++request.current;
     try{
-      const geometry=item.type==='ocr-recipe'?{region:current?.region}:{overrides:{[item.type==='workflow-template'?item.id!:item.file!]:{region:current?.region}},...(templateTouched&&templateRect?{template_rect:templateRect}:{})};
+      const geometry=item.type==='ocr-recipe'?{region:current?.region,search_region:current?.searchRegion}:{overrides:{[item.type==='workflow-template'?item.id!:item.file!]:{region:current?.region}},...(templateTouched&&templateRect?{template_rect:templateRect}:{})};
       const next=await api<any>('/recognize',post({document_kind:documentKind,document_id:task,target:{type:item.type,...(item.id?{id:item.id}:{file:item.file})},threshold:value,image:source,...geometry,...(item.type==='ocr-recipe'?{preprocess:current?.preprocess||OCR_PREPROCESS_DEFAULTS,pattern:current?.pattern||''}: {})}));
       if(version===request.current){setData(next);setError('')}
     }catch(e:any){if(version===request.current)setError(e.message)}
   }
-  useEffect(()=>{if(!image||!target||target.type!=='ocr-recipe'||!settings)return;const timer=setTimeout(()=>void recognize(threshold,target,image,settings),280);return()=>clearTimeout(timer)},[image,selected,ocrPreprocess,ocrPattern,settings?.region]);
+  useEffect(()=>{if(!image||!target||target.type!=='ocr-recipe'||!settings)return;const timer=setTimeout(()=>void recognize(threshold,target,image,settings),280);return()=>clearTimeout(timer)},[image,selected,ocrPreprocess,ocrPattern,settings?.region,settings?.searchRegion]);
   useEffect(()=>{if(!image||!target||target.type==='ocr-recipe'||!settings)return;const timer=setTimeout(()=>void recognize(threshold,target,image,settings),220);return()=>clearTimeout(timer)},[image,selected,doc,properties,assets,settings?.region,templateTouched,templateRect]);
   const setPreprocess=(key:string,value:any)=>setOcrPreprocess((p:any)=>({...p,[key]:value}));
   useEffect(()=>{if(!pickColor)return;const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setPickColor(false)};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[pickColor]);

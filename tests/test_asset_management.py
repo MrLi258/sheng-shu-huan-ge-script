@@ -214,3 +214,65 @@ def test_ocr_recipe_search_region_roundtrip(tmp_path):
     r=change(client,{'operation':'ocr-parameters','file':'ocr/count.yaml','parameters':{'search_region':None}})
     assert r.status_code==200,r.text
     assert 'search_region' not in yaml.safe_load(recipe_path.read_text(encoding='utf-8'))
+
+
+def test_recognize_ocr_recipe_search_region_semantics(tmp_path, monkeypatch):
+    class FakeBox:
+        def __init__(self, bounds, text, confidence):
+            self.bounds = bounds; self.text = text; self.confidence = confidence
+
+    class _Result:
+        text = '碎片'; confidence = 0.99
+
+    class FakeOcr:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def detect_boxes(self, screen, region, preprocess, minimum):
+            return [FakeBox((418, 1108, 470, 1145), '碎片', 0.99),
+                    FakeBox((560, 1108, 612, 1145), '熔炼', 0.99)]
+
+        def recognize(self, screen, region, preprocess):
+            return _Result()
+
+    import shengshu_bot.ocr as ocr_pkg
+    monkeypatch.setattr(ocr_pkg, 'RapidOcrService', FakeOcr)
+    client, image = client_image(tmp_path)
+    root = tmp_path / 'tasks' / 'demo'
+    (root / 'ocr').mkdir(parents=True, exist_ok=True)
+    recipe = """schema_version: 2
+id: smelt
+name: smelt OCR
+screen: {width: 720, height: 1280}
+variables:
+  raw: {type: string, default: ''}
+  confidence: {type: float, default: 0.0}
+  accepted: {type: boolean, default: false}
+  matched: {type: boolean, default: false}
+templates: {}
+workflows:
+  main:
+    steps:
+    - id: read-smelt
+      type: ocr
+      region: {x: 438, y: 1110, width: 93, height: 37}
+      output: raw
+      confidence_output: confidence
+      accepted_output: accepted
+      minimum_confidence: 0.8
+    - id: rx
+      type: regex
+      input: raw
+      pattern: (熔\s*炼)
+      matched_output: matched
+search_region: {x: 418, y: 1100, width: 267, height: 59}
+"""
+    (root / 'ocr' / 'smelt.yaml').write_text(recipe, encoding='utf-8')
+    target = {'type': 'ocr-recipe', 'id': 'smelt', 'file': 'ocr/smelt.yaml'}
+    r1 = client.post('/api/v1/recognize', json={'task': 'demo', 'image': image, 'target': target})
+    assert r1.status_code == 200, r1.text
+    o1 = r1.json()['ocr']
+    assert o1['matched'] is True and o1['text'] == '熔炼'
+    r2 = client.post('/api/v1/recognize', json={'task': 'demo', 'image': image, 'search_region': None, 'target': target})
+    assert r2.status_code == 200, r2.text
+    assert r2.json()['ocr']['matched'] is False
