@@ -132,9 +132,11 @@ class RapidOcrService:
             scale = float((preprocess or {}).get("scale", 2))
             result = self._get_engine()(output)
             boxes = getattr(result, "boxes", None)
-            if not boxes: return []
-            txts = getattr(result, "txts", None) or []
-            scores = getattr(result, "scores", None) or []
+            # RapidOCR 3.x：有结果时 boxes 是多元素 ndarray，无结果时为 None/空。
+            # 禁止 `if not boxes`：多元素 ndarray 的真值会抛 ambiguous。
+            if boxes is None or len(boxes) == 0: return []
+            txts = getattr(result, "txts", None)
+            scores = getattr(result, "scores", None)
             ox = 0 if region is None else region.x
             oy = 0 if region is None else region.y
             found: list[OcrBox] = []
@@ -142,9 +144,9 @@ class RapidOcrService:
                 matrix = np.asarray(points, dtype=np.float64)
                 cx1 = floor(matrix[:, 0].min() / scale); cy1 = floor(matrix[:, 1].min() / scale)
                 cx2 = ceil(matrix[:, 0].max() / scale);  cy2 = ceil(matrix[:, 1].max() / scale)
-                confidence = float(scores[i]) if i < len(scores) else 0.0
+                confidence = float(scores[i]) if scores is not None and i < len(scores) else 0.0
                 if confidence < min_confidence: continue
-                text = str(txts[i]) if i < len(txts) else ""
+                text = str(txts[i]) if txts is not None and i < len(txts) else ""
                 found.append(OcrBox((cx1 + ox, cy1 + oy, cx2 + ox, cy2 + oy), text, confidence))
             return found
         except OcrError: raise
