@@ -235,14 +235,34 @@ workflows:
         success_condition: not matches("return-btn")
   real-sort-inventory-process:
     steps:
-    - id: click-2
-      type: click
-      target:
-        ocr: bag-subentry
-      condition: matched
+    - id: ocr-search-bag-entry
+      type: ocr-search
+      recipe: bag-subentry-mult
+      output: bag_entry_mtl
+      matched_output: bag_entry_matched
+      search_region:
+        x: 3
+        y: 1094
+        width: 278
+        height: 69
       retry:
         max_retries: 10
         interval_seconds: 1
+    - id: if
+      type: if
+      condition: bag_entry_matched
+      then:
+      - id: click-3
+        type: click
+        target:
+          variable: bag_entry_mtl
+        candidate_validation: none
+      else:
+      - id: return
+        type: return
+        value:
+          status: success
+          outputs: {}
     - id: wait-inventory-entered-copy
       type: wait-until
       condition: matches("inventory-entered")
@@ -269,7 +289,13 @@ workflows:
       type: sleep
       seconds: 1
     interface:
-      locals: {}
+      locals:
+        bag_entry_mtl:
+          type: match
+          default:
+        bag_entry_matched:
+          type: boolean
+          default: false
   close-reward-notice-popup:
     steps:
     - id: click-reward-notice-popup-ensure-btn-copy-copy
@@ -282,14 +308,33 @@ workflows:
         success_condition: not matches("reward-notice-popup-ensure-btn")
   smelt-low-equ:
     steps:
-    - id: click
-      type: click
-      target:
-        ocr: smelt-subentry
-      condition: matched
+    - id: ocr-search
+      type: ocr-search
+      recipe: smelt-subentry-mult
+      output: smelt_entry_mult
+      matched_output: smelt_entry_matched
+      search_region:
+        x: 418
+        y: 1100
+        width: 267
+        height: 59
       retry:
         max_retries: 10
         interval_seconds: 1
+    - id: if-2
+      type: if
+      condition: smelt_entry_matched
+      then:
+      - id: click
+        type: click
+        target:
+          variable: smelt_entry_mult
+      else:
+      - id: return-2
+        type: return
+        value:
+          status: success
+          outputs: {}
     - id: wait-until
       type: wait-until
       condition: matches("smelt-btn")
@@ -300,8 +345,15 @@ workflows:
       retry:
         max_retries: 10
         interval_seconds: 1
+        success_condition: matches("inventory-entered")
     interface:
-      locals: {}
+      locals:
+        smelt_entry_mult:
+          type: match
+          default:
+        smelt_entry_matched:
+          type: boolean
+          default: false
 expected_popups:
   reward-notice-popup:
     name: 奖励弹窗
