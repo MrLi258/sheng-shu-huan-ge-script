@@ -191,3 +191,26 @@ def test_paused_fake_device_holds_assets_but_allows_unrelated_owner(tmp_path):
         assert change(active,{'operation':'metadata','file':'states/entry.png','name':'仅显示名称'}).status_code==200
         assert active.post('/api/v1/runs/'+run+'/stop',json={}).status_code==200
     assert device.actions==[]
+
+def test_ocr_recipe_search_region_roundtrip(tmp_path):
+    client,image=client_image(tmp_path)
+    # ocr-region 采集创建合法配方 count
+    result=client.post('/api/v1/capture/ocr-region/preview',json={'kind':'task','task':'demo','image':image,'capture':{'recipe_id':'count','region':[10,20,40,60]}})
+    assert result.status_code==200,result.text
+    assert client.post('/api/v1/capture/commit',json={'preview_token':result.json()['preview_token']}).status_code==200
+    assets=client.get('/api/v1/assets/task/demo').json()
+    item=next(x for x in assets['items'] if x['file']=='ocr/count.yaml')
+    assert item['recipe'].get('search_region') is None
+    # 写入搜索区域：list 带出、配方顶层落盘
+    sr={'x':0,'y':100,'width':720,'height':200}
+    r=change(client,{'operation':'ocr-parameters','file':'ocr/count.yaml','parameters':{'search_region':sr}})
+    assert r.status_code==200,r.text
+    assets=client.get('/api/v1/assets/task/demo').json()
+    item=next(x for x in assets['items'] if x['file']=='ocr/count.yaml')
+    assert item['recipe']['search_region']==sr
+    recipe_path=tmp_path/'tasks/demo/ocr/count.yaml'
+    assert yaml.safe_load(recipe_path.read_text(encoding='utf-8'))['search_region']==sr
+    # search_region=None 删除
+    r=change(client,{'operation':'ocr-parameters','file':'ocr/count.yaml','parameters':{'search_region':None}})
+    assert r.status_code==200,r.text
+    assert 'search_region' not in yaml.safe_load(recipe_path.read_text(encoding='utf-8'))
