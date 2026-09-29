@@ -46,7 +46,7 @@ workflows:
     - id: extract-inventory-full-notice
       type: regex
       input: inventory_full_notice_raw
-      pattern: (你的背包已满\s*[，,]\s*请及时清理)
+      pattern: (的背包已满\s*[，,]\s*请及时清理)
       matched_output: inventory_full_notice_matched
       groups: {}
 capture_sample:

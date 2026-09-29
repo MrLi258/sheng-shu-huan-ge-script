@@ -88,7 +88,7 @@ workflows:
         ocr: elf-euq-page-strong-subentry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-elf-strong-page-strong-btn
       type: click
@@ -96,7 +96,7 @@ workflows:
         ocr: elf-strong-page-strong-btn
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-elf-euq-page-merge-subentry
       type: click
@@ -104,14 +104,14 @@ workflows:
         ocr: elf-euq-page-merge-subentry
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: click-elf-merge-subsub-entry
       type: click
       target:
         template: elf-merge-subsub-entry
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
         success_condition: not matches("elf-merge-subsub-entry")
     - id: if-equip-putj-auto

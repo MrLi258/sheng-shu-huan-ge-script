@@ -46,7 +46,7 @@ workflows:
     - id: extract-deal-btn
       type: regex
       input: deal_btn_raw
-      pattern: (前\s*往\s*整\s*理)
+      pattern: (整\s*理)
       matched_output: deal_btn_matched
       groups: {}
 capture_sample:

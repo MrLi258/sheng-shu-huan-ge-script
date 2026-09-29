@@ -15,7 +15,7 @@ workflows:
         ocr: go-to-deal-btn
       condition: matched
       retry:
-        max_retries: 3
+        max_retries: 10
         interval_seconds: 1
     - id: call-sort-inventory
       type: call-workflow

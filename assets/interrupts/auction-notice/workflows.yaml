@@ -14,6 +14,17 @@ templates:
       y: 651
       width: 198
       height: 105
+  forever-bat-report-popup-close-btn:
+    file: actions/forever-bat-report-popup-close-btn.png
+    threshold: 0.86
+    region:
+      x: 649
+      y: 65
+      width: 34
+      height: 36
+  forever-bat-report-popup:
+    file: states/forever-bat-report-popup.png
+    threshold: 0.86
 workflows:
   main:
     steps:
@@ -25,3 +36,14 @@ workflows:
         max_retries: 5
         interval_seconds: 1
         success_condition: not matches("do-it-later-btn")
+    - id: wait-until
+      type: wait-until
+      condition: matches("forever-bat-report-popup")
+    - id: click-forever-bat-report-popup-close-btn
+      type: click
+      target:
+        template: forever-bat-report-popup-close-btn
+      retry:
+        max_retries: 10
+        interval_seconds: 1
+        success_condition: not matches("forever-bat-report-popup-close-btn")
