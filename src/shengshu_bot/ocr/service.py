@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+from math import ceil, floor
 from pathlib import Path
 from typing import Callable, Protocol
 
@@ -61,18 +62,36 @@ class OcrResult:
     confidence: float
 
 
+@dataclass(frozen=True)
+class OcrBox:
+    # 文字块轴对齐矩形（整屏像素）、识别文字与置信度
+    bounds: tuple[int, int, int, int]
+    text: str
+    confidence: float
+
+
 class OcrService(Protocol):
     def recognize(self, screen: np.ndarray, region: PixelRegion | None = None, preprocess: dict | None = None) -> OcrResult: ...
+    def detect_boxes(self, screen: np.ndarray, region: PixelRegion | None = None, preprocess: dict | None = None,
+                     min_confidence: float = 0.0) -> list[OcrBox]: ...
 
 
 class FixedOcrService:
-    def __init__(self, values: list[OcrResult] | OcrResult):
-        items = [values] if isinstance(values, OcrResult) else list(values)
+    def __init__(self, values: list[OcrResult] | OcrResult | None = None, boxes: list[OcrBox] | None = None):
+        items = [values] if isinstance(values, OcrResult) else list(values or [])
         self.items = deque(items); self.last = items[-1] if items else OcrResult("", 0.0)
+        self._boxes = list(boxes or [])
 
     def recognize(self, screen: np.ndarray, region: PixelRegion | None = None, preprocess: dict | None = None) -> OcrResult:
         if self.items: self.last = self.items.popleft()
         return self.last
+
+    def detect_boxes(self, screen: np.ndarray, region: PixelRegion | None = None, preprocess: dict | None = None,
+                     min_confidence: float = 0.0) -> list[OcrBox]:
+        # 测试桩：首次返回预设的整批候选，之后返回空（模拟画面已无目标）
+        if not self._boxes: return []
+        batch, self._boxes = self._boxes, []
+        return batch
 
 
 class RapidOcrService:
@@ -104,3 +123,31 @@ class RapidOcrService:
             return self._extract(self._get_engine()(output))
         except OcrError: raise
         except Exception as exc: raise OcrError(f"OCR 执行失败: {exc}") from exc
+
+    def detect_boxes(self, screen: np.ndarray, region: PixelRegion | None = None, preprocess: dict | None = None,
+                     min_confidence: float = 0.0) -> list[OcrBox]:
+        try:
+            crop = screen if region is None else screen[region.y:region.y + region.height, region.x:region.x + region.width]
+            output = preprocess_image(crop, preprocess)
+            scale = float((preprocess or {}).get("scale", 2))
+            result = self._get_engine()(output)
+            boxes = getattr(result, "boxes", None)
+            # RapidOCR 3.x：有结果时 boxes 是多元素 ndarray，无结果时为 None/空。
+            # 禁止 `if not boxes`：多元素 ndarray 的真值会抛 ambiguous。
+            if boxes is None or len(boxes) == 0: return []
+            txts = getattr(result, "txts", None)
+            scores = getattr(result, "scores", None)
+            ox = 0 if region is None else region.x
+            oy = 0 if region is None else region.y
+            found: list[OcrBox] = []
+            for i, points in enumerate(boxes):
+                matrix = np.asarray(points, dtype=np.float64)
+                cx1 = floor(matrix[:, 0].min() / scale); cy1 = floor(matrix[:, 1].min() / scale)
+                cx2 = ceil(matrix[:, 0].max() / scale);  cy2 = ceil(matrix[:, 1].max() / scale)
+                confidence = float(scores[i]) if scores is not None and i < len(scores) else 0.0
+                if confidence < min_confidence: continue
+                text = str(txts[i]) if txts is not None and i < len(txts) else ""
+                found.append(OcrBox((cx1 + ox, cy1 + oy, cx2 + ox, cy2 + oy), text, confidence))
+            return found
+        except OcrError: raise
+        except Exception as exc: raise OcrError(f"OCR 检测失败: {exc}") from exc

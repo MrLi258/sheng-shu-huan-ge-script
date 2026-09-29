@@ -342,7 +342,7 @@ workflows:
       - id: while-rage-consume-over
         type: while
         max_iterations: 600
-        max_duration_seconds: 6000
+        max_duration_seconds: 36000
         body:
         - id: ocr-rage
           type: ocr

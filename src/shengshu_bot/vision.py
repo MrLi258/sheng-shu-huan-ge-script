@@ -29,6 +29,9 @@ class MatchResult:
     # Runtime fills this after a screenshot is captured.  Keeping the vision
     # result independent of TaskContext lets the engine remain reusable.
     screen_revision: int = -1
+    # 结果来源：template（像素模板匹配）/ ocr（OCR 找字命中块）。
+    # 点击前复核据此分流——模板走像素复核，OCR 块走「重新 OCR + 正则」复核。
+    source: str = "template"
 
 
 class VisionError(RuntimeError): pass

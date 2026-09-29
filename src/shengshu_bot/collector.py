@@ -65,6 +65,7 @@ class OcrRegionCapture:
     sample_matched: bool = False
     sample_groups: dict[str, str | None] = field(default_factory=dict)
     task_name: str = ""
+    search_region: Rect | None = None
 
 
 @dataclass(frozen=True)
@@ -508,6 +509,9 @@ class CaptureWriter:
                 "matched": capture.sample_matched, "groups": capture.sample_groups,
             },
         }
+        if capture.search_region is not None:
+            sx1, sy1, sx2, sy2 = capture.search_region
+            recipe["search_region"] = {"x": sx1, "y": sy1, "width": sx2-sx1, "height": sy2-sy1}
         return task_root, manifest, old_text, task, recipe
 
     def preview_ocr_recipe(self, task_id: str, capture: OcrRegionCapture) -> str:

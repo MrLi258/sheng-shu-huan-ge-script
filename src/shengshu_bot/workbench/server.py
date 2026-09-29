@@ -619,7 +619,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                         groups.setdefault(name,{"output":f"{prefix}_{name}_text","default":"0"})
                         variables.setdefault(f"{prefix}_{name}_text",{"type":"string","default":"0"})
                     regex_data["groups"]=groups
-                    recipes.append({"id":recipe_id,"file":path.relative_to(root).as_posix(),"ocr":{key:value for key,value in ocr.items() if key not in {"id","type"}},"regex":regex_data,"variables":variables})
+                    recipes.append({"id":recipe_id,"file":path.relative_to(root).as_posix(),"ocr":{key:value for key,value in ocr.items() if key not in {"id","type"}},"regex":regex_data,"variables":variables,"search_region":recipe.get("search_region")})
             managed=asset_service.list(kind,task_id)
             return {"templates":doc.raw.get("templates") or {},"images":images,"ocr_recipes":recipes,**managed}
         except Exception as exc:return failure(exc)
@@ -1076,7 +1076,7 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                 diff=editor.preview_scene_template(screen,str(body["scene"]),cap)
             elif capture_mode=="ocr-region":
                 pattern=str(data.get("pattern","")) or "(?!)"
-                cap=OcrRegionCapture(str(data["recipe_id"]),tuple(data["region"]),float(data.get("minimum_confidence",.8)),data.get("preprocess") or {},pattern,data.get("defaults") or {},str(data.get("sample_text","")),float(data.get("sample_confidence",0)),bool(data.get("sample_matched",False)),data.get("sample_groups") or {},str(data.get("task_name","")))
+                cap=OcrRegionCapture(str(data["recipe_id"]),tuple(data["region"]),float(data.get("minimum_confidence",.8)),data.get("preprocess") or {},pattern,data.get("defaults") or {},str(data.get("sample_text","")),float(data.get("sample_confidence",0)),bool(data.get("sample_matched",False)),data.get("sample_groups") or {},str(data.get("task_name","")),tuple(data["search_region"]) if data.get("search_region") else None)
                 doc=documents.load(owner)
                 recipe=writer._ocr_documents(doc.raw['id'],cap,source=doc.raw)[4]
                 TaskDefinitionLoader().load_raw(recipe,root)
@@ -1128,6 +1128,46 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
                     "crop":image_url(crop),"processed":image_url(preprocess_image(crop,body.get("preprocess")))}
         except Exception as exc:return failure(exc)
 
+    @app.post("/api/v1/capture/ocr-search-test")
+    def ocr_search_test(body:dict):
+        import re as _re
+        from ..geometry import PixelRegion
+        try:
+            preprocess=body.get("preprocess") or {}
+            needs_lossless=bool(((preprocess.get('color_filter') or {}).get('enabled')))
+            screen=runtime_screen(body,needs_lossless)
+            raw_region=body.get("region")
+            if raw_region is None:
+                region=None
+            else:
+                x1,y1,x2,y2=map(int,raw_region)
+                if not (0<=x1<x2<=config.width and 0<=y1<y2<=config.height):
+                    raise ValueError("搜索区域越界或为空")
+                region=PixelRegion(x1,y1,x2-x1,y2-y1)
+            minimum=float(body.get("minimum_confidence",.8))
+            pattern=body.get("pattern","")
+            if not isinstance(pattern,str):raise ValueError("Python 正则必须是字符串")
+            with ocr_lock:
+                boxes=ocr_service.detect_boxes(screen,region,preprocess,minimum)
+            box_data=[{"bounds":list(b.bounds),"text":b.text,"confidence":b.confidence} for b in boxes]
+            hits=[]
+            if pattern.strip():
+                for b in boxes:
+                    m=_re.search(pattern,b.text)
+                    if m:hits.append({"bounds":list(b.bounds),"text":b.text,"confidence":b.confidence,"groups":m.groupdict()})
+            annotated=screen.copy()
+            for b in boxes:
+                bx1,by1,bx2,by2=b.bounds
+                cv2.rectangle(annotated,(bx1,by1),(bx2-1,by2-1),(160,160,160),2)
+            for h in hits:
+                hx1,hy1,hx2,hy2=h["bounds"]
+                cv2.rectangle(annotated,(hx1,hy1),(hx2-1,hy2-1),(0,176,80),3)
+            ok,encoded=cv2.imencode('.png',annotated)
+            return {"matched":bool(hits),"boxes":box_data,"hits":hits,
+                    "count":len(boxes),"hit_count":len(hits),
+                    "screen":('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None}
+        except Exception as exc:return failure(exc)
+
     @app.post("/api/v1/capture/commit")
     async def capture_commit(request:Request):
         from ..collector import ManifestEditor,CaptureWriter
@@ -1168,21 +1208,49 @@ def create_app(config, *, token: str | None = None, context_factory=None, device
             ocr_node=next((node for _,node in nodes(recipe) if node.get('type')=='ocr'),None)
             regex_node=next((node for _,node in nodes(recipe) if node.get('type')=='regex'),None)
             if ocr_node is None:raise HTTPException(400,"OCR 配方缺少 OCR 节点")
-            region_data=body.get('region',ocr_node.get('region') or {'x':0,'y':0,'width':config.width,'height':config.height})
-            region=PixelRegion(**region_data);region.validate(config.width,config.height)
             preprocess=body.get('preprocess',ocr_node.get('preprocess') or {})
             needs_lossless=bool(((preprocess.get('color_filter') or {}).get('enabled')))
             screen=runtime_screen(body, needs_lossless)
-            result=ocr_service.recognize(screen,region,preprocess)
             minimum=float(body.get('threshold',ocr_node.get('minimum_confidence',.8)))
             pattern=body.get('pattern',regex_node.get('pattern','') if regex_node else '')
             if not isinstance(pattern,str):raise HTTPException(400,"Python 正则必须是字符串")
+            capture_kind=('upload' if body.get('image') else ('lossless' if needs_lossless else 'frame-source'))
+            from ..ocr.service import preprocess_image
+            search_data=body.get('search_region',recipe.get('search_region'))
+            if search_data is not None:
+                # 搜索模式：在大搜索区内逐块检测，用 regex 命中目标文字块（ocr-search 语义）
+                sregion=PixelRegion(**search_data);sregion.validate(config.width,config.height)
+                with ocr_lock:
+                    boxes=ocr_service.detect_boxes(screen,sregion,preprocess,minimum)
+                hit=None
+                if pattern.strip():
+                    for b in boxes:
+                        m=re.search(pattern,b.text)
+                        if m:hit=(b,m);break
+                annotated=screen.copy()
+                cv2.rectangle(annotated,(sregion.x,sregion.y),(sregion.x+sregion.width-1,sregion.y+sregion.height-1),(255,165,0),3)
+                for b in boxes:
+                    bx1,by1,bx2,by2=b.bounds
+                    cv2.rectangle(annotated,(bx1,by1),(bx2-1,by2-1),(160,160,160),2)
+                if hit:
+                    hb0=hit[0]
+                    cv2.rectangle(annotated,(hb0.bounds[0],hb0.bounds[1]),(hb0.bounds[2]-1,hb0.bounds[3]-1),(0,176,80),3)
+                ok,encoded=cv2.imencode('.png',annotated)
+                hb=hit[0] if hit else None;hm=hit[1] if hit else None
+                scrop=screen[sregion.y:sregion.y+sregion.height,sregion.x:sregion.x+sregion.width]
+                return {'ocr':{'text':hb.text if hb else '','confidence':hb.confidence if hb else 0.0,'accepted':bool(hit),'regex_configured':bool(pattern.strip()),'matched':hit is not None,'groups':hm.groupdict() if hm else {}},
+                        'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,
+                        'region':{'x':sregion.x,'y':sregion.y,'width':sregion.width,'height':sregion.height},
+                        'crop':image_url(scrop),'processed':None,'capture':capture_kind}
+            # 固定区模式：在小识别区做普通 OCR 后 regex
+            region_data=body.get('region',ocr_node.get('region') or {'x':0,'y':0,'width':config.width,'height':config.height})
+            region=PixelRegion(**region_data);region.validate(config.width,config.height)
+            result=ocr_service.recognize(screen,region,preprocess)
             match=re.search(pattern,result.text) if pattern.strip() else None
             crop=screen[region.y:region.y+region.height,region.x:region.x+region.width]
-            from ..ocr.service import preprocess_image
             annotated=screen.copy();cv2.rectangle(annotated,(region.x,region.y),(region.x+region.width-1,region.y+region.height-1),(0,165,255),3)
             ok,encoded=cv2.imencode('.png',annotated)
-            return {'ocr':{'text':result.text,'confidence':result.confidence,'accepted':result.confidence>=minimum,'regex_configured':bool(pattern.strip()),'matched':match is not None,'groups':match.groupdict() if match else {}},'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,'region':{'x':region.x,'y':region.y,'width':region.width,'height':region.height},'crop':image_url(crop),'processed':image_url(preprocess_image(crop,preprocess)),'capture':('upload' if body.get('image') else ('lossless' if needs_lossless else 'frame-source'))}
+            return {'ocr':{'text':result.text,'confidence':result.confidence,'accepted':result.confidence>=minimum,'regex_configured':bool(pattern.strip()),'matched':match is not None,'groups':match.groupdict() if match else {}},'screen':('data:image/png;base64,'+base64.b64encode(encoded).decode()) if ok else None,'region':{'x':region.x,'y':region.y,'width':region.width,'height':region.height},'crop':image_url(crop),'processed':image_url(preprocess_image(crop,preprocess)),'capture':capture_kind}
         specs={name:_template_spec(task_def,name) for name in task_def.templates}
         if target and target.get('type')=='anchor':
             if kind=='task':raise HTTPException(400,"普通任务没有识别锚点")

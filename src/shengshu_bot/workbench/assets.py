@@ -153,6 +153,7 @@ class AssetService:
                 for _,node in nodes(recipe_raw):
                     if node.get('type')=='ocr':recipe['ocr']={k:v for k,v in node.items() if k in {'region','minimum_confidence','preprocess'}}
                     if node.get('type')=='regex':recipe['regex']={k:v for k,v in node.items() if k in {'pattern','groups'}}
+                recipe['search_region']=recipe_raw.get('search_region')
             items.append({'file':file,'name':meta.get(file,{}).get('name',path.stem),'description':meta.get(file,{}).get('description',''),
                           'kind':'swipe' if swipe else meta.get(file,{}).get('kind','ocr-region' if path.suffix=='.yaml' else 'template'),
                           'metadata':meta.get(file,{}),'templates':templates,'references':self.references(kind,id,file),'callers':callers,'recipe':recipe,'swipe':swipe})
@@ -297,7 +298,7 @@ class AssetService:
         elif operation=='ocr-parameters' and path.suffix=='.yaml':
             if self.busy(kind,id,file):raise ConflictError('活动运行持有该素材，请先安全停止')
             spec=request.get('parameters',{})
-            if not isinstance(spec,dict) or set(spec)-{'ocr','regex'}:raise ValueError('只允许修改 OCR 和 Regex 配方参数')
+            if not isinstance(spec,dict) or set(spec)-{'ocr','regex','search_region'}:raise ValueError('只允许修改 OCR、Regex 配方参数与搜索区域')
             recipe=strict_load(path.read_text(encoding='utf-8'))
             old_nodes={node.get('type'):copy.deepcopy(node) for _,node in nodes(recipe)}
             for _,node in nodes(recipe):
@@ -305,6 +306,13 @@ class AssetService:
                 if kind_ in spec:
                     if not isinstance(spec[kind_],dict) or set(spec[kind_])-allowed:raise ValueError('不允许修改配方标识或变量绑定')
                     node.update(spec[kind_])
+            if 'search_region' in spec:
+                sr=spec['search_region']
+                if sr is None:
+                    recipe.pop('search_region',None)
+                else:
+                    if not isinstance(sr,dict) or set(sr)-{'x','y','width','height'}:raise ValueError('搜索区域必须是 x/y/width/height')
+                    recipe['search_region']={k:int(sr[k]) for k in ('x','y','width','height')}
             linked=set(request.get('overwrite_nodes') or [])
             conflicts=[]
             for workflow,node in nodes(raw):

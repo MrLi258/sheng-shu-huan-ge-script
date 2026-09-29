@@ -1,5 +1,5 @@
 {
-  "source_revision": "sha256:a553c33d2c52b468f2ab1fd8c25bec6863d351c8ae5006e52a6f9c1591b57366",
+  "source_revision": "sha256:d5ce641c2506382f2de38e3d5e7a1f49e5785ea5d439d6123d06f5d658aca069",
   "nodes": {
     "ocr-star-cor-inventory-notice": {
       "ocr_recipe": "star-cor-inventory-notic"
@@ -15,7 +15,11 @@
     "wait-sort-all-popup-copy": {},
     "click-use-all-btn-copy": {},
     "sleep-copy": {},
-    "click-reward-notice-popup-ensure-btn-copy-copy": {}
+    "click-reward-notice-popup-ensure-btn-copy-copy": {},
+    "if": {
+      "structureCollapsed": false,
+      "collapsedBranches": []
+    }
   },
   "schema_version": 1,
   "task_id": "sort-inventory",

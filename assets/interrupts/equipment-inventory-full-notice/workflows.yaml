@@ -47,7 +47,7 @@ workflows:
       type: click
       target:
         ocr: deal-btn
-      condition: accepted and matched
+      condition: matched
     - id: wait-deal-popup
       type: wait-until
       condition: matches("deal-popup")

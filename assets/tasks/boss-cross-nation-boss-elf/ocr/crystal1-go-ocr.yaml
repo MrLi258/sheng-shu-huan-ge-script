@@ -49,7 +49,7 @@ workflows:
     - id: extract-crystal1-go-ocr
       type: regex
       input: crystal1_go_ocr_raw
-      pattern: (前往水晶)
+      pattern: (前\s*往)
       matched_output: crystal1_go_ocr_matched
       groups: {}
 capture_sample:
@@ -57,4 +57,3 @@ capture_sample:
   confidence: 0.0
   matched: false
   groups: {}
-
